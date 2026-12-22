@@ -1,0 +1,84 @@
+export type TabId = 'today' | 'quran' | 'qibla' | 'dhikr' | 'more';
+export type ThemeMode = 'light' | 'dark';
+export type CalcMethodId = 'Karachi' | 'MWL' | 'ISNA' | 'Egypt' | 'UmmAlQura';
+export type MadhabId = 'Hanafi' | 'Shafi';
+export type TranslationLang = 'en' | 'bn' | 'both';
+
+export interface CityLocation {
+  name: string;
+  country: string;
+  lat: number;
+  lng: number;
+  timeZone?: string;
+}
+
+export interface AppSettings {
+  theme: ThemeMode;
+  location: CityLocation;
+  calcMethod: CalcMethodId;
+  madhab: MadhabId;
+  translationLang: TranslationLang;
+  arabicFontSize: number;
+  showTransliteration: boolean;
+  currency: 'BDT' | 'USD' | 'GBP' | 'SAR';
+  prayerAlerts: Record<string, boolean>;
+}
+
+export interface PrayerItem {
+  id: 'fajr' | 'sunrise' | 'dhuhr' | 'asr' | 'maghrib' | 'isha';
+  name: string;
+  arabic: string;
+  time: Date;
+  formatted: string;
+  status: 'done' | 'next' | 'upcoming';
+}
+
+export interface SurahSummary {
+  number: number;
+  name: string;
+  englishName: string;
+  englishNameTranslation: string;
+  numberOfAyahs: number;
+  revelationType: string;
+}
+
+export interface AyahDetail {
+  numberInSurah: number;
+  arabic: string;
+  english: string;
+  bangla?: string;
+}
+
+export interface SurahDetail {
+  meta: SurahSummary;
+  ayahs: AyahDetail[];
+  isOfflineFallback?: boolean;
+}
+
+export interface DuaItem {
+  id: string;
+  category: 'Morning & Evening' | 'Meals' | 'Sleep' | 'Travel' | 'Protection' | 'Guidance';
+  title: string;
+  arabic: string;
+  transliteration: string;
+  english: string;
+  bangla: string;
+  reference: string;
+}
+
+export interface TasbihPreset {
+  id: string;
+  label: string;
+  arabic: string;
+  meaning: string;
+  banglaMeaning: string;
+  defaultGoal: number;
+}
+
+export interface NameOfAllah {
+  number: number;
+  arabic: string;
+  transliteration: string;
+  meaning: string;
+  bangla: string;
+}

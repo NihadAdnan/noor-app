@@ -1,0 +1,460 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  BookOpen,
+  Compass,
+  Grid2x2,
+  Home,
+  LocateFixed,
+  Moon,
+  Pause,
+  Play,
+  Sparkles,
+  Sun,
+  X
+} from 'lucide-react';
+import { DhikrScreen } from './components/DhikrScreen';
+import { MoreScreen } from './components/MoreScreen';
+import { QiblaScreen } from './components/QiblaScreen';
+import { QuranScreen } from './components/QuranScreen';
+import { TodayScreen } from './components/TodayScreen';
+import { PRESET_CITIES } from './data/islamicData';
+import { computePrayerSchedule } from './lib/prayerUtils';
+import { getSurahAudioUrl } from './lib/quranApi';
+import type { AppSettings, CityLocation, TabId } from './types';
+
+const SETTINGS_KEY = 'noor_settings_v1';
+const BOOKMARKS_KEY = 'noor_bookmarks_v1';
+const LAST_READ_KEY = 'noor_last_read_v1';
+const TASBIH_KEY = 'noor_tasbih_v1';
+
+const DEFAULT_SETTINGS: AppSettings = {
+  theme: 'light',
+  location: PRESET_CITIES[0], // Dhaka, Bangladesh
+  calcMethod: 'Karachi',
+  madhab: 'Hanafi',
+  translationLang: 'both',
+  arabicFontSize: 28,
+  showTransliteration: true,
+  currency: 'BDT',
+  prayerAlerts: {
+    fajr: true,
+    sunrise: false,
+    dhuhr: true,
+    asr: true,
+    maghrib: true,
+    isha: true
+  }
+};
+
+function loadJson<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+export default function App() {
+  const [tab, setTab] = useState<TabId>('today');
+  const [dhikrSubTab, setDhikrSubTab] = useState<'tasbih' | 'duas'>('tasbih');
+
+  const [settings, setSettings] = useState<AppSettings>(() => {
+    const saved = loadJson<Partial<AppSettings>>(SETTINGS_KEY, {});
+    const merged: AppSettings = { ...DEFAULT_SETTINGS, ...saved };
+    if (!merged.location.timeZone) {
+      const matched = PRESET_CITIES.find(
+        c => c.name === merged.location.name && c.country === merged.location.country
+      );
+      if (matched?.timeZone) {
+        merged.location = { ...merged.location, timeZone: matched.timeZone };
+      }
+    }
+    return merged;
+  });
+  const [bookmarks, setBookmarks] = useState<number[]>(() =>
+    loadJson<number[]>(BOOKMARKS_KEY, [1, 36, 67])
+  );
+  const [lastRead, setLastRead] = useState<{ surahNumber: number; name: string } | null>(() =>
+    loadJson<{ surahNumber: number; name: string } | null>(LAST_READ_KEY, null)
+  );
+  const [tasbihState, setTasbihState] = useState<{ count: number; total: number }>(() =>
+    loadJson<{ count: number; total: number }>(TASBIH_KEY, { count: 0, total: 0 })
+  );
+
+  const [now, setNow] = useState(() => new Date());
+  const [locationModalOpen, setLocationModalOpen] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+
+  // Audio player state
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const [audioTrack, setAudioTrack] = useState<{ surahNumber: number; name: string } | null>(null);
+  const [audioPlaying, setAudioPlaying] = useState(false);
+  const [audioProgress, setAudioProgress] = useState(0);
+
+  // Sync theme attribute
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', settings.theme);
+  }, [settings.theme]);
+
+  // Persist state
+  useEffect(() => {
+    try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch { /* ignore */ }
+  }, [settings]);
+
+  useEffect(() => {
+    try { localStorage.setItem(BOOKMARKS_KEY, JSON.stringify(bookmarks)); } catch { /* ignore */ }
+  }, [bookmarks]);
+
+  useEffect(() => {
+    try { localStorage.setItem(LAST_READ_KEY, JSON.stringify(lastRead)); } catch { /* ignore */ }
+  }, [lastRead]);
+
+  useEffect(() => {
+    try { localStorage.setItem(TASBIH_KEY, JSON.stringify(tasbihState)); } catch { /* ignore */ }
+  }, [tasbihState]);
+
+  // Live clock tick
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const schedule = useMemo(
+    () => computePrayerSchedule(settings.location, settings.calcMethod, settings.madhab, now),
+    [settings.location, settings.calcMethod, settings.madhab, now]
+  );
+
+  const showToast = (msg: string) => {
+    setToast(msg);
+    window.setTimeout(() => {
+      setToast(curr => (curr === msg ? null : curr));
+    }, 2600);
+  };
+
+  const updateSettings = (partial: Partial<AppSettings>) => {
+    setSettings(prev => ({ ...prev, ...partial }));
+  };
+
+  const handleToggleAlert = (prayerId: string) => {
+    setSettings(prev => {
+      const nextVal = !prev.prayerAlerts[prayerId];
+      showToast(`${prayerId.charAt(0).toUpperCase() + prayerId.slice(1)} reminder ${nextVal ? 'enabled' : 'muted'}`);
+      return {
+        ...prev,
+        prayerAlerts: {
+          ...prev.prayerAlerts,
+          [prayerId]: nextVal
+        }
+      };
+    });
+  };
+
+  const handleToggleBookmark = (surahNumber: number) => {
+    setBookmarks(prev => {
+      const exists = prev.includes(surahNumber);
+      showToast(exists ? 'Removed from bookmarks' : 'Saved to bookmarks');
+      return exists ? prev.filter(n => n !== surahNumber) : [...prev, surahNumber];
+    });
+  };
+
+  const handleNavigate = (nextTab: TabId, sub?: string) => {
+    if (nextTab === 'dhikr' && (sub === 'tasbih' || sub === 'duas')) {
+      setDhikrSubTab(sub);
+    }
+    setTab(nextTab);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (nextTab === 'more' && sub === 'zakat') {
+      setTimeout(() => {
+        document.getElementById('zakat-section')?.scrollIntoView({ behavior: 'smooth' });
+      }, 120);
+    }
+  };
+
+  const handleSelectCity = (city: CityLocation) => {
+    updateSettings({ location: city });
+    setLocationModalOpen(false);
+    showToast(`Location set to ${city.name}`);
+  };
+
+  const handleUseGps = () => {
+    if (!('geolocation' in navigator)) {
+      showToast('Geolocation not supported in this browser');
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      pos => {
+        const city: CityLocation = {
+          name: 'Current Location',
+          country: 'GPS',
+          lat: Number(pos.coords.latitude.toFixed(4)),
+          lng: Number(pos.coords.longitude.toFixed(4))
+        };
+        handleSelectCity(city);
+      },
+      () => {
+        showToast('Could not access GPS — pick a city below');
+      }
+    );
+  };
+
+  // Audio Playback Handlers
+  const handlePlaySurah = (surahNumber: number, surahName: string) => {
+    setAudioTrack({ surahNumber, name: surahName });
+    setAudioProgress(0);
+    setAudioPlaying(true);
+    const audio = audioRef.current;
+    if (audio) {
+      audio.src = getSurahAudioUrl(surahNumber);
+      audio.play().catch(() => {
+        setAudioPlaying(false);
+        showToast('Audio unavailable offline or blocked by browser');
+      });
+    }
+  };
+
+  const togglePlayPause = () => {
+    const audio = audioRef.current;
+    if (!audio || !audioTrack) return;
+    if (audioPlaying) {
+      audio.pause();
+      setAudioPlaying(false);
+    } else {
+      audio.play().then(() => setAudioPlaying(true)).catch(() => {
+        showToast('Could not resume playback');
+      });
+    }
+  };
+
+  const closeAudio = () => {
+    const audio = audioRef.current;
+    if (audio) {
+      audio.pause();
+      audio.src = '';
+    }
+    setAudioPlaying(false);
+    setAudioTrack(null);
+    setAudioProgress(0);
+  };
+
+  const navItems: Array<{ id: TabId; label: string; icon: typeof Home }> = [
+    { id: 'today', label: 'Today', icon: Home },
+    { id: 'quran', label: 'Quran', icon: BookOpen },
+    { id: 'qibla', label: 'Qibla', icon: Compass },
+    { id: 'dhikr', label: 'Duas', icon: Sparkles },
+    { id: 'more', label: 'More', icon: Grid2x2 }
+  ];
+
+  return (
+    <div className="app-shell">
+      {/* Hidden Audio Element */}
+      <audio
+        ref={audioRef}
+        onTimeUpdate={e => {
+          const el = e.currentTarget;
+          if (el.duration) setAudioProgress((el.currentTime / el.duration) * 100);
+        }}
+        onEnded={() => setAudioPlaying(false)}
+      />
+
+      {/* Desktop Sidebar */}
+      <aside className="sidebar">
+        <div className="brand">
+          <div className="brand-mark">
+            <Moon size={20} strokeWidth={2.2} />
+          </div>
+          <div>
+            <div className="brand-title">Noor</div>
+            <div className="brand-sub">Islamic Companion</div>
+          </div>
+        </div>
+
+        <nav className="sidebar-nav" aria-label="Main navigation">
+          {navItems.map(item => {
+            const Icon = item.icon;
+            return (
+              <button
+                key={item.id}
+                className={`sidebar-link ${tab === item.id ? 'active' : ''}`}
+                onClick={() => handleNavigate(item.id)}
+              >
+                <Icon size={18} />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </nav>
+
+        <div className="sidebar-footer">
+          <button
+            className="btn btn-outline"
+            style={{ width: '100%', justifyContent: 'space-between' }}
+            onClick={() => updateSettings({ theme: settings.theme === 'light' ? 'dark' : 'light' })}
+          >
+            <span>{settings.theme === 'light' ? 'Night Emerald' : 'Warm Light'}</span>
+            {settings.theme === 'light' ? <Moon size={15} /> : <Sun size={15} />}
+          </button>
+          <div className="text-xs faint" style={{ padding: '0 4px' }}>
+            Offline-first • Ad-free
+          </div>
+        </div>
+      </aside>
+
+      {/* Main Content */}
+      <div className="main-area">
+        {/* Mobile Top Bar */}
+        <header className="mobile-header">
+          <div className="row" style={{ gap: 10 }}>
+            <div className="brand-mark" style={{ width: 34, height: 34, borderRadius: 10 }}>
+              <Moon size={17} />
+            </div>
+            <span className="brand-title" style={{ fontSize: 17 }}>Noor</span>
+          </div>
+          <button
+            className="btn-icon"
+            onClick={() => updateSettings({ theme: settings.theme === 'light' ? 'dark' : 'light' })}
+            aria-label="Toggle theme"
+          >
+            {settings.theme === 'light' ? <Moon size={18} /> : <Sun size={18} />}
+          </button>
+        </header>
+
+        <main className="main-container">
+          {tab === 'today' && (
+            <TodayScreen
+              settings={settings}
+              prayers={schedule.prayers}
+              nextPrayer={schedule.nextPrayer}
+              countdownSeconds={schedule.countdownSeconds}
+              onToggleAlert={handleToggleAlert}
+              onNavigate={handleNavigate}
+              onOpenLocationModal={() => setLocationModalOpen(true)}
+            />
+          )}
+          {tab === 'quran' && (
+            <QuranScreen
+              settings={settings}
+              bookmarks={bookmarks}
+              lastRead={lastRead}
+              onToggleBookmark={handleToggleBookmark}
+              onUpdateLastRead={(surahNumber, name) => setLastRead({ surahNumber, name })}
+              onUpdateSettings={updateSettings}
+              onPlaySurah={handlePlaySurah}
+            />
+          )}
+          {tab === 'qibla' && (
+            <QiblaScreen
+              settings={settings}
+              onOpenLocationModal={() => setLocationModalOpen(true)}
+            />
+          )}
+          {tab === 'dhikr' && (
+            <DhikrScreen
+              key={dhikrSubTab}
+              initialSubTab={dhikrSubTab}
+              tasbihCount={tasbihState.count}
+              tasbihTotal={tasbihState.total}
+              onUpdateTasbih={(count, total) => setTasbihState({ count, total })}
+              onToast={showToast}
+            />
+          )}
+          {tab === 'more' && (
+            <MoreScreen
+              settings={settings}
+              onUpdateSettings={updateSettings}
+              onOpenLocationModal={() => setLocationModalOpen(true)}
+            />
+          )}
+        </main>
+      </div>
+
+      {/* Persistent Audio Player Bar */}
+      {audioTrack && (
+        <div className="audio-bar">
+          <button
+            className="btn btn-primary"
+            style={{ width: 38, height: 38, padding: 0, borderRadius: '50%', flexShrink: 0 }}
+            onClick={togglePlayPause}
+            aria-label={audioPlaying ? 'Pause recitation' : 'Play recitation'}
+          >
+            {audioPlaying ? <Pause size={16} /> : <Play size={16} />}
+          </button>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div className="fw-600 text-sm" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              Surah {audioTrack.name} • Mishary Rashid Alafasy
+            </div>
+            <div
+              className="audio-progress-track"
+              onClick={e => {
+                const audio = audioRef.current;
+                if (!audio || !audio.duration) return;
+                const rect = e.currentTarget.getBoundingClientRect();
+                const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+                audio.currentTime = ratio * audio.duration;
+                setAudioProgress(ratio * 100);
+              }}
+            >
+              <div className="audio-progress-fill" style={{ width: `${audioProgress}%` }} />
+            </div>
+          </div>
+          <button className="btn-icon" onClick={closeAudio} aria-label="Close audio player">
+            <X size={18} />
+          </button>
+        </div>
+      )}
+
+      {/* Mobile Bottom Nav */}
+      <nav className="bottom-nav" aria-label="Mobile navigation">
+        {navItems.map(item => {
+          const Icon = item.icon;
+          return (
+            <button
+              key={item.id}
+              className={`bottom-nav-btn ${tab === item.id ? 'active' : ''}`}
+              onClick={() => handleNavigate(item.id)}
+            >
+              <Icon size={20} />
+              <span>{item.label}</span>
+            </button>
+          );
+        })}
+      </nav>
+
+      {/* Location Picker Modal */}
+      {locationModalOpen && (
+        <div className="modal-backdrop" onClick={() => setLocationModalOpen(false)}>
+          <div className="modal-card stack-md" onClick={e => e.stopPropagation()}>
+            <div className="row-between">
+              <h2 style={{ margin: 0, fontSize: 17, fontWeight: 700 }}>Select Prayer Location</h2>
+              <button className="btn-icon" onClick={() => setLocationModalOpen(false)} aria-label="Close modal">
+                <X size={18} />
+              </button>
+            </div>
+            <button className="btn btn-soft" style={{ width: '100%' }} onClick={handleUseGps}>
+              <LocateFixed size={15} /> Use Current GPS Location
+            </button>
+            <div className="stack-sm">
+              {PRESET_CITIES.map(city => {
+                const active = settings.location.name === city.name && settings.location.country === city.country;
+                return (
+                  <button
+                    key={`${city.name}-${city.country}`}
+                    className={`btn ${active ? 'btn-primary' : 'btn-outline'}`}
+                    style={{ width: '100%', justifyContent: 'space-between', padding: '11px 14px' }}
+                    onClick={() => handleSelectCity(city)}
+                  >
+                    <span>{city.name}</span>
+                    <span style={{ fontSize: 12, opacity: 0.78 }}>{city.country}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Toast Notification */}
+      {toast && <div className="toast">{toast}</div>}
+    </div>
+  );
+}
