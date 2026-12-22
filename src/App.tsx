@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { DhikrScreen } from './components/DhikrScreen';
 import { MoreScreen } from './components/MoreScreen';
+import { MosquesScreen } from './components/MosquesScreen';
 import { QiblaScreen } from './components/QiblaScreen';
 import { QuranScreen } from './components/QuranScreen';
 import { TodayScreen } from './components/TodayScreen';
@@ -26,6 +27,7 @@ const SETTINGS_KEY = 'noor_settings_v1';
 const BOOKMARKS_KEY = 'noor_bookmarks_v1';
 const LAST_READ_KEY = 'noor_last_read_v1';
 const TASBIH_KEY = 'noor_tasbih_v1';
+const GPS_PROMPTED_KEY = 'noor_gps_prompted_v1';
 
 const DEFAULT_SETTINGS: AppSettings = {
   theme: 'light',
@@ -58,6 +60,7 @@ function loadJson<T>(key: string, fallback: T): T {
 export default function App() {
   const [tab, setTab] = useState<TabId>('today');
   const [dhikrSubTab, setDhikrSubTab] = useState<'tasbih' | 'duas'>('tasbih');
+  const [showMosques, setShowMosques] = useState(false);
 
   const [settings, setSettings] = useState<AppSettings>(() => {
     const saved = loadJson<Partial<AppSettings>>(SETTINGS_KEY, {});
@@ -120,6 +123,32 @@ export default function App() {
     return () => clearInterval(timer);
   }, []);
 
+  // Request GPS location once on app launch so prayer times, Qibla, and nearby mosques auto-adapt
+  useEffect(() => {
+    try {
+      if (localStorage.getItem(GPS_PROMPTED_KEY) === '1') return;
+      localStorage.setItem(GPS_PROMPTED_KEY, '1');
+    } catch {
+      return;
+    }
+    if (!('geolocation' in navigator)) return;
+    navigator.geolocation.getCurrentPosition(
+      pos => {
+        const city: CityLocation = {
+          name: 'Current Location',
+          country: 'GPS',
+          lat: Number(pos.coords.latitude.toFixed(4)),
+          lng: Number(pos.coords.longitude.toFixed(4))
+        };
+        setSettings(prev => ({ ...prev, location: city }));
+      },
+      () => {
+        // Keep default city silently if denied or unavailable
+      },
+      { timeout: 8000, maximumAge: 300000 }
+    );
+  }, []);
+
   const schedule = useMemo(
     () => computePrayerSchedule(settings.location, settings.calcMethod, settings.madhab, now),
     [settings.location, settings.calcMethod, settings.madhab, now]
@@ -159,6 +188,7 @@ export default function App() {
   };
 
   const handleNavigate = (nextTab: TabId, sub?: string) => {
+    setShowMosques(false);
     if (nextTab === 'dhikr' && (sub === 'tasbih' || sub === 'duas')) {
       setDhikrSubTab(sub);
     }
@@ -320,50 +350,62 @@ export default function App() {
         </header>
 
         <main className="main-container">
-          {tab === 'today' && (
-            <TodayScreen
+          {showMosques ? (
+            <MosquesScreen
               settings={settings}
-              prayers={schedule.prayers}
-              nextPrayer={schedule.nextPrayer}
-              countdownSeconds={schedule.countdownSeconds}
-              onToggleAlert={handleToggleAlert}
-              onNavigate={handleNavigate}
+              onBack={() => setShowMosques(false)}
+              onUseGps={handleUseGps}
               onOpenLocationModal={() => setLocationModalOpen(true)}
             />
-          )}
-          {tab === 'quran' && (
-            <QuranScreen
-              settings={settings}
-              bookmarks={bookmarks}
-              lastRead={lastRead}
-              onToggleBookmark={handleToggleBookmark}
-              onUpdateLastRead={(surahNumber, name) => setLastRead({ surahNumber, name })}
-              onUpdateSettings={updateSettings}
-              onPlaySurah={handlePlaySurah}
-            />
-          )}
-          {tab === 'qibla' && (
-            <QiblaScreen
-              settings={settings}
-              onOpenLocationModal={() => setLocationModalOpen(true)}
-            />
-          )}
-          {tab === 'dhikr' && (
-            <DhikrScreen
-              key={dhikrSubTab}
-              initialSubTab={dhikrSubTab}
-              tasbihCount={tasbihState.count}
-              tasbihTotal={tasbihState.total}
-              onUpdateTasbih={(count, total) => setTasbihState({ count, total })}
-              onToast={showToast}
-            />
-          )}
-          {tab === 'more' && (
-            <MoreScreen
-              settings={settings}
-              onUpdateSettings={updateSettings}
-              onOpenLocationModal={() => setLocationModalOpen(true)}
-            />
+          ) : (
+            <>
+              {tab === 'today' && (
+                <TodayScreen
+                  settings={settings}
+                  prayers={schedule.prayers}
+                  nextPrayer={schedule.nextPrayer}
+                  countdownSeconds={schedule.countdownSeconds}
+                  onToggleAlert={handleToggleAlert}
+                  onNavigate={handleNavigate}
+                  onOpenMosques={() => setShowMosques(true)}
+                  onOpenLocationModal={() => setLocationModalOpen(true)}
+                />
+              )}
+              {tab === 'quran' && (
+                <QuranScreen
+                  settings={settings}
+                  bookmarks={bookmarks}
+                  lastRead={lastRead}
+                  onToggleBookmark={handleToggleBookmark}
+                  onUpdateLastRead={(surahNumber, name) => setLastRead({ surahNumber, name })}
+                  onUpdateSettings={updateSettings}
+                  onPlaySurah={handlePlaySurah}
+                />
+              )}
+              {tab === 'qibla' && (
+                <QiblaScreen
+                  settings={settings}
+                  onOpenLocationModal={() => setLocationModalOpen(true)}
+                />
+              )}
+              {tab === 'dhikr' && (
+                <DhikrScreen
+                  key={dhikrSubTab}
+                  initialSubTab={dhikrSubTab}
+                  tasbihCount={tasbihState.count}
+                  tasbihTotal={tasbihState.total}
+                  onUpdateTasbih={(count, total) => setTasbihState({ count, total })}
+                  onToast={showToast}
+                />
+              )}
+              {tab === 'more' && (
+                <MoreScreen
+                  settings={settings}
+                  onUpdateSettings={updateSettings}
+                  onOpenLocationModal={() => setLocationModalOpen(true)}
+                />
+              )}
+            </>
           )}
         </main>
       </div>

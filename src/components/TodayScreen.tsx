@@ -1,7 +1,9 @@
-import { Bell, BellOff, BookOpen, Compass, Coins, HeartHandshake, MapPin, Sparkles } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Bell, BellOff, BookOpen, Compass, Coins, ExternalLink, HeartHandshake, MapPin, Sparkles } from 'lucide-react';
 import { DAILY_HADITHS, DAILY_VERSES } from '../data/islamicData';
+import { fetchNearbyMosques, formatDistance } from '../lib/mosqueApi';
 import { formatCountdown, formatGregorianDate, formatHijriDate } from '../lib/prayerUtils';
-import type { AppSettings, PrayerItem, TabId } from '../types';
+import type { AppSettings, MosqueItem, PrayerItem, TabId } from '../types';
 
 interface TodayScreenProps {
   settings: AppSettings;
@@ -10,6 +12,7 @@ interface TodayScreenProps {
   countdownSeconds: number;
   onToggleAlert: (prayerId: string) => void;
   onNavigate: (tab: TabId, sub?: string) => void;
+  onOpenMosques: () => void;
   onOpenLocationModal: () => void;
 }
 
@@ -20,12 +23,34 @@ export function TodayScreen({
   countdownSeconds,
   onToggleAlert,
   onNavigate,
+  onOpenMosques,
   onOpenLocationModal
 }: TodayScreenProps) {
   const now = new Date();
   const dayIndex = Math.floor(now.getTime() / (1000 * 60 * 60 * 24));
   const dailyVerse = DAILY_VERSES[dayIndex % DAILY_VERSES.length];
   const dailyHadith = DAILY_HADITHS[dayIndex % DAILY_HADITHS.length];
+
+  const [nearbyMosques, setNearbyMosques] = useState<MosqueItem[]>([]);
+  const [mosquesLoading, setMosquesLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    setMosquesLoading(true);
+    fetchNearbyMosques(settings.location.lat, settings.location.lng, 3000)
+      .then(({ mosques }) => {
+        if (active) setNearbyMosques(mosques.slice(0, 3));
+      })
+      .catch(() => {
+        if (active) setNearbyMosques([]);
+      })
+      .finally(() => {
+        if (active) setMosquesLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [settings.location.lat, settings.location.lng]);
 
   return (
     <div className="stack-lg">
@@ -218,6 +243,94 @@ export function TodayScreen({
           </section>
         </div>
       </div>
+
+      {/* Nearest Mosques Preview Card */}
+      <section className="card" style={{ padding: 18 }}>
+        <div className="row-between" style={{ marginBottom: 12 }}>
+          <div className="row" style={{ gap: 8 }}>
+            <MapPin size={16} color="var(--primary)" />
+            <span className="fw-700" style={{ fontSize: 15 }}>Nearest Mosques</span>
+          </div>
+          <button
+            className="btn btn-soft"
+            style={{ padding: '6px 12px', fontSize: 12 }}
+            onClick={onOpenMosques}
+          >
+            View all →
+          </button>
+        </div>
+
+        {mosquesLoading ? (
+          <div className="text-sm muted" style={{ padding: '10px 0' }}>
+            Finding mosques near {settings.location.name}…
+          </div>
+        ) : nearbyMosques.length === 0 ? (
+          <div className="row-between" style={{ flexWrap: 'wrap', gap: 10 }}>
+            <span className="text-sm muted">Tap “View all” to search a wider area or enable GPS.</span>
+            <button className="btn btn-outline" style={{ fontSize: 12, padding: '6px 12px' }} onClick={onOpenMosques}>
+              Open Mosque Finder
+            </button>
+          </div>
+        ) : (
+          <div className="stack-sm">
+            {nearbyMosques.map((m, idx) => (
+              <div
+                key={m.id}
+                className="row-between"
+                style={{
+                  padding: '10px 12px',
+                  borderRadius: 12,
+                  background: 'var(--bg)',
+                  gap: 10
+                }}
+              >
+                <div className="row" style={{ gap: 10, minWidth: 0 }}>
+                  <span
+                    className="tabular-nums"
+                    style={{
+                      width: 28,
+                      height: 28,
+                      borderRadius: 8,
+                      background: idx === 0 ? 'var(--primary)' : 'var(--primary-soft)',
+                      color: idx === 0 ? 'var(--primary-text)' : 'var(--primary)',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      fontSize: 12,
+                      fontWeight: 700,
+                      flexShrink: 0
+                    }}
+                  >
+                    #{idx + 1}
+                  </span>
+                  <div style={{ minWidth: 0 }}>
+                    <div
+                      className="fw-600 text-sm"
+                      style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
+                    >
+                      {m.name}
+                    </div>
+                    <div className="text-xs muted tabular-nums">
+                      {formatDistance(m.distanceKm)} away
+                      {m.address ? ` • ${m.address}` : ''}
+                    </div>
+                  </div>
+                </div>
+                <a
+                  href={`https://www.google.com/maps/dir/?api=1&destination=${m.lat},${m.lng}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn-icon"
+                  aria-label={`Directions to ${m.name}`}
+                  style={{ color: 'var(--primary)', flexShrink: 0 }}
+                >
+                  <ExternalLink size={15} />
+                </a>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
     </div>
   );
 }

@@ -82,3 +82,13 @@ export interface NameOfAllah {
   meaning: string;
   bangla: string;
 }
+
+export interface MosqueItem {
+  id: number;
+  name: string;
+  nameBn?: string;
+  lat: number;
+  lng: number;
+  distanceKm: number;
+  address?: string;
+}
