@@ -1,0 +1,40 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { eq } from "drizzle-orm";
+import { db, schema } from "@/db";
+import { listProducts } from "@/lib/catalog";
+import { CollectionForm } from "../collection-form";
+
+export default async function EditCollection({ params, searchParams }: PageProps<"/admin/collections/[id]">) {
+  const id = Number((await params).id);
+  const sp = await searchParams;
+  const collection = Number.isInteger(id)
+    ? db.select().from(schema.collections).where(eq(schema.collections.id, id)).get()
+    : undefined;
+  if (!collection) notFound();
+  const selected = new Set(
+    db
+      .select({ id: schema.collectionProducts.productId })
+      .from(schema.collectionProducts)
+      .where(eq(schema.collectionProducts.collectionId, id))
+      .all()
+      .map((r) => r.id),
+  );
+  return (
+    <div className="space-y-4">
+      <Link href="/admin/collections" className="text-sm font-semibold text-brand">← Campaigns</Link>
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h1 className="text-2xl font-extrabold">{collection.title}</h1>
+        <Link href={`/collection/${collection.slug}`} className="text-sm font-semibold text-brand">View in shop</Link>
+      </div>
+      <CollectionForm
+        key={`${collection.id}-${selected.size}`}
+        collection={collection}
+        products={listProducts({})}
+        selected={selected}
+        error={typeof sp.e === "string" ? sp.e : undefined}
+        saved={sp.saved === "1"}
+      />
+    </div>
+  );
+}

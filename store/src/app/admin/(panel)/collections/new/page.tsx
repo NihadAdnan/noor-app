@@ -1,0 +1,14 @@
+import Link from "next/link";
+import { listProducts } from "@/lib/catalog";
+import { CollectionForm } from "../collection-form";
+
+export default async function NewCollection({ searchParams }: PageProps<"/admin/collections/new">) {
+  const e = (await searchParams).e;
+  return (
+    <div className="space-y-4">
+      <Link href="/admin/collections" className="text-sm font-semibold text-brand">← Campaigns</Link>
+      <h1 className="text-2xl font-extrabold">New campaign</h1>
+      <CollectionForm products={listProducts({})} selected={new Set()} error={typeof e === "string" ? e : undefined} />
+    </div>
+  );
+}
