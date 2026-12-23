@@ -88,13 +88,13 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
         if (shouldRun == sensorsOn) return;
         if (shouldRun) {
             if (usingRotationVector && rotationSensor != null) {
-                sensorManager.registerListener(this, rotationSensor, SensorManager.SENSOR_DELAY_UI);
+                sensorManager.registerListener(this, rotationSensor, SensorManager.SENSOR_DELAY_GAME);
             } else {
                 if (accelSensor != null) {
-                    sensorManager.registerListener(this, accelSensor, SensorManager.SENSOR_DELAY_UI);
+                    sensorManager.registerListener(this, accelSensor, SensorManager.SENSOR_DELAY_GAME);
                 }
                 if (magSensor != null) {
-                    sensorManager.registerListener(this, magSensor, SensorManager.SENSOR_DELAY_UI);
+                    sensorManager.registerListener(this, magSensor, SensorManager.SENSOR_DELAY_GAME);
                 }
             }
         } else {
@@ -144,7 +144,7 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
         orientationForScreen();
 
         long now = System.currentTimeMillis();
-        if (now - lastEmitMs < 40L) return; // ~25 Hz smooth UI updates
+        if (now - lastEmitMs < 33L) return; // ~30 Hz; the web view interpolates every frame
         lastEmitMs = now;
 
         float rawDeg = (float) ((Math.toDegrees(orientationAngles[0]) + 360.0) % 360.0);
@@ -152,7 +152,7 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
             smoothedHeading = rawDeg;
         } else {
             float delta = ((rawDeg - smoothedHeading + 540f) % 360f) - 180f;
-            smoothedHeading = (smoothedHeading + delta * 0.25f + 360f) % 360f;
+            smoothedHeading = (smoothedHeading + delta * 0.5f + 360f) % 360f; // light noise filter only
         }
 
         final float headingToSend = smoothedHeading;

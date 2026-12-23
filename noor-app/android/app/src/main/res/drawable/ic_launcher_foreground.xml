@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Noor logo foreground: gold crescent and star (108dp adaptive canvas). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:pathData="M51.01,32.14 A23,23 0 1,0 75.71,60.96 A19,19 0 0,1 51.01,32.14 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="30" android:startY="35" android:endX="72" android:endY="80">
+                <item android:offset="0" android:color="#FFF6DC93"/>
+                <item android:offset="1" android:color="#FFD9A441"/>
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M69.5,34.5 L70.88,38.67 L74.8,36.7 L72.83,40.62 L77,42 L72.83,43.38 L74.8,47.3 L70.88,45.33 L69.5,49.5 L68.12,45.33 L64.2,47.3 L66.17,43.38 L62,42 L66.17,40.62 L64.2,36.7 L68.12,38.67 Z" android:fillColor="#FFF6DC93"/>
+</vector>

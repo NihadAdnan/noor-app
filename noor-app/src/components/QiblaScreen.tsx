@@ -6,7 +6,26 @@ import { Capacitor, registerPlugin } from '@capacitor/core';
 import { ShopPromo } from './Shop';
 
 // Local Android plugin (android/.../NoorCompassPlugin.java)
-const NoorCompass = registerPlugin<{ setActive(options: { active: boolean }): Promise<{ active: boolean }> }>('NoorCompass');
+const NoorCompass = registerPlugin<{
+  setActive(options: { active: boolean }): Promise<{ active: boolean }>;
+  softTick(): Promise<void>;
+}>('NoorCompass');
+
+/** Seconds for the dial to cover ~63% of a change: low enough to feel live, high enough to hide sensor jitter. */
+const SMOOTHING_SECONDS = 0.16;
+/** Hysteresis so "aligned" doesn't flicker at the edge: enter within 3°, leave beyond 7°. */
+const ALIGN_ENTER = 3;
+const ALIGN_EXIT = 7;
+
+const wrap180 = (deg: number) => ((deg % 360) + 540) % 360 - 180;
+
+function softHaptic() {
+  if (Capacitor.getPlatform() === 'android') {
+    void NoorCompass.softTick().catch(() => undefined);
+  } else if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+    navigator.vibrate(8);
+  }
+}
 
 interface QiblaScreenProps {
   settings: AppSettings;
@@ -17,10 +36,26 @@ export function QiblaScreen({ settings, onOpenLocationModal }: QiblaScreenProps)
   const targetBearing = getQiblaBearing(settings.location);
   const distanceKm = getDistanceToMakkahKm(settings.location);
 
+  // Readable heading for text and alignment, refreshed a few times a second.
   const [heading, setHeading] = useState<number>(0);
+  const [aligned, setAligned] = useState(false);
   const [sensorSource, setSensorSource] = useState<'native' | 'web' | 'needs-permission' | 'waiting'>('waiting');
-  const smoothedRef = useRef<number | null>(null);
-  const wasAlignedRef = useRef<boolean>(false);
+  // Sensor target and the value currently drawn. The dial is animated every frame through refs,
+  // not React state, so it glides instead of jumping with each sensor reading.
+  const targetRef = useRef<number | null>(null);
+  const shownRef = useRef<number | null>(null);
+  const roseRef = useRef<SVGGElement>(null);
+  const needleRef = useRef<SVGGElement>(null);
+  const sourceRef = useRef(sensorSource);
+  const setSource = (source: typeof sensorSource) => {
+    sourceRef.current = source;
+    setSensorSource(source);
+  };
+  const alignedRef = useRef(false);
+  const bearingRef = useRef(targetBearing);
+  useEffect(() => {
+    bearingRef.current = targetBearing;
+  }, [targetBearing]);
   const iosHandlerRef = useRef<((event: DeviceOrientationEvent) => void) | null>(null);
 
   // Phone compasses point to MAGNETIC north, but the Qibla bearing is from TRUE north.
@@ -32,19 +67,50 @@ export function QiblaScreen({ settings, onOpenLocationModal }: QiblaScreenProps)
   }, [declination]);
 
   const applyHeading = (magneticDeg: number, source: 'native' | 'web') => {
-    const rawDeg = magneticDeg + declinationRef.current;
-    const normalized = ((rawDeg % 360) + 360) % 360;
-    if (smoothedRef.current === null) {
-      smoothedRef.current = normalized;
-    } else {
-      const delta = ((normalized - smoothedRef.current + 540) % 360) - 180;
-      // Shorter smoothing factor for native (already smoothed in Java) vs web
-      const factor = source === 'native' ? 0.45 : 0.22;
-      smoothedRef.current = (smoothedRef.current + delta * factor + 360) % 360;
-    }
-    setHeading(smoothedRef.current);
-    setSensorSource(source);
+    const trueDeg = magneticDeg + declinationRef.current;
+    targetRef.current = ((trueDeg % 360) + 360) % 360;
+    if (sourceRef.current !== source) setSource(source);
   };
+
+  // Frame loop: ease the drawn heading toward the sensor heading (time-based, so it feels the
+  // same at any sensor rate), draw it, and publish a readable value ~8 times a second.
+  useEffect(() => {
+    let frame = 0;
+    let last = performance.now();
+    let lastPublish = 0;
+    const tick = (now: number) => {
+      const dt = Math.min(0.1, (now - last) / 1000);
+      last = now;
+      const target = targetRef.current;
+      if (target !== null) {
+        if (shownRef.current === null) shownRef.current = target;
+        const delta = wrap180(target - shownRef.current);
+        // Ignore sub-degree tremor once settled; follow real turns smoothly.
+        if (Math.abs(delta) > 0.15) {
+          shownRef.current += delta * (1 - Math.exp(-dt / SMOOTHING_SECONDS));
+        }
+        const shown = shownRef.current;
+        roseRef.current?.setAttribute('transform', `rotate(${-shown}, 140, 140)`);
+        needleRef.current?.setAttribute('transform', `rotate(${bearingRef.current - shown}, 140, 140)`);
+
+        if (now - lastPublish > 120) {
+          lastPublish = now;
+          const normalized = ((shown % 360) + 360) % 360;
+          setHeading(normalized);
+          const off = Math.abs(wrap180(bearingRef.current - normalized));
+          const next = alignedRef.current ? off <= ALIGN_EXIT : off <= ALIGN_ENTER;
+          if (next !== alignedRef.current) {
+            alignedRef.current = next;
+            setAligned(next);
+            if (next) softHaptic();
+          }
+        }
+      }
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, []);
 
   // The Android app only runs its compass sensors while this screen is open (saves battery).
   useEffect(() => {
@@ -67,7 +133,7 @@ export function QiblaScreen({ settings, onOpenLocationModal }: QiblaScreenProps)
 
     // If native bridge already fired before mounting, mark active immediately
     if ((window as Window & { __NOOR_NATIVE_COMPASS__?: boolean }).__NOOR_NATIVE_COMPASS__) {
-      setSensorSource('native');
+      setSource('native');
     }
 
     // 2. Fallback to browser absolute/standard DeviceOrientation events
@@ -89,7 +155,7 @@ export function QiblaScreen({ settings, onOpenLocationModal }: QiblaScreenProps)
       typeof devOri?.requestPermission === 'function' &&
       !(window as Window & { __NOOR_NATIVE_COMPASS__?: boolean }).__NOOR_NATIVE_COMPASS__
     ) {
-      setSensorSource('needs-permission');
+      setSource('needs-permission');
     } else if (typeof window !== 'undefined' && 'DeviceOrientationEvent' in window) {
       window.addEventListener('deviceorientationabsolute' as keyof WindowEventMap, onDeviceOrientation as EventListener, true);
       window.addEventListener('deviceorientation', onDeviceOrientation, true);
@@ -127,26 +193,14 @@ export function QiblaScreen({ settings, onOpenLocationModal }: QiblaScreenProps)
         }
         iosHandlerRef.current = handler;
         window.addEventListener('deviceorientation', handler, true);
-        setSensorSource('web');
+        setSource('web');
       }
     } catch {
-      setSensorSource('waiting');
+      setSource('waiting');
     }
   };
 
-  const diff = ((targetBearing - heading + 540) % 360) - 180;
-  const aligned = Math.abs(diff) <= 5 && sensorSource !== 'waiting' && sensorSource !== 'needs-permission';
-  const needleRotation = targetBearing - heading;
-
-  // Gentle haptic click once when user rotates into Qibla alignment
-  useEffect(() => {
-    if (aligned && !wasAlignedRef.current) {
-      if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
-        navigator.vibrate(25);
-      }
-    }
-    wasAlignedRef.current = aligned;
-  }, [aligned]);
+  const diff = wrap180(targetBearing - heading);
 
   // Precompute compass dial tick marks (every 5°, major every 30°)
   const ticks = useMemo(() => {
@@ -239,7 +293,7 @@ export function QiblaScreen({ settings, onOpenLocationModal }: QiblaScreenProps)
             boxShadow: aligned
               ? '0 0 0 6px var(--primary-soft), var(--shadow-md)'
               : 'var(--shadow-md)',
-            transition: 'border-color 0.2s ease, box-shadow 0.25s ease'
+            transition: 'border-color 0.35s ease, box-shadow 0.45s ease'
           }}
         >
           <svg viewBox="0 0 280 280" style={{ width: '100%', height: '100%' }}>
@@ -247,7 +301,7 @@ export function QiblaScreen({ settings, onOpenLocationModal }: QiblaScreenProps)
             <circle cx="140" cy="140" r="96" fill="none" stroke="currentColor" strokeOpacity="0.08" strokeWidth="1" strokeDasharray="3 5" />
 
             {/* Rotating Compass Rose (North + Degree Ticks) */}
-            <g transform={`rotate(${-heading}, 140, 140)`}>
+            <g ref={roseRef} transform="rotate(0, 140, 140)">
               {ticks.map(t => (
                 <line
                   key={t.angle}
@@ -269,7 +323,7 @@ export function QiblaScreen({ settings, onOpenLocationModal }: QiblaScreenProps)
             </g>
 
             {/* Qibla Pointer Needle + Kaaba Badge */}
-            <g transform={`rotate(${needleRotation}, 140, 140)`}>
+            <g ref={needleRef} transform={`rotate(${targetBearing}, 140, 140)`}>
               <line
                 x1="140"
                 y1="140"

@@ -16,7 +16,7 @@ import {
 import { App as CapApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 import { DhikrScreen } from './components/DhikrScreen';
-import { MoreScreen } from './components/MoreScreen';
+import { MoreScreen, type MoreView } from './components/MoreScreen';
 import { MosquesScreen } from './components/MosquesScreen';
 import { QiblaScreen } from './components/QiblaScreen';
 import { QuranScreen } from './components/QuranScreen';
@@ -69,6 +69,7 @@ export default function App() {
   const [dhikrSubTab, setDhikrSubTab] = useState<'tasbih' | 'duas'>('tasbih');
   const [showMosques, setShowMosques] = useState(false);
   const [showShop, setShowShop] = useState(false);
+  const [moreView, setMoreView] = useState<MoreView | null>(null);
 
   const [settings, setSettings] = useState<AppSettings>(() => {
     const saved = loadJson<Partial<AppSettings>>(SETTINGS_KEY, {});
@@ -302,11 +303,7 @@ export default function App() {
     }
     setTab(nextTab);
     window.scrollTo({ top: 0, behavior: 'smooth' });
-    if (nextTab === 'more' && sub === 'zakat') {
-      setTimeout(() => {
-        document.getElementById('zakat-section')?.scrollIntoView({ behavior: 'smooth' });
-      }, 120);
-    }
+    if (nextTab === 'more') setMoreView(sub === 'zakat' ? 'zakat' : null);
   };
 
   const handleSelectCity = (city: CityLocation) => {
@@ -321,10 +318,10 @@ export default function App() {
     showToast(position ? 'Prayer times now follow your GPS location' : 'Could not access GPS — pick a city instead');
   };
 
-  const backState = useRef({ locationModalOpen, showMosques, showShop, tab });
+  const backState = useRef({ locationModalOpen, showMosques, showShop, tab, moreView });
   useEffect(() => {
-    backState.current = { locationModalOpen, showMosques, showShop, tab };
-  }, [locationModalOpen, showMosques, showShop, tab]);
+    backState.current = { locationModalOpen, showMosques, showShop, tab, moreView };
+  }, [locationModalOpen, showMosques, showShop, tab, moreView]);
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
     const sub = CapApp.addListener('backButton', () => {
@@ -332,6 +329,7 @@ export default function App() {
       if (s.locationModalOpen) setLocationModalOpen(false);
       else if (s.showShop) setShowShop(false);
       else if (s.showMosques) setShowMosques(false);
+      else if (s.tab === 'more' && s.moreView) setMoreView(null);
       else if (s.tab !== 'today') setTab('today');
       else void CapApp.exitApp();
     });
@@ -412,9 +410,7 @@ export default function App() {
       {/* Desktop Sidebar */}
       <aside className="sidebar">
         <div className="brand">
-          <div className="brand-mark">
-            <Moon size={20} strokeWidth={2.2} />
-          </div>
+          <img className="brand-mark" src="./icon.svg" alt="" />
           <div>
             <div className="brand-title">Noor</div>
             <div className="brand-sub">Islamic Companion</div>
@@ -469,9 +465,7 @@ export default function App() {
         {/* Mobile Top Bar */}
         <header className="mobile-header">
           <div className="row" style={{ gap: 10 }}>
-            <div className="brand-mark" style={{ width: 34, height: 34, borderRadius: 10 }}>
-              <Moon size={17} />
-            </div>
+            <img className="brand-mark" src="./icon.svg" alt="" style={{ width: 34, height: 34, borderRadius: 10 }} />
             <span className="brand-title" style={{ fontSize: 17 }}>Noor</span>
           </div>
           <div className="row" style={{ gap: 4 }}>
@@ -561,6 +555,11 @@ export default function App() {
               {tab === 'more' && (
                 <MoreScreen
                   settings={settings}
+                  view={moreView}
+                  onViewChange={view => {
+                    setMoreView(view);
+                    window.scrollTo({ top: 0 });
+                  }}
                   onOpenShop={() => {
                     setShowShop(true);
                     window.scrollTo({ top: 0 });
