@@ -7,8 +7,8 @@ import { isLiveNow } from "@/lib/time";
 
 const { collections, collectionProducts } = schema;
 
-export default function CollectionsAdmin() {
-  const rows = db
+export default async function CollectionsAdmin() {
+  const rows = await db
     .select({ c: collections, n: count(collectionProducts.productId) })
     .from(collections)
     .leftJoin(collectionProducts, eq(collectionProducts.collectionId, collections.id))

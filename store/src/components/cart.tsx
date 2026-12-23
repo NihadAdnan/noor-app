@@ -76,7 +76,9 @@ export function useCart() {
   return c;
 }
 
-export function CartProvider({ children }: { children: React.ReactNode }) {
+export type Shopper = { name: string } | null;
+
+export function CartProvider({ children, shopper = null }: { children: React.ReactNode; shopper?: Shopper }) {
   const lines = useSyncExternalStore(subscribe, read, () => EMPTY);
   const [open, setOpen] = useState(false);
 
@@ -105,7 +107,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   return (
     <CartContext.Provider value={value}>
       {children}
-      <CartDrawer />
+      <CartDrawer shopper={shopper} />
     </CartContext.Provider>
   );
 }
@@ -144,7 +146,7 @@ export function FreeDeliveryBar({ subtotal }: { subtotal: number }) {
   );
 }
 
-function CartDrawer() {
+function CartDrawer({ shopper }: { shopper: Shopper }) {
   const { lines, subtotal, setQty, remove, open, setOpen } = useCart();
   const panel = useRef<HTMLDivElement>(null);
 
@@ -247,6 +249,30 @@ function CartDrawer() {
               >
                 Checkout
               </Link>
+              {shopper ? (
+                <p className="mt-2 text-center text-xs text-muted">
+                  Checking out as <span className="font-bold text-ink">{shopper.name}</span>
+                </p>
+              ) : (
+                <p className="mt-2 text-center text-xs text-muted">
+                  <Link
+                    href="/account/login?next=/checkout"
+                    onClick={() => setOpen(false)}
+                    className="font-bold text-brand underline"
+                  >
+                    Log in
+                  </Link>{" "}
+                  or{" "}
+                  <Link
+                    href="/account/login?mode=signup&next=/checkout"
+                    onClick={() => setOpen(false)}
+                    className="font-bold text-brand underline"
+                  >
+                    create an account
+                  </Link>{" "}
+                  to save your address and track orders. Guest checkout works too.
+                </p>
+              )}
             </div>
           </>
         )}

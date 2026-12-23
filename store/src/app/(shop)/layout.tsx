@@ -2,16 +2,18 @@ import Link from "next/link";
 import { CartProvider } from "@/components/cart";
 import { BottomNav, Header } from "@/components/shop-chrome";
 import { getCategories } from "@/lib/catalog";
+import { currentCustomer } from "@/lib/customer-auth";
 import { store } from "@/lib/config";
 
 // Catalogue, stock and orders change all the time: render every request fresh.
 export const dynamic = "force-dynamic";
 
-export default function ShopLayout({ children }: LayoutProps<"/">) {
-  const categories = getCategories();
+export default async function ShopLayout({ children }: LayoutProps<"/">) {
+  const [categories, me] = await Promise.all([getCategories(), currentCustomer()]);
+  const shopper = me ? { name: me.name } : null;
   return (
-    <CartProvider>
-      <Header name={store.name} categories={categories} />
+    <CartProvider shopper={shopper}>
+      <Header name={store.name} categories={categories} shopper={shopper} />
       <main className="mx-auto min-h-[60dvh] max-w-6xl">{children}</main>
       <footer className="mt-10 border-t border-line bg-white">
         <div className="mx-auto grid max-w-6xl gap-6 px-4 py-8 text-sm sm:grid-cols-3">

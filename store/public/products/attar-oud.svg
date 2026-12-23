@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" width="800" height="800">
+<defs>
+<radialGradient id="bg86" cx="50%" cy="38%" r="75%">
+<stop offset="0" stop-color="#fffdf5"/><stop offset="1" stop-color="#e6e1d9"/>
+</radialGradient>
+<filter id="soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="14"/></filter>
+<filter id="drop" x="-20%" y="-20%" width="140%" height="160%"><feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#2b2418" flood-opacity="0.18"/></filter>
+</defs>
+<rect width="800" height="800" fill="url(#bg86)"/>
+<ellipse cx="400" cy="610" rx="170" ry="20.4" fill="#3a2f1c" opacity="0.16" filter="url(#soft)"/>
+<defs><linearGradient id="gl85" x1="0" x2="1"><stop offset="0" stop-color="#ffffff" stop-opacity="0.85"/><stop offset="0.4" stop-color="#ffffff" stop-opacity="0.25"/><stop offset="1" stop-color="#ffffff" stop-opacity="0.6"/></linearGradient></defs>
+<g filter="url(#drop)">
+<path d="M300 300 Q300 260 340 250 h120 Q500 260 500 300 V560 Q500 590 470 590 H330 Q300 590 300 560 Z" fill="#A8651E"/>
+<path d="M300 300 Q300 260 340 250 h120 Q500 260 500 300 V330 H300 Z" fill="#ffffff" opacity="0.35"/>
+<path d="M300 300 Q300 260 340 250 h120 Q500 260 500 300 V560 Q500 590 470 590 H330 Q300 590 300 560 Z" fill="url(#gl85)"/>
+<rect x="318" y="390" width="164" height="110" rx="10" fill="#FBF7EE" stroke="#B0893E" stroke-width="3"/>
+<text x="400" y="440" text-anchor="middle" font-family="Georgia,serif" font-size="30" font-weight="700" fill="#4E3015">OUD</text>
+<text x="400" y="475" text-anchor="middle" font-family="Arial" font-size="16" fill="#6b5d45">6 ml · alcohol-free</text>
+<rect x="370" y="218" width="60" height="36" rx="6" fill="#b08931"/>
+<path d="M352 218 Q352 150 400 110 Q448 150 448 218 Z" fill="#C9A24A"/>
+<path d="M378 190 Q380 150 400 128" stroke="#fff" stroke-width="6" opacity="0.45" fill="none" stroke-linecap="round"/>
+<circle cx="400" cy="104" r="10" fill="#C9A24A"/>
+</g>
+</svg>

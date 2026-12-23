@@ -4,12 +4,12 @@ import { ProductCard, ProductGrid } from "@/components/product-card";
 import { getCategories, getHeroCollection, listProducts } from "@/lib/catalog";
 import { delivery } from "@/lib/config";
 
-export default function Home() {
-  const categories = getCategories();
+export default async function Home() {
+  const categories = await getCategories();
   const iconFor = new Map(categories.map((c) => [c.id, c.icon]));
-  const hero = getHeroCollection();
-  const featured = listProducts({ featured: true, limit: 8 });
-  const fresh = listProducts({ isNew: true, sort: "new", limit: 4 });
+  const hero = await getHeroCollection();
+  const featured = await listProducts({ featured: true, limit: 8 });
+  const fresh = await listProducts({ isNew: true, sort: "new", limit: 4 });
 
   return (
     <>

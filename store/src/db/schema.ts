@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { integer, primaryKey, real, sqliteTable, text, index } from "drizzle-orm/sqlite-core";
+import { blob, integer, primaryKey, real, sqliteTable, text, index } from "drizzle-orm/sqlite-core";
 
 const createdAt = () =>
   integer("created_at", { mode: "timestamp" }).notNull().default(sql`(unixepoch())`);
@@ -85,6 +85,29 @@ export const coupons = sqliteTable("coupons", {
   createdAt: createdAt(),
 });
 
+/** Shopper accounts: phone (verified by SMS code at sign-up) + password. */
+export const customers = sqliteTable("customers", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  phone: text("phone").notNull().unique(), // normalised 01XXXXXXXXX
+  email: text("email"),
+  passwordHash: text("password_hash").notNull(),
+  district: text("district").notNull().default(""),
+  area: text("area").notNull().default(""),
+  address: text("address").notNull().default(""),
+  // Bumped on password change / "log out everywhere" to invalidate old session cookies.
+  sessionVersion: integer("session_version").notNull().default(1),
+  createdAt: createdAt(),
+});
+
+/** Uploaded product photos, kept in the database so they survive restarts of a free host. */
+export const uploads = sqliteTable("uploads", {
+  name: text("name").primaryKey(), // <random>.<jpg|png|webp>
+  mime: text("mime").notNull(),
+  data: blob("data", { mode: "buffer" }).notNull(),
+  createdAt: createdAt(),
+});
+
 export const ORDER_STATUSES = [
   "placed",
   "confirmed",
@@ -105,6 +128,7 @@ export const orders = sqliteTable(
     id: integer("id").primaryKey({ autoIncrement: true }),
     number: text("number").notNull().unique(), // shown to customers, e.g. BK-20431
     token: text("token").notNull().unique(), // secret used in the tracking link
+    customerId: integer("customer_id").references(() => customers.id),
     name: text("name").notNull(),
     phone: text("phone").notNull(),
     email: text("email"),
@@ -129,7 +153,11 @@ export const orders = sqliteTable(
     createdAt: createdAt(),
     updatedAt: integer("updated_at", { mode: "timestamp" }).notNull().default(sql`(unixepoch())`),
   },
-  (t) => [index("orders_phone_idx").on(t.phone), index("orders_status_idx").on(t.status)],
+  (t) => [
+    index("orders_phone_idx").on(t.phone),
+    index("orders_status_idx").on(t.status),
+    index("orders_customer_idx").on(t.customerId),
+  ],
 );
 
 export const orderItems = sqliteTable("order_items", {
@@ -177,3 +205,4 @@ export type Coupon = typeof coupons.$inferSelect;
 export type Order = typeof orders.$inferSelect;
 export type OrderItem = typeof orderItems.$inferSelect;
 export type OrderEvent = typeof orderEvents.$inferSelect;
+export type Customer = typeof customers.$inferSelect;

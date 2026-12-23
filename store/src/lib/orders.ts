@@ -24,10 +24,10 @@ export type PricedLine = {
 export class CheckoutError extends Error {}
 
 /** Re-prices the cart from the database. Never trusts prices sent by the browser. */
-export function priceCart(lines: CartLineInput[]) {
+export async function priceCart(lines: CartLineInput[]) {
   const ids = [...new Set(lines.map((l) => l.productId))];
   const rows = ids.length
-    ? db.select().from(products).where(and(inArray(products.id, ids), eq(products.active, true))).all()
+    ? await db.select().from(products).where(and(inArray(products.id, ids), eq(products.active, true))).all()
     : [];
   const byId = new Map(rows.map((p) => [p.id, p]));
   const priced: PricedLine[] = [];
@@ -73,9 +73,9 @@ export function priceCart(lines: CartLineInput[]) {
   return { lines: priced, subtotal, problems };
 }
 
-export function findCoupon(code: string | undefined | null, subtotal: number) {
+export async function findCoupon(code: string | undefined | null, subtotal: number) {
   if (!code) return { discount: 0, coupon: null, error: null as string | null };
-  const c = db.select().from(coupons).where(eq(coupons.code, code.trim().toUpperCase())).get();
+  const c = await db.select().from(coupons).where(eq(coupons.code, code.trim().toUpperCase())).get();
   if (!c || !c.active) return { discount: 0, coupon: null, error: "This coupon code is not valid." };
   if (subtotal < c.minSubtotal) {
     return { discount: 0, coupon: null, error: `This coupon needs a subtotal of ${taka(c.minSubtotal)} or more.` };
@@ -89,10 +89,10 @@ export function deliveryFee(district: string, subtotal: number) {
   return delivery.zones[zoneFor(district)].fee;
 }
 
-function newOrderNumber() {
+async function newOrderNumber() {
   for (let i = 0; i < 10; i++) {
     const n = `BK-${randomDigits(6)}`;
-    if (!db.select({ id: orders.id }).from(orders).where(eq(orders.number, n)).get()) return n;
+    if (!(await db.select({ id: orders.id }).from(orders).where(eq(orders.number, n)).get())) return n;
   }
   throw new Error("Could not create an order number");
 }
@@ -107,33 +107,36 @@ export type NewOrder = {
   note?: string;
   paymentMethod: PaymentMethod;
   couponCode?: string;
+  customerId?: number | null;
   lines: CartLineInput[];
 };
 
-export function createOrder(input: NewOrder): Order {
-  const { lines, subtotal, problems } = priceCart(input.lines);
+export async function createOrder(input: NewOrder): Promise<Order> {
+  const { lines, subtotal, problems } = await priceCart(input.lines);
   if (!lines.length) throw new CheckoutError("Your cart is empty.");
   if (problems.length) throw new CheckoutError(problems[0]);
-  const { discount, coupon, error } = findCoupon(input.couponCode, subtotal);
+  const { discount, coupon, error } = await findCoupon(input.couponCode, subtotal);
   if (error) throw new CheckoutError(error);
   const fee = deliveryFee(input.district, subtotal);
   const total = subtotal - discount + fee;
+  const number = await newOrderNumber();
 
-  return db.transaction((tx) => {
+  return db.transaction(async (tx) => {
     // Re-check stock inside the transaction and take it.
     for (const l of lines) {
-      const res = tx
+      const res = await tx
         .update(products)
         .set({ stock: sql`${products.stock} - ${l.qty}`, soldCount: sql`${products.soldCount} + ${l.qty}` })
         .where(and(eq(products.id, l.product.id), sql`${products.stock} >= ${l.qty}`))
         .run();
-      if (res.changes === 0) throw new CheckoutError(`${l.product.title} just sold out. Please update your cart.`);
+      if (res.rowsAffected === 0) throw new CheckoutError(`${l.product.title} just sold out. Please update your cart.`);
     }
-    const order = tx
+    const order = await tx
       .insert(orders)
       .values({
-        number: newOrderNumber(),
+        number,
         token: randomToken(),
+        customerId: input.customerId ?? null,
         name: input.name,
         phone: input.phone,
         email: input.email || null,
@@ -152,39 +155,39 @@ export function createOrder(input: NewOrder): Order {
       .returning()
       .get();
     for (const l of lines) {
-      tx.insert(orderItems)
+      await tx.insert(orderItems)
         .values({ orderId: order.id, productId: l.product.id, title: l.product.title, variant: l.variant, price: l.price, qty: l.qty })
         .run();
     }
     if (coupon) {
-      tx.update(coupons).set({ usedCount: sql`${coupons.usedCount} + 1` }).where(eq(coupons.id, coupon.id)).run();
+      await tx.update(coupons).set({ usedCount: sql`${coupons.usedCount} + 1` }).where(eq(coupons.id, coupon.id)).run();
     }
-    tx.insert(orderEvents).values({ orderId: order.id, status: "placed", message: "Order placed" }).run();
+    await tx.insert(orderEvents).values({ orderId: order.id, status: "placed", message: "Order placed" }).run();
     return order;
   });
 }
 
-export function getOrderByToken(token: string) {
-  const order = db.select().from(orders).where(eq(orders.token, token)).get();
+export async function getOrderByToken(token: string) {
+  const order = await db.select().from(orders).where(eq(orders.token, token)).get();
   if (!order) return null;
-  return { order, ...orderExtras(order.id) };
+  return { order, ...(await orderExtras(order.id)) };
 }
 
-export function getOrderById(id: number) {
-  const order = db.select().from(orders).where(eq(orders.id, id)).get();
+export async function getOrderById(id: number) {
+  const order = await db.select().from(orders).where(eq(orders.id, id)).get();
   if (!order) return null;
-  return { order, ...orderExtras(id) };
+  return { order, ...(await orderExtras(id)) };
 }
 
-function orderExtras(id: number) {
-  const items = db.select().from(orderItems).where(eq(orderItems.orderId, id)).all();
-  const events = db.select().from(orderEvents).where(eq(orderEvents.orderId, id)).orderBy(desc(orderEvents.id)).all();
+async function orderExtras(id: number) {
+  const items = await db.select().from(orderItems).where(eq(orderItems.orderId, id)).all();
+  const events = await db.select().from(orderEvents).where(eq(orderEvents.orderId, id)).orderBy(desc(orderEvents.id)).all();
   return { items, events };
 }
 
-export function getOrdersByTokens(tokens: string[]) {
+export async function getOrdersByTokens(tokens: string[]) {
   if (!tokens.length) return [];
-  return db.select().from(orders).where(inArray(orders.token, tokens.slice(0, 50))).orderBy(desc(orders.id)).all();
+  return await db.select().from(orders).where(inArray(orders.token, tokens.slice(0, 50))).orderBy(desc(orders.id)).all();
 }
 
 const statusSms: Partial<Record<OrderStatus, string>> = {
@@ -203,54 +206,54 @@ export async function notifyPlaced(order: Order) {
 }
 
 export async function setOrderStatus(id: number, status: OrderStatus, message = "") {
-  const order = db.select().from(orders).where(eq(orders.id, id)).get();
+  const order = await db.select().from(orders).where(eq(orders.id, id)).get();
   if (!order || order.status === status) return;
-  db.transaction((tx) => {
-    tx.update(orders).set({ status, updatedAt: new Date() }).where(eq(orders.id, id)).run();
+  await db.transaction(async (tx) => {
+    await tx.update(orders).set({ status, updatedAt: new Date() }).where(eq(orders.id, id)).run();
     // Put stock back when an order is cancelled.
     if (status === "cancelled" && order.status !== "returned") {
-      const items = tx.select().from(orderItems).where(eq(orderItems.orderId, id)).all();
+      const items = await tx.select().from(orderItems).where(eq(orderItems.orderId, id)).all();
       for (const it of items) {
-        tx.update(products)
+        await tx.update(products)
           .set({ stock: sql`${products.stock} + ${it.qty}`, soldCount: sql`max(0, ${products.soldCount} - ${it.qty})` })
           .where(eq(products.id, it.productId))
           .run();
       }
     }
-    tx.insert(orderEvents).values({ orderId: id, status, message }).run();
+    await tx.insert(orderEvents).values({ orderId: id, status, message }).run();
   });
   const text = statusSms[status];
   if (text) await sendSms(order.phone, `${store.name}: order ${order.number} ${text}. ${trackingUrl(order)}`);
 }
 
-export function markPaid(order: Order, ref: string) {
-  db.transaction((tx) => {
-    tx.update(orders).set({ paymentStatus: "paid", paymentRef: ref, updatedAt: new Date() }).where(eq(orders.id, order.id)).run();
-    tx.insert(orderEvents).values({ orderId: order.id, status: "paid", message: `Payment received (${ref})` }).run();
+export async function markPaid(order: Order, ref: string) {
+  await db.transaction(async (tx) => {
+    await tx.update(orders).set({ paymentStatus: "paid", paymentRef: ref, updatedAt: new Date() }).where(eq(orders.id, order.id)).run();
+    await tx.insert(orderEvents).values({ orderId: order.id, status: "paid", message: `Payment received (${ref})` }).run();
   });
 }
 
-export function markFailed(order: Order) {
-  db.transaction((tx) => {
-    tx.update(orders).set({ paymentStatus: "failed", updatedAt: new Date() }).where(eq(orders.id, order.id)).run();
-    tx.insert(orderEvents).values({ orderId: order.id, status: "payment_failed", message: "Payment was not completed" }).run();
+export async function markFailed(order: Order) {
+  await db.transaction(async (tx) => {
+    await tx.update(orders).set({ paymentStatus: "failed", updatedAt: new Date() }).where(eq(orders.id, order.id)).run();
+    await tx.insert(orderEvents).values({ orderId: order.id, status: "payment_failed", message: "Payment was not completed" }).run();
   });
 }
 
-export function switchToCod(order: Order) {
-  db.transaction((tx) => {
-    tx.update(orders)
+export async function switchToCod(order: Order) {
+  await db.transaction(async (tx) => {
+    await tx.update(orders)
       .set({ paymentMethod: "cod", paymentStatus: "unpaid", updatedAt: new Date() })
       .where(eq(orders.id, order.id))
       .run();
-    tx.insert(orderEvents).values({ orderId: order.id, status: "placed", message: "Payment changed to cash on delivery" }).run();
+    await tx.insert(orderEvents).values({ orderId: order.id, status: "placed", message: "Payment changed to cash on delivery" }).run();
   });
 }
 
-export function requestReturn(order: Order, reason: string) {
-  db.transaction((tx) => {
-    tx.update(orders).set({ returnReason: reason, updatedAt: new Date() }).where(eq(orders.id, order.id)).run();
-    tx.insert(orderEvents).values({ orderId: order.id, status: "return_requested", message: reason }).run();
+export async function requestReturn(order: Order, reason: string) {
+  await db.transaction(async (tx) => {
+    await tx.update(orders).set({ returnReason: reason, updatedAt: new Date() }).where(eq(orders.id, order.id)).run();
+    await tx.insert(orderEvents).values({ orderId: order.id, status: "return_requested", message: reason }).run();
   });
 }
 
@@ -259,4 +262,8 @@ export function canRequestReturn(order: Order, events: { status: string; created
   const delivered = events.find((e) => e.status === "delivered");
   const at = delivered?.createdAt ?? order.updatedAt;
   return Date.now() - at.getTime() < delivery.returnDays * 24 * 3600 * 1000;
+}
+
+export async function getOrdersForCustomer(customerId: number) {
+  return await db.select().from(orders).where(eq(orders.customerId, customerId)).orderBy(desc(orders.id)).limit(100).all();
 }

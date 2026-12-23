@@ -10,7 +10,7 @@ const { products, categories } = schema;
 export default async function ProductsAdmin({ searchParams }: PageProps<"/admin/products">) {
   const q = (await searchParams).q;
   const term = typeof q === "string" ? q.trim() : "";
-  const rows = db
+  const rows = await db
     .select({ p: products, c: categories })
     .from(products)
     .innerJoin(categories, eq(products.categoryId, categories.id))

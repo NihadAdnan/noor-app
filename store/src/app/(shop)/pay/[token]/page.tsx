@@ -11,7 +11,7 @@ export const metadata: Metadata = { title: "Payment", robots: { index: false } }
 /** Test payment page. Only used while PAYMENT_MODE is "sandbox". */
 export default async function PayPage({ params }: PageProps<"/pay/[token]">) {
   const { token } = await params;
-  const data = getOrderByToken(token);
+  const data = await getOrderByToken(token);
   if (!data) notFound();
   const { order } = data;
   if (order.paymentMethod === "cod" || order.paymentStatus === "paid") redirect(`/order/${token}`);

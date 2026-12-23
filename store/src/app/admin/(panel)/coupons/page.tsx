@@ -19,21 +19,21 @@ async function createCoupon(formData: FormData) {
   if (code.length < 3) fail("Code needs at least 3 letters or numbers.");
   if (!Number.isInteger(value) || value <= 0 || (kind === "percent" && value > 90)) fail("Enter a whole-number discount (max 90%).");
   if (!Number.isInteger(minSubtotal) || minSubtotal < 0) fail("Minimum order must be a whole number.");
-  if (db.select().from(coupons).where(eq(coupons.code, code)).get()) fail(`${code} already exists.`);
-  db.insert(coupons).values({ code, kind, value, minSubtotal }).run();
+  if (await db.select().from(coupons).where(eq(coupons.code, code)).get()) fail(`${code} already exists.`);
+  await db.insert(coupons).values({ code, kind, value, minSubtotal }).run();
   revalidatePath("/admin/coupons");
 }
 
 async function toggleCoupon(id: number, active: boolean) {
   "use server";
   await requireAdmin();
-  db.update(coupons).set({ active }).where(eq(coupons.id, id)).run();
+  await db.update(coupons).set({ active }).where(eq(coupons.id, id)).run();
   revalidatePath("/admin/coupons");
 }
 
 export default async function CouponsAdmin({ searchParams }: PageProps<"/admin/coupons">) {
   const e = (await searchParams).e;
-  const rows = db.select().from(coupons).orderBy(desc(coupons.id)).all();
+  const rows = await db.select().from(coupons).orderBy(desc(coupons.id)).all();
   return (
     <div className="space-y-4">
       <h1 className="text-2xl font-extrabold">Coupons</h1>

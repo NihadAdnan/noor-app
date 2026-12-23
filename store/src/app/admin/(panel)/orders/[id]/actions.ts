@@ -16,15 +16,15 @@ export async function changeStatus(id: number, status: OrderStatus) {
 
 export async function markCodCollected(id: number) {
   await requireAdmin();
-  const data = getOrderById(id);
+  const data = await getOrderById(id);
   if (!data || data.order.paymentStatus === "paid") return;
-  markPaid(data.order, data.order.paymentMethod === "cod" ? "COD collected" : "Marked paid by admin");
+  await markPaid(data.order, data.order.paymentMethod === "cod" ? "COD collected" : "Marked paid by admin");
   revalidatePath(`/admin/orders/${id}`);
 }
 
 export async function saveNote(id: number, formData: FormData) {
   await requireAdmin();
   const note = String(formData.get("note") ?? "").slice(0, 2000);
-  db.update(schema.orders).set({ adminNote: note }).where(eq(schema.orders.id, id)).run();
+  await db.update(schema.orders).set({ adminNote: note }).where(eq(schema.orders.id, id)).run();
   revalidatePath(`/admin/orders/${id}`);
 }

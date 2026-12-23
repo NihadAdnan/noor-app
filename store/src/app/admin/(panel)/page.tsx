@@ -7,28 +7,28 @@ import { daysAgo, startOfTodayDhaka } from "@/lib/time";
 
 const { orders, products } = schema;
 
-export default function Dashboard() {
+export default async function Dashboard() {
   const since30 = daysAgo(30);
   const startToday = startOfTodayDhaka();
 
   const notCancelled = ne(orders.status, "cancelled");
-  const today = db.select({ n: count(), revenue: sum(orders.total) }).from(orders).where(and(gte(orders.createdAt, startToday), notCancelled)).get();
-  const month = db.select({ n: count(), revenue: sum(orders.total) }).from(orders).where(and(gte(orders.createdAt, since30), notCancelled)).get();
-  const todo = db
+  const today = await db.select({ n: count(), revenue: sum(orders.total) }).from(orders).where(and(gte(orders.createdAt, startToday), notCancelled)).get();
+  const month = await db.select({ n: count(), revenue: sum(orders.total) }).from(orders).where(and(gte(orders.createdAt, since30), notCancelled)).get();
+  const todo = await db
     .select()
     .from(orders)
     .where(inArray(orders.status, ["placed", "confirmed", "packed"]))
     .orderBy(asc(orders.createdAt))
     .limit(20)
     .all();
-  const returns = db.select({ n: count() }).from(orders).where(and(sql`${orders.returnReason} is not null`, ne(orders.status, "returned"))).get();
-  const lowStock = db.select().from(products).where(lte(products.stock, 5)).orderBy(asc(products.stock)).limit(10).all();
-  const codDelivered = db
+  const returns = await db.select({ n: count() }).from(orders).where(and(sql`${orders.returnReason} is not null`, ne(orders.status, "returned"))).get();
+  const lowStock = await db.select().from(products).where(lte(products.stock, 5)).orderBy(asc(products.stock)).limit(10).all();
+  const codDelivered = await db
     .select({ n: count() })
     .from(orders)
     .where(and(gte(orders.createdAt, since30), sql`${orders.paymentMethod} = 'cod'`, sql`${orders.status} = 'delivered'`))
     .get();
-  const codShipped = db
+  const codShipped = await db
     .select({ n: count() })
     .from(orders)
     .where(and(gte(orders.createdAt, since30), sql`${orders.paymentMethod} = 'cod'`, inArray(orders.status, ["shipped", "delivered", "returned"])))
@@ -111,7 +111,7 @@ export default function Dashboard() {
   );
 }
 
-function RecentNote() {
-  const last = db.select().from(orders).orderBy(desc(orders.id)).limit(1).get();
+async function RecentNote() {
+  const last = await db.select().from(orders).orderBy(desc(orders.id)).limit(1).get();
   return last ? <p className="text-xs text-muted">Latest order: {last.number}, {formatDateTime(last.createdAt)}.</p> : null;
 }

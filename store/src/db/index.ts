@@ -1,19 +1,25 @@
 import "server-only";
-import Database from "better-sqlite3";
-import { drizzle } from "drizzle-orm/better-sqlite3";
+import { createClient } from "@libsql/client";
+import { drizzle } from "drizzle-orm/libsql";
 import * as schema from "./schema";
 
-// The folder is created by `npm run db:setup`.
-const file = process.env.DATABASE_PATH ?? "./data/store.db";
+/*
+ * libSQL / SQLite.
+ * - Production: a Turso database (DATABASE_URL=libsql://…, DATABASE_AUTH_TOKEN=…), which
+ *   survives restarts of the free Render instance.
+ * - Local: a plain file (DATABASE_URL=file:./data/store.db), created by `npm run db:setup`.
+ */
+const url = process.env.DATABASE_URL ?? "file:./data/store.db";
 
 function open() {
-  const sqlite = new Database(file);
-  sqlite.pragma("journal_mode = WAL");
-  sqlite.pragma("foreign_keys = ON");
-  return drizzle(sqlite, { schema });
+  const client = createClient({ url, authToken: process.env.DATABASE_AUTH_TOKEN || undefined });
+  if (url.startsWith("file:")) {
+    void client.execute("PRAGMA foreign_keys = ON").catch(() => undefined);
+  }
+  return drizzle(client, { schema });
 }
 
-// Reuse one connection across hot reloads in development.
+// Reuse one client across hot reloads in development.
 const g = globalThis as unknown as { __db?: ReturnType<typeof open> };
 export const db = g.__db ?? (g.__db = open());
 export { schema };

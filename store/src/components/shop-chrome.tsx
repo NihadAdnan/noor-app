@@ -14,7 +14,15 @@ export function Logo({ name }: { name: string }) {
   );
 }
 
-export function Header({ name, categories }: { name: string; categories: { slug: string; name: string }[] }) {
+export function Header({
+  name,
+  categories,
+  shopper,
+}: {
+  name: string;
+  categories: { slug: string; name: string }[];
+  shopper: { name: string } | null;
+}) {
   return (
     <header className="sticky top-0 z-40 border-b border-line bg-white/95 backdrop-blur">
       <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-2 px-2 sm:px-4">
@@ -37,6 +45,22 @@ export function Header({ name, categories }: { name: string; categories: { slug:
             className="flex h-11 w-11 items-center justify-center rounded-full hover:bg-sand-2"
           >
             <Icon name="search" />
+          </Link>
+          <Link
+            href={shopper ? "/account" : "/account/login"}
+            aria-label={shopper ? `My account (${shopper.name})` : "Log in or create an account"}
+            className="flex h-11 items-center justify-center gap-1.5 rounded-full px-2.5 hover:bg-sand-2"
+          >
+            {shopper ? (
+              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-brand text-[13px] font-extrabold text-white">
+                {shopper.name.trim().charAt(0).toUpperCase()}
+              </span>
+            ) : (
+              <>
+                <Icon name="user" />
+                <span className="hidden text-sm font-bold sm:inline">Log in</span>
+              </>
+            )}
           </Link>
           <CartButton />
         </div>

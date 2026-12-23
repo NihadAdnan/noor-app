@@ -3,16 +3,15 @@
  * Run: npm run db:seed   (safe to re-run: it does nothing if products already exist)
  * The products and prices are SAMPLES — replace them from the admin panel.
  */
-import Database from "better-sqlite3";
-import { drizzle } from "drizzle-orm/better-sqlite3";
-import fs from "node:fs";
-import path from "node:path";
+import { createClient } from "@libsql/client";
+import { eq } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/libsql";
 import * as schema from "../src/db/schema";
 import type { ColorOption, SizeOption } from "../src/db/schema";
+import { PRODUCT_IMAGES, HERO_IMAGE } from "./product-images";
 
-const file = process.env.DATABASE_PATH ?? "./data/store.db";
-fs.mkdirSync(path.dirname(path.resolve(file)), { recursive: true });
-const db = drizzle(new Database(file), { schema });
+const url = process.env.DATABASE_URL ?? "file:./data/store.db";
+const db = drizzle(createClient({ url, authToken: process.env.DATABASE_AUTH_TOKEN || undefined }), { schema });
 
 const cats = [
   { slug: "prayer-essentials", name: "Prayer essentials", icon: "mat", description: "Prayer mats, caps and Qibla compasses." },
@@ -234,69 +233,96 @@ function slugify(s: string) {
   return s.toLowerCase().replace(/[^\w\s-]/g, "").trim().replace(/[\s_]+/g, "-").replace(/-+/g, "-");
 }
 
-const existing = db.select().from(schema.products).limit(1).all();
-if (existing.length) {
-  console.log("Database already has products; nothing to seed.");
-  process.exit(0);
+function imagesFor(title: string) {
+  return (PRODUCT_IMAGES[title] ?? []).map((f) => `/products/${f}`);
 }
 
-db.transaction((tx) => {
-  const catIds = new Map<string, number>();
-  cats.forEach((c, i) => {
-    const row = tx.insert(schema.categories).values({ ...c, sort: i }).returning().get();
-    catIds.set(c.slug, row.id);
-  });
+async function main() {
+  const existing = await db.select().from(schema.products).all();
+  if (existing.length) {
+    // Already seeded: only fill in sample photos for products that have none yet.
+    let filled = 0;
+    for (const p of existing) {
+      const imgs = imagesFor(p.title);
+      if (p.images.length === 0 && imgs.length) {
+        await db.update(schema.products).set({ images: imgs }).where(eq(schema.products.id, p.id)).run();
+        filled++;
+      }
+    }
+    await db
+      .update(schema.collections)
+      .set({ image: HERO_IMAGE })
+      .where(eq(schema.collections.slug, "ramadan"))
+      .run();
+    console.log(`Database already has products; added photos to ${filled}.`);
+    return;
+  }
 
-  const ids = new Map<string, number>();
-  for (const p of items) {
-    const row = tx
-      .insert(schema.products)
+  await db.transaction(async (tx) => {
+    const catIds = new Map<string, number>();
+    for (const [i, c] of cats.entries()) {
+      const row = await tx.insert(schema.categories).values({ ...c, sort: i }).returning().get();
+      catIds.set(c.slug, row.id);
+    }
+
+    const ids = new Map<string, number>();
+    for (const p of items) {
+      const row = await tx
+        .insert(schema.products)
+        .values({
+          slug: slugify(p.title),
+          title: p.title,
+          categoryId: catIds.get(p.cat)!,
+          price: p.price,
+          compareAt: p.compareAt ?? null,
+          stock: p.stock ?? 20,
+          summary: p.summary,
+          description: p.description,
+          details: p.details ?? "",
+          images: imagesFor(p.title),
+          sizes: p.sizes ?? [],
+          colors: p.colors ?? [],
+          featured: p.featured ?? false,
+          isNew: p.isNew ?? false,
+          rating: p.rating ?? 0,
+          reviewCount: p.reviews ?? 0,
+          soldCount: p.sold ?? 0,
+        })
+        .returning()
+        .get();
+      ids.set(p.title, row.id);
+    }
+
+    const ramadan = await tx
+      .insert(schema.collections)
       .values({
-        slug: slugify(p.title),
-        title: p.title,
-        categoryId: catIds.get(p.cat)!,
-        price: p.price,
-        compareAt: p.compareAt ?? null,
-        stock: p.stock ?? 20,
-        summary: p.summary,
-        description: p.description,
-        details: p.details ?? "",
-        sizes: p.sizes ?? [],
-        colors: p.colors ?? [],
-        featured: p.featured ?? false,
-        isNew: p.isNew ?? false,
-        rating: p.rating ?? 0,
-        reviewCount: p.reviews ?? 0,
-        soldCount: p.sold ?? 0,
+        slug: "ramadan",
+        title: "Ramadan essentials, delivered before the 1st fast",
+        eyebrow: "RAMADAN 1448",
+        subtitle: "Prayer mats, Qurans, attar and gift boxes for the blessed month.",
+        image: HERO_IMAGE,
+        isHero: true,
       })
       .returning()
       .get();
-    ids.set(p.title, row.id);
-  }
+    for (const t of [
+      "Ramadan gift box",
+      "Turkish velvet prayer mat with padded foam",
+      "Al-Quran with Bangla translation",
+      "Alcohol-free oud attar, 6 ml",
+      "Olive wood tasbih, 99 beads",
+      "Digital tasbih counter ring",
+    ]) {
+      await tx.insert(schema.collectionProducts).values({ collectionId: ramadan.id, productId: ids.get(t)! }).run();
+    }
 
-  const ramadan = tx
-    .insert(schema.collections)
-    .values({
-      slug: "ramadan",
-      title: "Ramadan essentials, delivered before the 1st fast",
-      eyebrow: "RAMADAN 1448",
-      subtitle: "Prayer mats, Qurans, attar and gift boxes for the blessed month.",
-      isHero: true,
-    })
-    .returning()
-    .get();
-  for (const t of [
-    "Ramadan gift box",
-    "Turkish velvet prayer mat with padded foam",
-    "Al-Quran with Bangla translation",
-    "Alcohol-free oud attar, 6 ml",
-    "Olive wood tasbih, 99 beads",
-    "Digital tasbih counter ring",
-  ]) {
-    tx.insert(schema.collectionProducts).values({ collectionId: ramadan.id, productId: ids.get(t)! }).run();
-  }
+    await tx.insert(schema.coupons).values({ code: "WELCOME10", kind: "percent", value: 10, minSubtotal: 1000 }).run();
+  });
 
-  tx.insert(schema.coupons).values({ code: "WELCOME10", kind: "percent", value: 10, minSubtotal: 1000 }).run();
+  console.log(`Seeded ${cats.length} categories, ${items.length} products, 1 collection, 1 coupon.`);
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
 });
-
-console.log(`Seeded ${cats.length} categories, ${items.length} products, 1 collection, 1 coupon.`);

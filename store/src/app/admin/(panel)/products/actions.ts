@@ -61,7 +61,7 @@ export async function saveProduct(id: number | null, formData: FormData) {
     if (title.length < 3) throw new FormError("Title is required.");
     const slug = slugify(String(formData.get("slug") ?? "").trim() || title);
     if (!slug) throw new FormError("Slug could not be made from the title; please type one.");
-    const clash = db.select({ id: products.id }).from(products).where(eq(products.slug, slug)).get();
+    const clash = await db.select({ id: products.id }).from(products).where(eq(products.slug, slug)).get();
     if (clash && clash.id !== id) throw new FormError(`Another product already uses the link /p/${slug}.`);
 
     const sizes = parseSizes(String(formData.get("sizes") ?? ""));
@@ -98,8 +98,8 @@ export async function saveProduct(id: number | null, formData: FormData) {
       isNew: formData.get("isNew") === "on",
       active: formData.get("active") === "on",
     };
-    if (id) db.update(products).set(values).where(eq(products.id, id)).run();
-    else savedId = db.insert(products).values(values).returning({ id: products.id }).get().id;
+    if (id) await db.update(products).set(values).where(eq(products.id, id)).run();
+    else savedId = (await db.insert(products).values(values).returning({ id: products.id }).get()).id;
   } catch (e) {
     if (e instanceof FormError) redirect(`${back}?e=${encodeURIComponent(e.message)}`);
     throw e;

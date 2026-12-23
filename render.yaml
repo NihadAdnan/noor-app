@@ -1,0 +1,35 @@
+# Render blueprint for the Barakah store (free web service + Turso database).
+# Secrets marked sync: false are entered in the Render dashboard, never committed.
+services:
+  - type: web
+    name: noor-store
+    runtime: node
+    plan: free
+    region: singapore
+    rootDir: store
+    buildCommand: npm ci && npm run db:push && npm run db:seed && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/app/feed
+    autoDeploy: true
+    buildFilter:
+      paths:
+        - store/**
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NEXT_PUBLIC_STORE_NAME
+        value: Barakah
+      - key: NEXT_PUBLIC_SITE_URL
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_AUTH_TOKEN
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: PAYMENT_MODE
+        value: sandbox
+      - key: SMS_MODE
+        value: sandbox

@@ -17,7 +17,7 @@ export default async function OrdersAdmin({ searchParams }: PageProps<"/admin/or
   if (status === "returns") where.push(sql`${orders.returnReason} is not null`);
   else if (status !== "all" && (ORDER_STATUSES as readonly string[]).includes(status)) where.push(eq(orders.status, status as never));
   if (q) where.push(or(like(orders.number, `%${q}%`), like(orders.phone, `%${q.replace(/\D/g, "") || q}%`), like(orders.name, `%${q}%`))!);
-  const rows = db
+  const rows = await db
     .select()
     .from(orders)
     .where(where.length ? and(...where) : undefined)

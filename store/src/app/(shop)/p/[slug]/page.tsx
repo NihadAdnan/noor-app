@@ -9,7 +9,7 @@ import { getProduct, getRelated } from "@/lib/catalog";
 import { delivery, store } from "@/lib/config";
 
 export async function generateMetadata({ params }: PageProps<"/p/[slug]">): Promise<Metadata> {
-  const row = getProduct((await params).slug);
+  const row = await getProduct((await params).slug);
   if (!row) return {};
   const { product } = row;
   return {
@@ -26,10 +26,10 @@ function etaText() {
 }
 
 export default async function ProductPage({ params }: PageProps<"/p/[slug]">) {
-  const row = getProduct((await params).slug);
+  const row = await getProduct((await params).slug);
   if (!row) notFound();
   const { product, category } = row;
-  const related = getRelated(product.id, product.categoryId);
+  const related = await getRelated(product.id, product.categoryId);
   const images = product.images.length ? product.images : [""];
 
   const jsonLd = {

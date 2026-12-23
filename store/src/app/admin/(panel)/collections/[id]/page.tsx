@@ -9,16 +9,17 @@ export default async function EditCollection({ params, searchParams }: PageProps
   const id = Number((await params).id);
   const sp = await searchParams;
   const collection = Number.isInteger(id)
-    ? db.select().from(schema.collections).where(eq(schema.collections.id, id)).get()
+    ? await db.select().from(schema.collections).where(eq(schema.collections.id, id)).get()
     : undefined;
   if (!collection) notFound();
   const selected = new Set(
-    db
-      .select({ id: schema.collectionProducts.productId })
-      .from(schema.collectionProducts)
-      .where(eq(schema.collectionProducts.collectionId, id))
-      .all()
-      .map((r) => r.id),
+    (
+      await db
+        .select({ id: schema.collectionProducts.productId })
+        .from(schema.collectionProducts)
+        .where(eq(schema.collectionProducts.collectionId, id))
+        .all()
+    ).map((r) => r.id),
   );
   return (
     <div className="space-y-4">
@@ -30,7 +31,7 @@ export default async function EditCollection({ params, searchParams }: PageProps
       <CollectionForm
         key={`${collection.id}-${selected.size}`}
         collection={collection}
-        products={listProducts({})}
+        products={await listProducts({})}
         selected={selected}
         error={typeof sp.e === "string" ? sp.e : undefined}
         saved={sp.saved === "1"}

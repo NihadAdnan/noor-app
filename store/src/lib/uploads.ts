@@ -1,10 +1,13 @@
 import "server-only";
-import fs from "node:fs/promises";
-import path from "node:path";
+import { eq } from "drizzle-orm";
+import { db, schema } from "@/db";
 import { randomToken } from "./secret";
 
-/** Product photos live next to the database so they survive rebuilds. Back this folder up. */
-export const UPLOAD_DIR = path.resolve(path.dirname(process.env.DATABASE_PATH ?? "./data/store.db"), "uploads");
+/*
+ * Uploaded product photos are stored IN THE DATABASE (table "uploads"), because the
+ * free hosting disk is wiped on every restart. They're served by /uploads/<name>
+ * with a one-year cache, so each photo is read from the database rarely.
+ */
 const MAX_BYTES = 4 * 1024 * 1024;
 
 export const MIME: Record<string, string> = { jpg: "image/jpeg", png: "image/png", webp: "image/webp" };
@@ -18,7 +21,6 @@ function sniff(b: Buffer): keyof typeof MIME | null {
 
 /** Saves JPEG/PNG/WebP files up to 4 MB; returns their public URLs. Other files are skipped. */
 export async function saveImages(files: File[]) {
-  await fs.mkdir(UPLOAD_DIR, { recursive: true });
   const urls: string[] = [];
   const skipped: string[] = [];
   for (const f of files) {
@@ -34,8 +36,12 @@ export async function saveImages(files: File[]) {
       continue;
     }
     const name = `${randomToken(12)}.${ext}`;
-    await fs.writeFile(path.join(UPLOAD_DIR, name), buf);
+    await db.insert(schema.uploads).values({ name, mime: MIME[ext], data: buf }).run();
     urls.push(`/uploads/${name}`);
   }
   return { urls, skipped };
+}
+
+export async function readImage(name: string) {
+  return (await db.select().from(schema.uploads).where(eq(schema.uploads.name, name)).get()) ?? null;
 }

@@ -16,7 +16,7 @@ const next: Partial<Record<OrderStatus, { to: OrderStatus; label: string }>> = {
 
 export default async function OrderAdmin({ params }: PageProps<"/admin/orders/[id]">) {
   const id = Number((await params).id);
-  const data = Number.isInteger(id) ? getOrderById(id) : null;
+  const data = Number.isInteger(id) ? await getOrderById(id) : null;
   if (!data) notFound();
   const { order, items, events } = data;
   const step = next[order.status];

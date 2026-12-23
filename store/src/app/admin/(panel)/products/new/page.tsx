@@ -8,7 +8,7 @@ export default async function NewProduct({ searchParams }: PageProps<"/admin/pro
     <div className="space-y-4">
       <Link href="/admin/products" className="text-sm font-semibold text-brand">← Products</Link>
       <h1 className="text-2xl font-extrabold">Add product</h1>
-      <ProductForm categories={getCategories()} error={typeof e === "string" ? e : undefined} />
+      <ProductForm categories={await getCategories()} error={typeof e === "string" ? e : undefined} />
     </div>
   );
 }

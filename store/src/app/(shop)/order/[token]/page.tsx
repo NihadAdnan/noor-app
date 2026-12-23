@@ -20,7 +20,7 @@ const flow = [
 export default async function OrderPage({ params, searchParams }: PageProps<"/order/[token]">) {
   const { token } = await params;
   const sp = await searchParams;
-  const data = getOrderByToken(token);
+  const data = await getOrderByToken(token);
   if (!data) notFound();
   const { order, items, events } = data;
   const justPlaced = sp.placed === "1" || sp.paid === "1";

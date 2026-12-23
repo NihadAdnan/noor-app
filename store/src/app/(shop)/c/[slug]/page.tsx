@@ -8,18 +8,18 @@ import { SortBar } from "@/components/sort-bar";
 import { getCategories, getCategory, listProducts, type SortKey } from "@/lib/catalog";
 
 export async function generateMetadata({ params }: PageProps<"/c/[slug]">): Promise<Metadata> {
-  const c = getCategory((await params).slug);
+  const c = await getCategory((await params).slug);
   return c ? { title: c.name, description: c.description } : {};
 }
 
 export default async function CategoryPage({ params, searchParams }: PageProps<"/c/[slug]">) {
   const { slug } = await params;
   const sp = await searchParams;
-  const category = getCategory(slug);
+  const category = await getCategory(slug);
   if (!category) notFound();
   const sort = (typeof sp.sort === "string" ? sp.sort : "popular") as SortKey;
-  const items = listProducts({ categoryId: category.id, sort, inStock: sp.stock === "1" });
-  const others = getCategories().filter((c) => c.id !== category.id);
+  const items = await listProducts({ categoryId: category.id, sort, inStock: sp.stock === "1" });
+  const others = (await getCategories()).filter((c) => c.id !== category.id);
 
   return (
     <div className="px-4 pt-4">

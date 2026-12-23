@@ -12,10 +12,10 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
   const sp = await searchParams;
   const q = typeof sp.q === "string" ? sp.q.slice(0, 80) : "";
   const sort = (typeof sp.sort === "string" ? sp.sort : "popular") as SortKey;
-  const categories = getCategories();
+  const categories = await getCategories();
   const iconFor = new Map(categories.map((c) => [c.id, c.icon]));
 
-  let items = q ? searchProducts(q, 60) : listProducts({ sort });
+  let items = q ? await searchProducts(q, 60) : await listProducts({ sort });
   if (sp.stock === "1") items = items.filter((p) => p.stock > 0);
   if (q && sort !== "popular") {
     items = [...items].sort((a, b) =>

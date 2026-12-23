@@ -7,16 +7,17 @@ import { and, count, eq } from "drizzle-orm";
 
 export const metadata: Metadata = { title: "Categories" };
 
-export default function CategoriesPage() {
-  const categories = getCategories();
+export default async function CategoriesPage() {
+  const categories = await getCategories();
   const counts = new Map(
-    db
-      .select({ id: schema.products.categoryId, n: count() })
-      .from(schema.products)
-      .where(and(eq(schema.products.active, true)))
-      .groupBy(schema.products.categoryId)
-      .all()
-      .map((r) => [r.id, r.n]),
+    (
+      await db
+        .select({ id: schema.products.categoryId, n: count() })
+        .from(schema.products)
+        .where(and(eq(schema.products.active, true)))
+        .groupBy(schema.products.categoryId)
+        .all()
+    ).map((r) => [r.id, r.n]),
   );
   return (
     <div className="px-4 pt-4">

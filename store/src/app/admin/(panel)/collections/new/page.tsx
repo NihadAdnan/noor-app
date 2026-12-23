@@ -8,7 +8,7 @@ export default async function NewCollection({ searchParams }: PageProps<"/admin/
     <div className="space-y-4">
       <Link href="/admin/collections" className="text-sm font-semibold text-brand">← Campaigns</Link>
       <h1 className="text-2xl font-extrabold">New campaign</h1>
-      <CollectionForm products={listProducts({})} selected={new Set()} error={typeof e === "string" ? e : undefined} />
+      <CollectionForm products={await listProducts({})} selected={new Set()} error={typeof e === "string" ? e : undefined} />
     </div>
   );
 }

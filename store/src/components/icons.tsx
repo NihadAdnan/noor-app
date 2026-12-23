@@ -23,6 +23,8 @@ const paths = {
   moon: "M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z",
   shield: "M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z",
   chevron: "M9 5l7 7-7 7",
+  user: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0",
+  logout: "M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10",
   filter: "M4 6h16M7 12h10M10 18h4",
   // category icons
   mat: "M5 3h14v18H5zM9 7h6l-3 4zM8 17h8",

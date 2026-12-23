@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" width="800" height="800">
+<defs>
+<radialGradient id="bg94" cx="50%" cy="38%" r="75%">
+<stop offset="0" stop-color="#fcf8f1"/><stop offset="1" stop-color="#e0dcd5"/>
+</radialGradient>
+<filter id="soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="14"/></filter>
+<filter id="drop" x="-20%" y="-20%" width="140%" height="160%"><feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#2b2418" flood-opacity="0.18"/></filter>
+</defs>
+<rect width="800" height="800" fill="url(#bg94)"/>
+<ellipse cx="400" cy="680" rx="240" ry="28.799999999999997" fill="#3a2f1c" opacity="0.16" filter="url(#soft)"/>
+<g filter="url(#drop)">
+<rect x="170" y="150" width="460" height="500" rx="8" fill="#6B4423"/>
+<rect x="186" y="166" width="428" height="468" rx="4" fill="#B0893E"/>
+<rect x="200" y="180" width="400" height="440" fill="#0E3B2E"/>
+<circle cx="400" cy="400" r="160" fill="none" stroke="#E9C46A" stroke-width="3"/>
+<circle cx="400" cy="400" r="146" fill="none" stroke="#E9C46A" stroke-width="1.5" stroke-dasharray="4 6"/>
+<text x="400" y="380" text-anchor="middle" font-family="'Amiri','Noto Naskh Arabic','Traditional Arabic',serif" font-size="58" fill="#E9C46A">ٱللَّهُ لَآ إِلَٰهَ</text>
+<text x="400" y="452" text-anchor="middle" font-family="'Amiri','Noto Naskh Arabic','Traditional Arabic',serif" font-size="44" fill="#E9C46A">إِلَّا هُوَ ٱلْحَيُّ ٱلْقَيُّومُ</text>
+<polygon points="228.0,194.0 231.3,200.0 237.9,198.1 236.0,204.7 242.0,208.0 236.0,211.3 237.9,217.9 231.3,216.0 228.0,222.0 224.7,216.0 218.1,217.9 220.0,211.3 214.0,208.0 220.0,204.7 218.1,198.1 224.7,200.0" fill="#E9C46A" /><polygon points="572.0,194.0 575.3,200.0 581.9,198.1 580.0,204.7 586.0,208.0 580.0,211.3 581.9,217.9 575.3,216.0 572.0,222.0 568.7,216.0 562.1,217.9 564.0,211.3 558.0,208.0 564.0,204.7 562.1,198.1 568.7,200.0" fill="#E9C46A" /><polygon points="228.0,578.0 231.3,584.0 237.9,582.1 236.0,588.7 242.0,592.0 236.0,595.3 237.9,601.9 231.3,600.0 228.0,606.0 224.7,600.0 218.1,601.9 220.0,595.3 214.0,592.0 220.0,588.7 218.1,582.1 224.7,584.0" fill="#E9C46A" /><polygon points="572.0,578.0 575.3,584.0 581.9,582.1 580.0,588.7 586.0,592.0 580.0,595.3 581.9,601.9 575.3,600.0 572.0,606.0 568.7,600.0 562.1,601.9 564.0,595.3 558.0,592.0 564.0,588.7 562.1,582.1 568.7,584.0" fill="#E9C46A" />
+</g>
+</svg>

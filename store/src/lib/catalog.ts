@@ -6,12 +6,12 @@ const { products, categories, collections, collectionProducts } = schema;
 
 export type SortKey = "popular" | "new" | "price-asc" | "price-desc";
 
-export function getCategories() {
-  return db.select().from(categories).orderBy(asc(categories.sort)).all();
+export async function getCategories() {
+  return await db.select().from(categories).orderBy(asc(categories.sort)).all();
 }
 
-export function getCategory(slug: string) {
-  return db.select().from(categories).where(eq(categories.slug, slug)).get();
+export async function getCategory(slug: string) {
+  return await db.select().from(categories).where(eq(categories.slug, slug)).get();
 }
 
 function order(sort: SortKey) {
@@ -27,7 +27,7 @@ function order(sort: SortKey) {
   }
 }
 
-export function listProducts(opts: {
+export async function listProducts(opts: {
   categoryId?: number;
   sort?: SortKey;
   inStock?: boolean;
@@ -42,7 +42,7 @@ export function listProducts(opts: {
   if (opts.featured) where.push(eq(products.featured, true));
   if (opts.isNew) where.push(eq(products.isNew, true));
   if (opts.maxPrice) where.push(lte(products.price, opts.maxPrice));
-  return db
+  return await db
     .select()
     .from(products)
     .where(and(...where))
@@ -51,26 +51,26 @@ export function listProducts(opts: {
     .all();
 }
 
-export function searchProducts(q: string, limit = 40) {
+export async function searchProducts(q: string, limit = 40) {
   const terms = q.trim().split(/\s+/).filter(Boolean).slice(0, 5);
   if (!terms.length) return [];
   const conds = terms.map((t) => {
     const pat = `%${t.replace(/[%_]/g, "")}%`;
     return or(like(products.title, pat), like(products.summary, pat), like(categories.name, pat));
   });
-  return db
+  const rows = await db
     .select({ product: products })
     .from(products)
     .innerJoin(categories, eq(products.categoryId, categories.id))
     .where(and(eq(products.active, true), ...conds))
     .orderBy(desc(products.soldCount))
     .limit(limit)
-    .all()
-    .map((r) => r.product);
+    .all();
+  return rows.map((r) => r.product);
 }
 
-export function getProduct(slug: string) {
-  const row = db
+export async function getProduct(slug: string) {
+  const row = await db
     .select({ product: products, category: categories })
     .from(products)
     .innerJoin(categories, eq(products.categoryId, categories.id))
@@ -79,8 +79,8 @@ export function getProduct(slug: string) {
   return row ?? null;
 }
 
-export function getRelated(productId: number, categoryId: number, limit = 4) {
-  return db
+export async function getRelated(productId: number, categoryId: number, limit = 4) {
+  return await db
     .select()
     .from(products)
     .where(and(eq(products.active, true), eq(products.categoryId, categoryId), sql`${products.id} != ${productId}`))
@@ -98,8 +98,8 @@ function liveCollectionWhere() {
   );
 }
 
-export function getHeroCollection() {
-  return db
+export async function getHeroCollection() {
+  return await db
     .select()
     .from(collections)
     .where(and(liveCollectionWhere(), eq(collections.isHero, true)))
@@ -107,25 +107,26 @@ export function getHeroCollection() {
     .get();
 }
 
-export function getLiveCollections() {
-  return db.select().from(collections).where(liveCollectionWhere()).orderBy(desc(collections.createdAt)).all();
+export async function getLiveCollections() {
+  return await db.select().from(collections).where(liveCollectionWhere()).orderBy(desc(collections.createdAt)).all();
 }
 
-export function getCollection(slug: string) {
-  const c = db
+export async function getCollection(slug: string) {
+  const c = await db
     .select()
     .from(collections)
     .where(and(eq(collections.slug, slug), liveCollectionWhere()))
     .get();
   if (!c) return null;
-  const ids = db
-    .select({ id: collectionProducts.productId })
-    .from(collectionProducts)
-    .where(eq(collectionProducts.collectionId, c.id))
-    .all()
-    .map((r) => r.id);
+  const ids = (
+    await db
+      .select({ id: collectionProducts.productId })
+      .from(collectionProducts)
+      .where(eq(collectionProducts.collectionId, c.id))
+      .all()
+  ).map((r) => r.id);
   const items = ids.length
-    ? db
+    ? await db
         .select()
         .from(products)
         .where(and(eq(products.active, true), inArray(products.id, ids)))

@@ -17,6 +17,7 @@ type Props = {
   freeThreshold: number;
   paymentSandbox: boolean;
   smsSandbox: boolean;
+  customer: { name: string; phone: string; email: string; district: string; area: string; address: string } | null;
 };
 type Quote = Awaited<ReturnType<typeof quote>>;
 type Method = "cod" | "bkash" | "nagad" | "card";
@@ -26,18 +27,19 @@ const labelCls = "mb-1.5 block text-[13px] font-bold";
 
 const tagColor: Record<string, string> = { cod: "#5B655F", bkash: "#C2185B", nagad: "#C24E0E", card: "#1F2F5A" };
 
-export function CheckoutForm({ districts, zones, payments, paymentSandbox, smsSandbox }: Props) {
+export function CheckoutForm({ districts, zones, payments, paymentSandbox, smsSandbox, customer }: Props) {
   const router = useRouter();
   const { lines, clear } = useCart();
   const hydrated = useHydrated();
   const [phone, setPhone] = useState("");
   const [code, setCode] = useState("");
   const [codeSent, setCodeSent] = useState<{ devCode?: string } | null>(null);
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-  const [district, setDistrict] = useState("Dhaka");
-  const [area, setArea] = useState("");
-  const [address, setAddress] = useState("");
+  const [name, setName] = useState(customer?.name ?? "");
+  const [email, setEmail] = useState(customer?.email ?? "");
+  const [district, setDistrict] = useState(customer?.district && customer.district in districts ? customer.district : "Dhaka");
+  const [area, setArea] = useState(customer?.area ?? "");
+  const [address, setAddress] = useState(customer?.address ?? "");
+  const [saveAddress, setSaveAddress] = useState(true);
   const [note, setNote] = useState("");
   const [method, setMethod] = useState<Method>("cod");
   const [couponInput, setCouponInput] = useState("");
@@ -93,7 +95,7 @@ export function CheckoutForm({ districts, zones, payments, paymentSandbox, smsSa
     e.preventDefault();
     setError(null);
     setCodeError(null);
-    if (!codeSent) {
+    if (!customer && !codeSent) {
       setCodeError("Tap “Send code” to verify your number first.");
       document.getElementById("phone")?.focus();
       return;
@@ -110,6 +112,7 @@ export function CheckoutForm({ districts, zones, payments, paymentSandbox, smsSa
         note,
         paymentMethod: method,
         coupon,
+        saveAddress: customer ? saveAddress : undefined,
         lines: cartLines,
       });
       if (!r.ok) {
@@ -175,7 +178,39 @@ export function CheckoutForm({ districts, zones, payments, paymentSandbox, smsSa
           </div>
         )}
 
+        {!customer && (
+          <div className="flex items-center gap-3 rounded-2xl border border-line bg-white p-4">
+            <span className="flex h-10 w-10 flex-none items-center justify-center rounded-full bg-brand-soft text-brand">
+              <Icon name="user" />
+            </span>
+            <p className="min-w-0 flex-1 text-sm">
+              <span className="block font-bold">Have an account?</span>
+              <span className="text-muted">Log in to fill this in and track your orders.</span>
+            </p>
+            <div className="flex flex-none flex-col gap-1 text-right text-sm font-bold">
+              <Link href="/account/login?next=/checkout" className="text-brand underline">
+                Log in
+              </Link>
+              <Link href="/account/login?mode=signup&next=/checkout" className="text-brand underline">
+                Sign up
+              </Link>
+            </div>
+          </div>
+        )}
+
         <Step n={1} title="Contact">
+          {customer ? (
+            <div className="rounded-xl bg-brand-soft px-3.5 py-3 text-sm">
+              <span className="block font-bold text-brand">Logged in as {customer.name}</span>
+              <span className="text-muted">
+                +880 {customer.phone.slice(1)} · verified ·{" "}
+                <Link href="/account" className="font-semibold text-brand underline">
+                  account
+                </Link>
+              </span>
+            </div>
+          ) : (
+          <>
           <label htmlFor="phone" className={labelCls}>
             Mobile number
           </label>
@@ -233,6 +268,8 @@ export function CheckoutForm({ districts, zones, payments, paymentSandbox, smsSa
             <p role="alert" className="mt-2 text-sm font-semibold text-danger">
               {codeError}
             </p>
+          )}
+          </>
           )}
           <label htmlFor="name" className={`${labelCls} mt-4`}>
             Full name
@@ -301,6 +338,17 @@ export function CheckoutForm({ districts, zones, payments, paymentSandbox, smsSa
             Note for the rider <span className="font-medium text-muted">(optional)</span>
           </label>
           <input id="note" value={note} onChange={(e) => setNote(e.target.value)} className={field} />
+          {customer && (
+            <label className="mt-3 flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={saveAddress}
+                onChange={(e) => setSaveAddress(e.target.checked)}
+                className="h-5 w-5 accent-[#0E5A43]"
+              />
+              Save this address to my account
+            </label>
+          )}
           <div className="mt-4 flex items-center justify-between rounded-xl border-2 border-brand bg-[#f2f8f5] px-3.5 py-2.5">
             <span>
               <span className="block text-sm font-bold">{zone.label}</span>
