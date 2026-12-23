@@ -102,8 +102,7 @@ export async function placeOrder(input: z.input<typeof orderSchema>) {
       await db
         .update(schema.customers)
         .set({ district: d.district, area: d.area, address: d.address, ...(d.email ? { email: d.email } : {}) })
-        .where(eq(schema.customers.id, me.id))
-        .run();
+        .where(eq(schema.customers.id, me.id));
     }
     await notifyPlaced(order).catch((e) => console.error("SMS failed", e));
     const redirectTo = await startPayment(order);

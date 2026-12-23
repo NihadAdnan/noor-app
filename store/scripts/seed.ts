@@ -3,15 +3,14 @@
  * Run: npm run db:seed   (safe to re-run: it does nothing if products already exist)
  * The products and prices are SAMPLES — replace them from the admin panel.
  */
-import { createClient } from "@libsql/client";
 import { eq } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/libsql";
 import * as schema from "../src/db/schema";
 import type { ColorOption, SizeOption } from "../src/db/schema";
 import { PRODUCT_IMAGES, HERO_IMAGE } from "./product-images";
 
-const url = process.env.DATABASE_URL ?? "file:./data/store.db";
-const db = drizzle(createClient({ url, authToken: process.env.DATABASE_AUTH_TOKEN || undefined }), { schema });
+import { open } from "../src/db/open";
+
+const db = open();
 
 const cats = [
   { slug: "prayer-essentials", name: "Prayer essentials", icon: "mat", description: "Prayer mats, caps and Qibla compasses." },
@@ -238,22 +237,21 @@ function imagesFor(title: string) {
 }
 
 async function main() {
-  const existing = await db.select().from(schema.products).all();
+  const existing = await db.select().from(schema.products);
   if (existing.length) {
     // Already seeded: only fill in sample photos for products that have none yet.
     let filled = 0;
     for (const p of existing) {
       const imgs = imagesFor(p.title);
       if (p.images.length === 0 && imgs.length) {
-        await db.update(schema.products).set({ images: imgs }).where(eq(schema.products.id, p.id)).run();
+        await db.update(schema.products).set({ images: imgs }).where(eq(schema.products.id, p.id));
         filled++;
       }
     }
     await db
       .update(schema.collections)
       .set({ image: HERO_IMAGE })
-      .where(eq(schema.collections.slug, "ramadan"))
-      .run();
+      .where(eq(schema.collections.slug, "ramadan"));
     console.log(`Database already has products; added photos to ${filled}.`);
     return;
   }
@@ -261,7 +259,7 @@ async function main() {
   await db.transaction(async (tx) => {
     const catIds = new Map<string, number>();
     for (const [i, c] of cats.entries()) {
-      const row = await tx.insert(schema.categories).values({ ...c, sort: i }).returning().get();
+      const row = await tx.insert(schema.categories).values({ ...c, sort: i }).returning().then((r) => r[0]);
       catIds.set(c.slug, row.id);
     }
 
@@ -289,7 +287,7 @@ async function main() {
           soldCount: p.sold ?? 0,
         })
         .returning()
-        .get();
+        .then((r) => r[0]);
       ids.set(p.title, row.id);
     }
 
@@ -304,7 +302,7 @@ async function main() {
         isHero: true,
       })
       .returning()
-      .get();
+      .then((r) => r[0]);
     for (const t of [
       "Ramadan gift box",
       "Turkish velvet prayer mat with padded foam",
@@ -313,16 +311,23 @@ async function main() {
       "Olive wood tasbih, 99 beads",
       "Digital tasbih counter ring",
     ]) {
-      await tx.insert(schema.collectionProducts).values({ collectionId: ramadan.id, productId: ids.get(t)! }).run();
+      await tx.insert(schema.collectionProducts).values({ collectionId: ramadan.id, productId: ids.get(t)! });
     }
 
-    await tx.insert(schema.coupons).values({ code: "WELCOME10", kind: "percent", value: 10, minSubtotal: 1000 }).run();
+    await tx.insert(schema.coupons).values({ code: "WELCOME10", kind: "percent", value: 10, minSubtotal: 1000 });
   });
 
   console.log(`Seeded ${cats.length} categories, ${items.length} products, 1 collection, 1 coupon.`);
 }
 
-main().catch((e) => {
-  console.error(e);
-  process.exit(1);
-});
+main()
+  .then(() => closeDb(), async (e) => {
+    console.error(e);
+    await closeDb();
+    process.exit(1);
+  });
+
+async function closeDb() {
+  const client = (db as unknown as { $client: { end?: () => Promise<void>; close?: () => Promise<void> } }).$client;
+  await (client.end?.() ?? client.close?.());
+}

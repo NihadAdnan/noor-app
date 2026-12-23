@@ -36,12 +36,12 @@ export async function saveImages(files: File[]) {
       continue;
     }
     const name = `${randomToken(12)}.${ext}`;
-    await db.insert(schema.uploads).values({ name, mime: MIME[ext], data: buf }).run();
+    await db.insert(schema.uploads).values({ name, mime: MIME[ext], data: buf });
     urls.push(`/uploads/${name}`);
   }
   return { urls, skipped };
 }
 
 export async function readImage(name: string) {
-  return (await db.select().from(schema.uploads).where(eq(schema.uploads.name, name)).get()) ?? null;
+  return (await db.select().from(schema.uploads).where(eq(schema.uploads.name, name)).then((r) => r[0])) ?? null;
 }

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { asc, desc, eq, like } from "drizzle-orm";
+import { asc, desc, eq, ilike } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { btn, input } from "@/components/admin-ui";
 import { ProductImage } from "@/components/product-image";
@@ -14,9 +14,8 @@ export default async function ProductsAdmin({ searchParams }: PageProps<"/admin/
     .select({ p: products, c: categories })
     .from(products)
     .innerJoin(categories, eq(products.categoryId, categories.id))
-    .where(term ? like(products.title, `%${term}%`) : undefined)
-    .orderBy(asc(categories.sort), desc(products.soldCount))
-    .all();
+    .where(term ? ilike(products.title, `%${term}%`) : undefined)
+    .orderBy(asc(categories.sort), desc(products.soldCount));
 
   return (
     <div className="space-y-4">

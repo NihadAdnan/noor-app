@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq, gt, inArray, isNull, like, lte, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, ilike, lte, or, sql, type SQL } from "drizzle-orm";
 import { db, schema } from "@/db";
 
 const { products, categories, collections, collectionProducts } = schema;
@@ -7,11 +7,11 @@ const { products, categories, collections, collectionProducts } = schema;
 export type SortKey = "popular" | "new" | "price-asc" | "price-desc";
 
 export async function getCategories() {
-  return await db.select().from(categories).orderBy(asc(categories.sort)).all();
+  return await db.select().from(categories).orderBy(asc(categories.sort));
 }
 
 export async function getCategory(slug: string) {
-  return await db.select().from(categories).where(eq(categories.slug, slug)).get();
+  return await db.select().from(categories).where(eq(categories.slug, slug)).then((r) => r[0]);
 }
 
 function order(sort: SortKey) {
@@ -47,8 +47,7 @@ export async function listProducts(opts: {
     .from(products)
     .where(and(...where))
     .orderBy(...order(opts.sort ?? "popular"))
-    .limit(opts.limit ?? 200)
-    .all();
+    .limit(opts.limit ?? 200);
 }
 
 export async function searchProducts(q: string, limit = 40) {
@@ -56,7 +55,7 @@ export async function searchProducts(q: string, limit = 40) {
   if (!terms.length) return [];
   const conds = terms.map((t) => {
     const pat = `%${t.replace(/[%_]/g, "")}%`;
-    return or(like(products.title, pat), like(products.summary, pat), like(categories.name, pat));
+    return or(ilike(products.title, pat), ilike(products.summary, pat), ilike(categories.name, pat));
   });
   const rows = await db
     .select({ product: products })
@@ -64,8 +63,7 @@ export async function searchProducts(q: string, limit = 40) {
     .innerJoin(categories, eq(products.categoryId, categories.id))
     .where(and(eq(products.active, true), ...conds))
     .orderBy(desc(products.soldCount))
-    .limit(limit)
-    .all();
+    .limit(limit);
   return rows.map((r) => r.product);
 }
 
@@ -75,7 +73,7 @@ export async function getProduct(slug: string) {
     .from(products)
     .innerJoin(categories, eq(products.categoryId, categories.id))
     .where(and(eq(products.slug, slug), eq(products.active, true)))
-    .get();
+    .then((r) => r[0]);
   return row ?? null;
 }
 
@@ -85,8 +83,7 @@ export async function getRelated(productId: number, categoryId: number, limit = 
     .from(products)
     .where(and(eq(products.active, true), eq(products.categoryId, categoryId), sql`${products.id} != ${productId}`))
     .orderBy(desc(products.soldCount))
-    .limit(limit)
-    .all();
+    .limit(limit);
 }
 
 function liveCollectionWhere() {
@@ -104,11 +101,11 @@ export async function getHeroCollection() {
     .from(collections)
     .where(and(liveCollectionWhere(), eq(collections.isHero, true)))
     .orderBy(desc(collections.createdAt))
-    .get();
+    .then((r) => r[0]);
 }
 
 export async function getLiveCollections() {
-  return await db.select().from(collections).where(liveCollectionWhere()).orderBy(desc(collections.createdAt)).all();
+  return await db.select().from(collections).where(liveCollectionWhere()).orderBy(desc(collections.createdAt));
 }
 
 export async function getCollection(slug: string) {
@@ -116,14 +113,13 @@ export async function getCollection(slug: string) {
     .select()
     .from(collections)
     .where(and(eq(collections.slug, slug), liveCollectionWhere()))
-    .get();
+    .then((r) => r[0]);
   if (!c) return null;
   const ids = (
     await db
       .select({ id: collectionProducts.productId })
       .from(collectionProducts)
       .where(eq(collectionProducts.collectionId, c.id))
-      .all()
   ).map((r) => r.id);
   const items = ids.length
     ? await db
@@ -131,7 +127,6 @@ export async function getCollection(slug: string) {
         .from(products)
         .where(and(eq(products.active, true), inArray(products.id, ids)))
         .orderBy(desc(products.soldCount))
-        .all()
     : [];
   return { collection: c, products: items };
 }

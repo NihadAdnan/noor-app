@@ -63,9 +63,9 @@ export async function register(input: z.input<typeof registerSchema>): Promise<R
     .insert(customers)
     .values({ name: parsed.data.name, phone, passwordHash: await hashPassword(parsed.data.password) })
     .returning()
-    .get();
+    .then((r) => r[0]);
   // Orders placed earlier as a guest with this (now verified) number become visible in the account.
-  await db.update(schema.orders).set({ customerId: customer.id }).where(eq(schema.orders.phone, phone)).run();
+  await db.update(schema.orders).set({ customerId: customer.id }).where(eq(schema.orders.phone, phone));
   await startCustomerSession(customer);
   return { ok: true };
 }
@@ -110,7 +110,7 @@ export async function resetPassword(input: { phone: string; code: string; passwo
     .set({ passwordHash: await hashPassword(pw.data), sessionVersion: sql`${customers.sessionVersion} + 1` })
     .where(eq(customers.id, customer.id))
     .returning()
-    .get();
+    .then((r) => r[0]);
   clearLoginFailures(phone);
   await startCustomerSession(updated);
   return { ok: true };
@@ -138,7 +138,6 @@ export async function updateProfile(input: z.input<typeof profileSchema>): Promi
   await db
     .update(customers)
     .set({ name: d.name, email: d.email || null, district: d.district, area: d.area, address: d.address })
-    .where(eq(customers.id, me.id))
-    .run();
+    .where(eq(customers.id, me.id));
   return { ok: true };
 }

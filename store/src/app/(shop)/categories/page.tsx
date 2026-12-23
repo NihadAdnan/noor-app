@@ -16,7 +16,6 @@ export default async function CategoriesPage() {
         .from(schema.products)
         .where(and(eq(schema.products.active, true)))
         .groupBy(schema.products.categoryId)
-        .all()
     ).map((r) => [r.id, r.n]),
   );
   return (

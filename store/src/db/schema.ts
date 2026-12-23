@@ -1,11 +1,18 @@
 import { sql } from "drizzle-orm";
-import { blob, integer, primaryKey, real, sqliteTable, text, index } from "drizzle-orm/sqlite-core";
+import { boolean, customType, index, integer, jsonb, pgTable, primaryKey, real, serial, text, timestamp } from "drizzle-orm/pg-core";
+
+/** Binary column (Postgres bytea) read and written as a Node Buffer. */
+const bytea = customType<{ data: Buffer; driverData: Buffer | Uint8Array }>({
+  dataType: () => "bytea",
+  fromDriver: (v) => (Buffer.isBuffer(v) ? v : Buffer.from(v)),
+});
+const ts = (name: string) => timestamp(name, { withTimezone: true, mode: "date" });
 
 const createdAt = () =>
-  integer("created_at", { mode: "timestamp" }).notNull().default(sql`(unixepoch())`);
+  ts("created_at").notNull().defaultNow();
 
-export const categories = sqliteTable("categories", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
+export const categories = pgTable("categories", {
+  id: serial("id").primaryKey(),
   slug: text("slug").notNull().unique(),
   name: text("name").notNull(),
   description: text("description").notNull().default(""),
@@ -13,14 +20,14 @@ export const categories = sqliteTable("categories", {
   sort: integer("sort").notNull().default(0),
 });
 
-/** Size options: price per size. Colour options: name + swatch. Stored as JSON text. */
+/** Size options: price per size. Colour options: name + swatch. Stored as JSON. */
 export type SizeOption = { name: string; label: string; price: number; compareAt?: number | null };
 export type ColorOption = { name: string; hex: string };
 
-export const products = sqliteTable(
+export const products = pgTable(
   "products",
   {
-    id: integer("id").primaryKey({ autoIncrement: true }),
+    id: serial("id").primaryKey(),
     slug: text("slug").notNull().unique(),
     title: text("title").notNull(),
     categoryId: integer("category_id")
@@ -32,12 +39,12 @@ export const products = sqliteTable(
     summary: text("summary").notNull().default(""),
     description: text("description").notNull().default(""),
     details: text("details").notNull().default(""), // material, care, edition…
-    images: text("images", { mode: "json" }).$type<string[]>().notNull().default(sql`'[]'`),
-    sizes: text("sizes", { mode: "json" }).$type<SizeOption[]>().notNull().default(sql`'[]'`),
-    colors: text("colors", { mode: "json" }).$type<ColorOption[]>().notNull().default(sql`'[]'`),
-    featured: integer("featured", { mode: "boolean" }).notNull().default(false),
-    isNew: integer("is_new", { mode: "boolean" }).notNull().default(false),
-    active: integer("active", { mode: "boolean" }).notNull().default(true),
+    images: jsonb("images").$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+    sizes: jsonb("sizes").$type<SizeOption[]>().notNull().default(sql`'[]'::jsonb`),
+    colors: jsonb("colors").$type<ColorOption[]>().notNull().default(sql`'[]'::jsonb`),
+    featured: boolean("featured").notNull().default(false),
+    isNew: boolean("is_new").notNull().default(false),
+    active: boolean("active").notNull().default(true),
     rating: real("rating").notNull().default(0),
     reviewCount: integer("review_count").notNull().default(0),
     soldCount: integer("sold_count").notNull().default(0),
@@ -47,21 +54,21 @@ export const products = sqliteTable(
 );
 
 /** A campaign or curated collection (Ramadan, Eid, Hajj…). One can be the home-page hero. */
-export const collections = sqliteTable("collections", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
+export const collections = pgTable("collections", {
+  id: serial("id").primaryKey(),
   slug: text("slug").notNull().unique(),
   title: text("title").notNull(),
   eyebrow: text("eyebrow").notNull().default(""),
   subtitle: text("subtitle").notNull().default(""),
   image: text("image").notNull().default(""),
-  isHero: integer("is_hero", { mode: "boolean" }).notNull().default(false),
-  active: integer("active", { mode: "boolean" }).notNull().default(true),
-  startsAt: integer("starts_at", { mode: "timestamp" }),
-  endsAt: integer("ends_at", { mode: "timestamp" }),
+  isHero: boolean("is_hero").notNull().default(false),
+  active: boolean("active").notNull().default(true),
+  startsAt: ts("starts_at"),
+  endsAt: ts("ends_at"),
   createdAt: createdAt(),
 });
 
-export const collectionProducts = sqliteTable(
+export const collectionProducts = pgTable(
   "collection_products",
   {
     collectionId: integer("collection_id")
@@ -74,20 +81,20 @@ export const collectionProducts = sqliteTable(
   (t) => [primaryKey({ columns: [t.collectionId, t.productId] })],
 );
 
-export const coupons = sqliteTable("coupons", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
+export const coupons = pgTable("coupons", {
+  id: serial("id").primaryKey(),
   code: text("code").notNull().unique(), // stored upper-case
   kind: text("kind", { enum: ["percent", "flat"] }).notNull(),
   value: integer("value").notNull(),
   minSubtotal: integer("min_subtotal").notNull().default(0),
-  active: integer("active", { mode: "boolean" }).notNull().default(true),
+  active: boolean("active").notNull().default(true),
   usedCount: integer("used_count").notNull().default(0),
   createdAt: createdAt(),
 });
 
 /** Shopper accounts: phone (verified by SMS code at sign-up) + password. */
-export const customers = sqliteTable("customers", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
+export const customers = pgTable("customers", {
+  id: serial("id").primaryKey(),
   name: text("name").notNull(),
   phone: text("phone").notNull().unique(), // normalised 01XXXXXXXXX
   email: text("email"),
@@ -101,10 +108,10 @@ export const customers = sqliteTable("customers", {
 });
 
 /** Uploaded product photos, kept in the database so they survive restarts of a free host. */
-export const uploads = sqliteTable("uploads", {
+export const uploads = pgTable("uploads", {
   name: text("name").primaryKey(), // <random>.<jpg|png|webp>
   mime: text("mime").notNull(),
-  data: blob("data", { mode: "buffer" }).notNull(),
+  data: bytea("data").notNull(),
   createdAt: createdAt(),
 });
 
@@ -122,10 +129,10 @@ export type OrderStatus = (typeof ORDER_STATUSES)[number];
 export const PAYMENT_METHODS = ["cod", "bkash", "nagad", "card"] as const;
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
 
-export const orders = sqliteTable(
+export const orders = pgTable(
   "orders",
   {
-    id: integer("id").primaryKey({ autoIncrement: true }),
+    id: serial("id").primaryKey(),
     number: text("number").notNull().unique(), // shown to customers, e.g. BK-20431
     token: text("token").notNull().unique(), // secret used in the tracking link
     customerId: integer("customer_id").references(() => customers.id),
@@ -151,7 +158,7 @@ export const orders = sqliteTable(
     returnReason: text("return_reason"),
     adminNote: text("admin_note").notNull().default(""),
     createdAt: createdAt(),
-    updatedAt: integer("updated_at", { mode: "timestamp" }).notNull().default(sql`(unixepoch())`),
+    updatedAt: ts("updated_at").notNull().defaultNow(),
   },
   (t) => [
     index("orders_phone_idx").on(t.phone),
@@ -160,8 +167,8 @@ export const orders = sqliteTable(
   ],
 );
 
-export const orderItems = sqliteTable("order_items", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
+export const orderItems = pgTable("order_items", {
+  id: serial("id").primaryKey(),
   orderId: integer("order_id")
     .notNull()
     .references(() => orders.id, { onDelete: "cascade" }),
@@ -174,8 +181,8 @@ export const orderItems = sqliteTable("order_items", {
   qty: integer("qty").notNull(),
 });
 
-export const orderEvents = sqliteTable("order_events", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
+export const orderEvents = pgTable("order_events", {
+  id: serial("id").primaryKey(),
   orderId: integer("order_id")
     .notNull()
     .references(() => orders.id, { onDelete: "cascade" }),
@@ -184,15 +191,15 @@ export const orderEvents = sqliteTable("order_events", {
   createdAt: createdAt(),
 });
 
-export const otps = sqliteTable(
+export const otps = pgTable(
   "otps",
   {
-    id: integer("id").primaryKey({ autoIncrement: true }),
+    id: serial("id").primaryKey(),
     phone: text("phone").notNull(),
     codeHash: text("code_hash").notNull(),
     attempts: integer("attempts").notNull().default(0),
-    verified: integer("verified", { mode: "boolean" }).notNull().default(false),
-    expiresAt: integer("expires_at", { mode: "timestamp" }).notNull(),
+    verified: boolean("verified").notNull().default(false),
+    expiresAt: ts("expires_at").notNull(),
     createdAt: createdAt(),
   },
   (t) => [index("otps_phone_idx").on(t.phone)],

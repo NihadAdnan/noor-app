@@ -64,13 +64,13 @@ export async function currentCustomer(): Promise<Customer | null> {
   if (!safeEqual(value, sign(payload))) return null;
   const [id, version, exp] = payload.split(":").map(Number);
   if (!id || !exp || exp < Date.now() / 1000) return null;
-  const c = await db.select().from(customers).where(eq(customers.id, id)).get();
+  const c = await db.select().from(customers).where(eq(customers.id, id)).then((r) => r[0]);
   if (!c || c.sessionVersion !== version) return null;
   return c;
 }
 
 export async function findCustomerByPhone(phone: string) {
-  return (await db.select().from(customers).where(eq(customers.phone, phone)).get()) ?? null;
+  return (await db.select().from(customers).where(eq(customers.phone, phone)).then((r) => r[0])) ?? null;
 }
 
 // --- simple brute-force guard for password log-ins (per phone, per server instance) ---

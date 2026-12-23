@@ -22,7 +22,7 @@ export async function saveCollection(id: number | null, formData: FormData) {
   const title = String(formData.get("title") ?? "").trim();
   if (title.length < 3) redirect(`${back}?e=${encodeURIComponent("Title is required.")}`);
   const slug = slugify(String(formData.get("slug") ?? "").trim() || title);
-  const clash = await db.select({ id: collections.id }).from(collections).where(eq(collections.slug, slug)).get();
+  const clash = await db.select({ id: collections.id }).from(collections).where(eq(collections.slug, slug)).then((r) => r[0]);
   if (clash && clash.id !== id) redirect(`${back}?e=${encodeURIComponent(`Another campaign already uses /collection/${slug}.`)}`);
 
   const upload = formData.get("imageFile");
@@ -50,12 +50,12 @@ export async function saveCollection(id: number | null, formData: FormData) {
 
   const savedId = await db.transaction(async (tx) => {
     // Only one hero at a time.
-    if (isHero) await tx.update(collections).set({ isHero: false }).run();
+    if (isHero) await tx.update(collections).set({ isHero: false });
     const cid = id
-      ? (await tx.update(collections).set(values).where(eq(collections.id, id)).run(), id)
-      : (await tx.insert(collections).values(values).returning({ id: collections.id }).get()).id;
-    await tx.delete(collectionProducts).where(eq(collectionProducts.collectionId, cid)).run();
-    for (const pid of new Set(productIds)) await tx.insert(collectionProducts).values({ collectionId: cid, productId: pid }).run();
+      ? (await tx.update(collections).set(values).where(eq(collections.id, id)), id)
+      : (await tx.insert(collections).values(values).returning({ id: collections.id }).then((r) => r[0])).id;
+    await tx.delete(collectionProducts).where(eq(collectionProducts.collectionId, cid));
+    for (const pid of new Set(productIds)) await tx.insert(collectionProducts).values({ collectionId: cid, productId: pid });
     return cid;
   });
   redirect(`/admin/collections/${savedId}?saved=1`);

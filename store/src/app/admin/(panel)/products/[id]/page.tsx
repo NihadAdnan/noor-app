@@ -8,7 +8,7 @@ import { ProductForm } from "../product-form";
 export default async function EditProduct({ params, searchParams }: PageProps<"/admin/products/[id]">) {
   const id = Number((await params).id);
   const sp = await searchParams;
-  const product = Number.isInteger(id) ? await db.select().from(schema.products).where(eq(schema.products.id, id)).get() : undefined;
+  const product = Number.isInteger(id) ? await db.select().from(schema.products).where(eq(schema.products.id, id)).then((r) => r[0]) : undefined;
   if (!product) notFound();
   return (
     <div className="space-y-4">

@@ -25,6 +25,6 @@ export async function markCodCollected(id: number) {
 export async function saveNote(id: number, formData: FormData) {
   await requireAdmin();
   const note = String(formData.get("note") ?? "").slice(0, 2000);
-  await db.update(schema.orders).set({ adminNote: note }).where(eq(schema.orders.id, id)).run();
+  await db.update(schema.orders).set({ adminNote: note }).where(eq(schema.orders.id, id));
   revalidatePath(`/admin/orders/${id}`);
 }

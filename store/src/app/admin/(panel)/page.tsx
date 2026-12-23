@@ -12,27 +12,26 @@ export default async function Dashboard() {
   const startToday = startOfTodayDhaka();
 
   const notCancelled = ne(orders.status, "cancelled");
-  const today = await db.select({ n: count(), revenue: sum(orders.total) }).from(orders).where(and(gte(orders.createdAt, startToday), notCancelled)).get();
-  const month = await db.select({ n: count(), revenue: sum(orders.total) }).from(orders).where(and(gte(orders.createdAt, since30), notCancelled)).get();
+  const today = await db.select({ n: count(), revenue: sum(orders.total) }).from(orders).where(and(gte(orders.createdAt, startToday), notCancelled)).then((r) => r[0]);
+  const month = await db.select({ n: count(), revenue: sum(orders.total) }).from(orders).where(and(gte(orders.createdAt, since30), notCancelled)).then((r) => r[0]);
   const todo = await db
     .select()
     .from(orders)
     .where(inArray(orders.status, ["placed", "confirmed", "packed"]))
     .orderBy(asc(orders.createdAt))
-    .limit(20)
-    .all();
-  const returns = await db.select({ n: count() }).from(orders).where(and(sql`${orders.returnReason} is not null`, ne(orders.status, "returned"))).get();
-  const lowStock = await db.select().from(products).where(lte(products.stock, 5)).orderBy(asc(products.stock)).limit(10).all();
+    .limit(20);
+  const returns = await db.select({ n: count() }).from(orders).where(and(sql`${orders.returnReason} is not null`, ne(orders.status, "returned"))).then((r) => r[0]);
+  const lowStock = await db.select().from(products).where(lte(products.stock, 5)).orderBy(asc(products.stock)).limit(10);
   const codDelivered = await db
     .select({ n: count() })
     .from(orders)
     .where(and(gte(orders.createdAt, since30), sql`${orders.paymentMethod} = 'cod'`, sql`${orders.status} = 'delivered'`))
-    .get();
+    .then((r) => r[0]);
   const codShipped = await db
     .select({ n: count() })
     .from(orders)
     .where(and(gte(orders.createdAt, since30), sql`${orders.paymentMethod} = 'cod'`, inArray(orders.status, ["shipped", "delivered", "returned"])))
-    .get();
+    .then((r) => r[0]);
   const aov = month?.n ? Math.round(Number(month.revenue ?? 0) / month.n) : 0;
 
   const stats = [
@@ -112,6 +111,6 @@ export default async function Dashboard() {
 }
 
 async function RecentNote() {
-  const last = await db.select().from(orders).orderBy(desc(orders.id)).limit(1).get();
+  const last = await db.select().from(orders).orderBy(desc(orders.id)).limit(1).then((r) => r[0]);
   return last ? <p className="text-xs text-muted">Latest order: {last.number}, {formatDateTime(last.createdAt)}.</p> : null;
 }

@@ -13,8 +13,7 @@ export default async function CollectionsAdmin() {
     .from(collections)
     .leftJoin(collectionProducts, eq(collectionProducts.collectionId, collections.id))
     .groupBy(collections.id)
-    .orderBy(desc(collections.createdAt))
-    .all();
+    .orderBy(desc(collections.createdAt));
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
