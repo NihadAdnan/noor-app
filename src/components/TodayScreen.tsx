@@ -8,6 +8,8 @@ import { MosqueArtwork } from './MosqueArtwork';
 
 interface TodayScreenProps {
   settings: AppSettings;
+  gpsStatus: 'locating' | 'ready' | 'error';
+  gpsError: string | null;
   prayers: PrayerItem[];
   nextPrayer: PrayerItem;
   countdownSeconds: number;
@@ -15,17 +17,21 @@ interface TodayScreenProps {
   onNavigate: (tab: TabId, sub?: string) => void;
   onOpenMosques: () => void;
   onOpenLocationModal: () => void;
+  onRetryGps: () => void;
 }
 
 export function TodayScreen({
   settings,
+  gpsStatus,
+  gpsError,
   prayers,
   nextPrayer,
   countdownSeconds,
   onToggleAlert,
   onNavigate,
   onOpenMosques,
-  onOpenLocationModal
+  onOpenLocationModal,
+  onRetryGps
 }: TodayScreenProps) {
   const now = new Date();
   const dayIndex = Math.floor(now.getTime() / (1000 * 60 * 60 * 24));
@@ -36,9 +42,14 @@ export function TodayScreen({
   const [mosquesLoading, setMosquesLoading] = useState(true);
 
   useEffect(() => {
+    if (gpsStatus !== 'ready') {
+      setNearbyMosques([]);
+      setMosquesLoading(gpsStatus === 'locating');
+      return;
+    }
     let active = true;
     setMosquesLoading(true);
-    fetchNearbyMosques(settings.location.lat, settings.location.lng, 3000)
+    fetchNearbyMosques(settings.location.lat, settings.location.lng, 5000, 5)
       .then(({ mosques }) => {
         if (active) setNearbyMosques(mosques.slice(0, 3));
       })
@@ -51,7 +62,7 @@ export function TodayScreen({
     return () => {
       active = false;
     };
-  }, [settings.location.lat, settings.location.lng]);
+  }, [gpsStatus, settings.location.lat, settings.location.lng]);
 
   return (
     <div className="stack-lg">
@@ -263,11 +274,20 @@ export function TodayScreen({
 
         {mosquesLoading ? (
           <div className="text-sm muted" style={{ padding: '10px 0' }}>
-            Finding mosques near {settings.location.name}…
+            {gpsStatus === 'locating'
+              ? 'Getting your exact GPS location…'
+              : 'Finding nearest mosques to you…'}
+          </div>
+        ) : gpsStatus === 'error' ? (
+          <div className="row-between" style={{ flexWrap: 'wrap', gap: 10 }}>
+            <span className="text-sm muted">{gpsError || 'Enable GPS to find mosques near you.'}</span>
+            <button className="btn btn-primary" style={{ fontSize: 12, padding: '6px 12px' }} onClick={onRetryGps}>
+              Retry GPS
+            </button>
           </div>
         ) : nearbyMosques.length === 0 ? (
           <div className="row-between" style={{ flexWrap: 'wrap', gap: 10 }}>
-            <span className="text-sm muted">Tap “View all” to search a wider area or enable GPS.</span>
+            <span className="text-sm muted">Tap “View top 5” to search near your exact GPS location.</span>
             <button className="btn btn-outline" style={{ fontSize: 12, padding: '6px 12px' }} onClick={onOpenMosques}>
               Open Mosque Finder
             </button>

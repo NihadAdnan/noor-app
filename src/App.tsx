@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
   Compass,
@@ -19,6 +19,7 @@ import { QiblaScreen } from './components/QiblaScreen';
 import { QuranScreen } from './components/QuranScreen';
 import { TodayScreen } from './components/TodayScreen';
 import { PRESET_CITIES } from './data/islamicData';
+import { reverseGeocodeArea } from './lib/mosqueApi';
 import { computePrayerSchedule } from './lib/prayerUtils';
 import { getSurahAudioUrl } from './lib/quranApi';
 import type { AppSettings, CityLocation, TabId } from './types';
@@ -27,7 +28,6 @@ const SETTINGS_KEY = 'noor_settings_v1';
 const BOOKMARKS_KEY = 'noor_bookmarks_v1';
 const LAST_READ_KEY = 'noor_last_read_v1';
 const TASBIH_KEY = 'noor_tasbih_v1';
-const GPS_PROMPTED_KEY = 'noor_gps_prompted_v1';
 
 const DEFAULT_SETTINGS: AppSettings = {
   theme: 'light',
@@ -88,6 +88,8 @@ export default function App() {
   const [now, setNow] = useState(() => new Date());
   const [locationModalOpen, setLocationModalOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [gpsStatus, setGpsStatus] = useState<'locating' | 'ready' | 'error'>('locating');
+  const [gpsError, setGpsError] = useState<string | null>(null);
 
   // Audio player state
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -123,31 +125,59 @@ export default function App() {
     return () => clearInterval(timer);
   }, []);
 
-  // Request GPS location once on app launch so prayer times, Qibla, and nearby mosques auto-adapt
-  useEffect(() => {
-    try {
-      if (localStorage.getItem(GPS_PROMPTED_KEY) === '1') return;
-      localStorage.setItem(GPS_PROMPTED_KEY, '1');
-    } catch {
-      return;
-    }
-    if (!('geolocation' in navigator)) return;
-    navigator.geolocation.getCurrentPosition(
-      pos => {
-        const city: CityLocation = {
-          name: 'Current Location',
-          country: 'GPS',
-          lat: Number(pos.coords.latitude.toFixed(4)),
-          lng: Number(pos.coords.longitude.toFixed(4))
-        };
-        setSettings(prev => ({ ...prev, location: city }));
-      },
-      () => {
-        // Keep default city silently if denied or unavailable
-      },
-      { timeout: 8000, maximumAge: 300000 }
-    );
+  // Always request a fresh high-accuracy GPS fix on every app open
+  const requestFreshGps = useCallback((): Promise<CityLocation | null> => {
+    return new Promise(resolve => {
+      if (!('geolocation' in navigator)) {
+        setGpsStatus('error');
+        setGpsError('Location/GPS is not supported on this device.');
+        resolve(null);
+        return;
+      }
+      setGpsStatus('locating');
+      setGpsError(null);
+      navigator.geolocation.getCurrentPosition(
+        pos => {
+          const lat = Number(pos.coords.latitude.toFixed(5));
+          const lng = Number(pos.coords.longitude.toFixed(5));
+          const city: CityLocation = {
+            name: 'Current Location',
+            country: 'GPS',
+            lat,
+            lng
+          };
+          setSettings(prev => ({ ...prev, location: city }));
+          setGpsStatus('ready');
+          setGpsError(null);
+          // Resolve human-readable neighborhood name (e.g. Mirpur, Dhaka) asynchronously
+          reverseGeocodeArea(lat, lng).then(label => {
+            if (!label) return;
+            setSettings(prev => {
+              if (Math.abs(prev.location.lat - lat) > 0.0002 || Math.abs(prev.location.lng - lng) > 0.0002) {
+                return prev;
+              }
+              return { ...prev, location: { ...prev.location, name: label, country: 'GPS' } };
+            });
+          });
+          resolve(city);
+        },
+        err => {
+          setGpsStatus('error');
+          setGpsError(
+            err.code === 1
+              ? 'Location permission denied. Enable Location permission for Noor to find mosques near you.'
+              : 'Could not get your exact GPS location. Turn on GPS/Location and try again.'
+          );
+          resolve(null);
+        },
+        { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+      );
+    });
   }, []);
+
+  useEffect(() => {
+    requestFreshGps();
+  }, [requestFreshGps]);
 
   const schedule = useMemo(
     () => computePrayerSchedule(settings.location, settings.calcMethod, settings.madhab, now),
@@ -353,14 +383,18 @@ export default function App() {
           {showMosques ? (
             <MosquesScreen
               settings={settings}
+              gpsStatus={gpsStatus}
+              gpsError={gpsError}
               onBack={() => setShowMosques(false)}
-              onUpdateLocation={city => updateSettings({ location: city })}
+              onRequestFreshGps={requestFreshGps}
             />
           ) : (
             <>
               {tab === 'today' && (
                 <TodayScreen
                   settings={settings}
+                  gpsStatus={gpsStatus}
+                  gpsError={gpsError}
                   prayers={schedule.prayers}
                   nextPrayer={schedule.nextPrayer}
                   countdownSeconds={schedule.countdownSeconds}
@@ -368,6 +402,7 @@ export default function App() {
                   onNavigate={handleNavigate}
                   onOpenMosques={() => setShowMosques(true)}
                   onOpenLocationModal={() => setLocationModalOpen(true)}
+                  onRetryGps={requestFreshGps}
                 />
               )}
               {tab === 'quran' && (

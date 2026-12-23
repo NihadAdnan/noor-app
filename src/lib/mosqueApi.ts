@@ -226,7 +226,7 @@ export async function fetchNearbyMosques(
   _radiusMeters: number = 3000,
   limit: number = 5
 ): Promise<{ mosques: MosqueItem[]; fromCache: boolean }> {
-  const cacheKey = `${CACHE_PREFIX}${lat.toFixed(2)}_${lng.toFixed(2)}_${limit}`;
+  const cacheKey = `${CACHE_PREFIX}${lat.toFixed(3)}_${lng.toFixed(3)}_${limit}`;
 
   // Try Photon first (fast, CORS-friendly, verified working), then Nominatim
   let candidates: MosqueItem[] = [];
@@ -277,4 +277,24 @@ export async function fetchNearbyMosques(
   }
 
   throw new Error('Could not load nearby mosques. Check your internet connection or open Google Maps below.');
+}
+
+export async function reverseGeocodeArea(lat: number, lng: number): Promise<string | null> {
+  try {
+    const data = (await fetchJsonWithTimeout(
+      `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=14&addressdetails=1`,
+      {},
+      5000
+    )) as {
+      address?: Record<string, string>;
+    };
+    const a = data?.address;
+    if (!a) return null;
+    const area = a.suburb || a.neighbourhood || a.quarter || a.city_district || a.town || a.village;
+    const city = a.city || a.state_district || a.state;
+    if (area && city && area !== city) return `${area}, ${city}`;
+    return area || city || null;
+  } catch {
+    return null;
+  }
 }
