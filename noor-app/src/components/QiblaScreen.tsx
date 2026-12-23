@@ -2,6 +2,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Compass, MapPin, Navigation } from 'lucide-react';
 import { getBearingLabel, getDistanceToMakkahKm, getMagneticDeclination, getQiblaBearing } from '../lib/prayerUtils';
 import type { AppSettings } from '../types';
+import { Capacitor, registerPlugin } from '@capacitor/core';
+import { ShopPromo } from './Shop';
+
+// Local Android plugin (android/.../NoorCompassPlugin.java)
+const NoorCompass = registerPlugin<{ setActive(options: { active: boolean }): Promise<{ active: boolean }> }>('NoorCompass');
 
 interface QiblaScreenProps {
   settings: AppSettings;
@@ -40,6 +45,15 @@ export function QiblaScreen({ settings, onOpenLocationModal }: QiblaScreenProps)
     setHeading(smoothedRef.current);
     setSensorSource(source);
   };
+
+  // The Android app only runs its compass sensors while this screen is open (saves battery).
+  useEffect(() => {
+    if (Capacitor.getPlatform() !== 'android') return;
+    void NoorCompass.setActive({ active: true }).catch(() => undefined);
+    return () => {
+      void NoorCompass.setActive({ active: false }).catch(() => undefined);
+    };
+  }, []);
 
   useEffect(() => {
     // 1. Native Android hardware compass bridge (MainActivity SensorManager)
@@ -286,6 +300,13 @@ export function QiblaScreen({ settings, onOpenLocationModal }: QiblaScreenProps)
           True north • corrected for {Math.abs(declination).toFixed(1)}° magnetic declination {declination >= 0 ? 'E' : 'W'}
         </p>
       </div>
+
+      <ShopPromo
+        category="prayer-essentials"
+        title="Prayer mats & travel mats"
+        subtitle="Padded velvet, pocket mats with compass"
+        placement="qibla"
+      />
 
       {/* Clean Compass Metrics */}
       <div

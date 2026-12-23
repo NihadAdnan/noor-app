@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Bookmark, BookmarkCheck, Minus, Play, Plus, Search } from 'lucide-react';
 import { fetchSurahDetail, fetchSurahIndex } from '../lib/quranApi';
 import type { AppSettings, SurahDetail, SurahSummary, TranslationLang } from '../types';
+import { ShopPromo } from './Shop';
 
 interface QuranScreenProps {
   settings: AppSettings;
@@ -31,6 +32,7 @@ export function QuranScreen({
   const [activeSurah, setActiveSurah] = useState<SurahSummary | null>(null);
   const [surahDetail, setSurahDetail] = useState<SurahDetail | null>(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
+  const openRequest = useRef(0);
 
   useEffect(() => {
     let mounted = true;
@@ -46,14 +48,17 @@ export function QuranScreen({
   }, []);
 
   const openSurah = async (surah: SurahSummary) => {
+    // Only the latest tap may fill the reader (a slow earlier request must not overwrite it)
+    const request = ++openRequest.current;
     setActiveSurah(surah);
     setLoadingDetail(true);
     setSurahDetail(null);
     onUpdateLastRead(surah.number, surah.englishName);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
     const detail = await fetchSurahDetail(surah.number, surah);
+    if (request !== openRequest.current) return;
     setSurahDetail(detail);
     setLoadingDetail(false);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   if (activeSurah) {
@@ -61,7 +66,13 @@ export function QuranScreen({
     return (
       <div className="stack-md">
         <div className="row-between" style={{ flexWrap: 'wrap', gap: 10 }}>
-          <button className="btn btn-outline" onClick={() => setActiveSurah(null)}>
+          <button
+            className="btn btn-outline"
+            onClick={() => {
+              openRequest.current++;
+              setActiveSurah(null);
+            }}
+          >
             <ArrowLeft size={15} /> Back to Surahs
           </button>
           <div className="row" style={{ gap: 8 }}>
@@ -197,6 +208,14 @@ export function QuranScreen({
                 )}
               </article>
             ))}
+            {surahDetail && (
+              <ShopPromo
+                category="quran-books"
+                title="Read it in print"
+                subtitle="Al-Quran with Bangla translation & more"
+                placement="quran-reader"
+              />
+            )}
           </div>
         )}
       </div>
@@ -284,11 +303,13 @@ export function QuranScreen({
           {filtered.map(s => {
             const isBm = bookmarks.includes(s.number);
             return (
-              <div
+              <button
+                type="button"
                 key={s.number}
                 className="card row-between"
-                style={{ padding: '14px 16px', cursor: 'pointer' }}
+                style={{ padding: '14px 16px', cursor: 'pointer', width: '100%', textAlign: 'left', color: 'var(--text)' }}
                 onClick={() => openSurah(s)}
+                aria-label={`Surah ${s.number}, ${s.englishName}, ${s.englishNameTranslation}, ${s.numberOfAyahs} ayahs${isBm ? ', bookmarked' : ''}`}
               >
                 <div className="row" style={{ gap: 12, minWidth: 0 }}>
                   <div
@@ -322,7 +343,7 @@ export function QuranScreen({
                 <div className="font-arabic" style={{ fontSize: 19, color: 'var(--primary)', flexShrink: 0, lineHeight: 1.4 }}>
                   {s.name.replace('سُورَةُ ', '')}
                 </div>
-              </div>
+              </button>
             );
           })}
         </div>

@@ -5,6 +5,23 @@ import { fetchNearbyMosques, formatDistance, formatWalkingLabel } from '../lib/m
 import { effectiveHijriOffset, formatCountdown, formatGregorianDate, formatHijriDate } from '../lib/prayerUtils';
 import type { AppSettings, GpsPosition, MosqueItem, PrayerItem, TabId } from '../types';
 import { MosqueArtwork } from './MosqueArtwork';
+import { ShopStrip } from './Shop';
+
+/** Ticks once a second on its own, so the rest of the app doesn't re-render every second. */
+function Countdown({ target, onDone }: { target: Date; onDone: () => void }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, []);
+  const secs = Math.max(0, Math.floor((target.getTime() - now) / 1000));
+  // Refresh the schedule just after the prayer time arrives
+  useEffect(() => {
+    const t = window.setTimeout(onDone, Math.max(0, target.getTime() - Date.now() + 500));
+    return () => window.clearTimeout(t);
+  }, [target, onDone]);
+  return <>−{formatCountdown(secs)}</>;
+}
 
 interface TodayScreenProps {
   settings: AppSettings;
@@ -13,10 +30,12 @@ interface TodayScreenProps {
   gpsPosition: GpsPosition | null;
   prayers: PrayerItem[];
   nextPrayer: PrayerItem;
-  countdownSeconds: number;
+  now: Date;
   onToggleAlert: (prayerId: string) => void;
   onNavigate: (tab: TabId, sub?: string) => void;
   onOpenMosques: () => void;
+  onOpenShop: () => void;
+  onPrayerTime: () => void;
   onOpenLocationModal: () => void;
   onRetryGps: () => void;
 }
@@ -28,14 +47,15 @@ export function TodayScreen({
   gpsPosition,
   prayers,
   nextPrayer,
-  countdownSeconds,
+  now,
   onToggleAlert,
   onNavigate,
   onOpenMosques,
+  onOpenShop,
+  onPrayerTime,
   onOpenLocationModal,
   onRetryGps
 }: TodayScreenProps) {
-  const now = new Date();
   const dayIndex = Math.floor(now.getTime() / (1000 * 60 * 60 * 24));
   const dailyVerse = DAILY_VERSES[dayIndex % DAILY_VERSES.length];
   const dailyHadith = DAILY_HADITHS[dayIndex % DAILY_HADITHS.length];
@@ -122,7 +142,7 @@ export function TodayScreen({
                 border: '1px solid rgba(255,255,255,0.24)'
               }}
             >
-              −{formatCountdown(countdownSeconds)}
+              <Countdown target={nextPrayer.time} onDone={onPrayerTime} />
             </div>
           </div>
         </div>
@@ -155,6 +175,9 @@ export function TodayScreen({
           <span>Zakat</span>
         </button>
       </div>
+
+      {/* Products from the Barakah store */}
+      <ShopStrip onOpenShop={onOpenShop} />
 
       {/* Timetable + Daily Inspiration Grid */}
       <div className="grid-2" style={{ alignItems: 'start' }}>

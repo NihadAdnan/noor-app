@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Bell, Calendar, MapPin, Moon, Search, Sun } from 'lucide-react';
+import { Bell, Calendar, ChevronRight, MapPin, Moon, Search, ShoppingBag, Sun } from 'lucide-react';
 import { ISLAMIC_EVENTS, NAMES_OF_ALLAH } from '../data/islamicData';
 import { openExactAlarmSettings, requestAlertPermission, type AlertStatus } from '../lib/prayerAlerts';
 import { effectiveHijriOffset, formatHijriDate, getHijriParts, getUpcomingIslamicEvents } from '../lib/prayerUtils';
@@ -12,6 +12,7 @@ interface MoreScreenProps {
   onToast: (msg: string) => void;
   onUpdateSettings: (partial: Partial<AppSettings>) => void;
   onOpenLocationModal: () => void;
+  onOpenShop: () => void;
 }
 
 const DAY_FORMAT: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' };
@@ -29,7 +30,8 @@ export function MoreScreen({
   onAlertStatusChange,
   onToast,
   onUpdateSettings,
-  onOpenLocationModal
+  onOpenLocationModal,
+  onOpenShop
 }: MoreScreenProps) {
   const [savings, setSavings] = useState(250000);
   const tz = settings.location.timeZone;
@@ -60,10 +62,12 @@ export function MoreScreen({
     onToast(exact ? 'Alerts will arrive on the exact minute' : 'Alerts may arrive a few minutes late');
   };
   const [debts, setDebts] = useState(0);
+  const [nisab, setNisab] = useState(0);
   const [nameQuery, setNameQuery] = useState('');
 
   const netZakatable = Math.max(0, savings - debts);
-  const zakatDue = Math.round(netZakatable * 0.025);
+  const belowNisab = nisab > 0 && netZakatable < nisab;
+  const zakatDue = belowNisab ? 0 : Math.round(netZakatable * 0.025);
   const sym = CURRENCY_SYMBOLS[settings.currency];
 
   const filteredNames = NAMES_OF_ALLAH.filter(n => {
@@ -84,6 +88,21 @@ export function MoreScreen({
           <p className="page-subtitle">Hijri calendar, Asma ul Husna, Zakat calculator & preferences</p>
         </div>
       </div>
+
+      <button type="button" className="hero-card" style={{ width: '100%', textAlign: 'left', padding: '16px 20px' }} onClick={onOpenShop}>
+        <span className="hero-content row-between" style={{ gap: 12 }}>
+          <span className="row" style={{ gap: 12 }}>
+            <ShoppingBag size={26} />
+            <span>
+              <span style={{ display: 'block', fontSize: 16, fontWeight: 700 }}>Barakah Shop</span>
+              <span style={{ display: 'block', fontSize: 13, opacity: 0.88 }}>
+                Prayer mats, Qurans, attar & gifts • Cash on delivery
+              </span>
+            </span>
+          </span>
+          <ChevronRight size={20} />
+        </span>
+      </button>
 
       {/* Calendar + Zakat Grid */}
       <div className="grid-2" style={{ alignItems: 'start' }}>
@@ -160,6 +179,17 @@ export function MoreScreen({
                 onChange={e => setDebts(Math.max(0, Number(e.target.value) || 0))}
               />
             </label>
+            <label className="stack-sm" style={{ gap: 6 }}>
+              <span className="text-xs muted fw-600">Nisab threshold today ({sym.trim()}, optional)</span>
+              <input
+                type="number"
+                min={0}
+                className="input-field tabular-nums"
+                value={nisab || ''}
+                placeholder="Value of 612.36 g silver or 87.48 g gold"
+                onChange={e => setNisab(Math.max(0, Number(e.target.value) || 0))}
+              />
+            </label>
           </div>
           <div
             className="row-between"
@@ -171,7 +201,11 @@ export function MoreScreen({
           >
             <div>
               <div className="text-xs" style={{ color: 'var(--primary)' }}>Estimated Zakat Due</div>
-              <div className="text-xs muted">Net assets: {sym}{netZakatable.toLocaleString()}</div>
+              <div className="text-xs muted">
+                {belowNisab
+                  ? 'Below nisab: no Zakat is due'
+                  : `Net assets: ${sym}${netZakatable.toLocaleString()}${nisab ? '' : ' • add nisab to check'}`}
+              </div>
             </div>
             <div className="tabular-nums fw-700" style={{ fontSize: 22, color: 'var(--primary)' }}>
               {sym}{zakatDue.toLocaleString()}
@@ -184,7 +218,7 @@ export function MoreScreen({
       <section className="card stack-md" style={{ padding: 20 }}>
         <div className="row-between" style={{ flexWrap: 'wrap', gap: 10 }}>
           <div>
-            <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>Asma ul Husna (Selected Names of Allah)</h2>
+            <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>Asma ul Husna ({NAMES_OF_ALLAH.length} of the 99 Names)</h2>
             <p className="text-xs muted" style={{ margin: '2px 0 0' }}>Browse with Arabic calligraphy, English & Bangla meanings</p>
           </div>
           <div style={{ position: 'relative', minWidth: 200 }}>

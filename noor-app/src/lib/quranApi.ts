@@ -36,6 +36,36 @@ export async function fetchSurahIndex(): Promise<{ list: SurahSummary[]; offline
   }
 }
 
+// Phone storage for the web view is small (~5 MB): keep only the most recently read surahs.
+const MAX_CACHED_SURAHS = 12;
+const SURAH_ORDER_KEY = 'noor_surah_cache_order_v1';
+
+function saveSurahToCache(cacheKey: string, detail: SurahDetail) {
+  let order: string[] = [];
+  try {
+    order = (JSON.parse(localStorage.getItem(SURAH_ORDER_KEY) || '[]') as string[]).filter(k => k !== cacheKey);
+  } catch {
+    order = [];
+  }
+  order.push(cacheKey);
+  while (order.length > MAX_CACHED_SURAHS) {
+    const old = order.shift();
+    if (old) localStorage.removeItem(old);
+  }
+  // On a full storage, drop the oldest entries until it fits
+  for (let attempt = 0; attempt < 6; attempt++) {
+    try {
+      localStorage.setItem(cacheKey, JSON.stringify(detail));
+      localStorage.setItem(SURAH_ORDER_KEY, JSON.stringify(order));
+      return;
+    } catch {
+      const old = order.shift();
+      if (!old || old === cacheKey) return;
+      localStorage.removeItem(old);
+    }
+  }
+}
+
 export async function fetchSurahDetail(surahNumber: number, fallbackMeta?: SurahSummary): Promise<SurahDetail> {
   const cacheKey = `${SURAH_CACHE_PREFIX}${surahNumber}`;
   try {
@@ -73,12 +103,7 @@ export async function fetchSurahDetail(surahNumber: number, fallbackMeta?: Surah
       isOfflineFallback: false
     };
 
-    try {
-      localStorage.setItem(cacheKey, JSON.stringify(detail));
-    } catch {
-      // ignore quota errors
-    }
-
+    saveSurahToCache(cacheKey, detail);
     return detail;
   } catch {
     if (OFFLINE_SURAH_DETAILS[surahNumber]) {

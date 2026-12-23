@@ -1,32 +1,41 @@
-# React + TypeScript + Vite
+# Noor — Islamic companion app
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+React 19 + Vite web app, packaged for Android with Capacitor 9.
 
-Currently, two official plugins are available:
+Features: prayer times with alerts, Al-Quran with audio, Qibla compass (true north),
+Tasbih, Duas, Hijri calendar and Islamic events, Names of Allah, Zakat estimator, nearby
+mosques, and the **Barakah shop** (the store in `../store`).
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Develop
 
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```bash
+npm install
+npm run dev          # http://localhost:5173
+npx tsc -b && npm run lint
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+The shop section reads `GET <store>/api/app/feed` and opens product pages in an in-app
+browser. The store address comes from `VITE_STORE_URL` (default
+`https://noor-store.onrender.com`); put it in `.env.local` to point at a local store,
+for example `VITE_STORE_URL=http://10.0.2.2:3000` for the Android emulator.
+
+## Android
+
+Capacitor CLI 9 needs Node 24 or newer.
+
+```bash
+npm run build
+npx cap sync android      # with Node 24+
+cd android && ./gradlew assembleDebug
+# APK: android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+Needs JDK 21 and the Android SDK (platform 36, build-tools 36). Set `sdk.dir` in
+`android/local.properties`.
+
+### Native pieces
+
+- `MainActivity.java`: compass sensor fusion, screen-rotation remap, and pausing sensors
+  when the Qibla screen is not open (`NoorCompassPlugin`).
+- Prayer alerts use `@capacitor/local-notifications` (channel `prayer-times`, scheduled
+  7 days ahead and re-synced when the app opens).

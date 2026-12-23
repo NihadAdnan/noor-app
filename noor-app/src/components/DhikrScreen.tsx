@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Check, ChevronDown, ChevronUp, Copy, RotateCcw, Search } from 'lucide-react';
 import { DUAS_DATA, TASBIH_PRESETS } from '../data/islamicData';
 import type { DuaItem } from '../types';
+import { ShopPromo } from './Shop';
 
 interface DhikrScreenProps {
   initialSubTab?: 'tasbih' | 'duas';
@@ -115,6 +116,10 @@ export function DhikrScreen({
                   fontWeight: idx === presetIdx ? 700 : 500
                 }}
                 onClick={() => {
+                  if (idx === presetIdx) return;
+                  if (tasbihCount > 0 && !window.confirm(`Start ${p.label}? Your current count of ${tasbihCount} will be reset (your lifetime total is kept).`)) {
+                    return;
+                  }
                   setPresetIdx(idx);
                   setGoal(p.defaultGoal);
                   onUpdateTasbih(0, tasbihTotal);
@@ -191,11 +196,23 @@ export function DhikrScreen({
                   </button>
                 ))}
               </div>
-              <button className="btn btn-outline" onClick={() => onUpdateTasbih(0, tasbihTotal)}>
+              <button
+                className="btn btn-outline"
+                onClick={() => {
+                  if (tasbihCount === 0 || window.confirm(`Reset the count of ${tasbihCount}?`)) onUpdateTasbih(0, tasbihTotal);
+                }}
+              >
                 <RotateCcw size={14} /> Reset
               </button>
             </div>
           </div>
+
+          <ShopPromo
+            category="tasbih"
+            title="Tasbih for your daily dhikr"
+            subtitle="Olive wood, crystal & digital"
+            placement="tasbih"
+          />
         </div>
       ) : (
         <div className="stack-md">

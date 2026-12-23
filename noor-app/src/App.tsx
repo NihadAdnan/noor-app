@@ -8,15 +8,19 @@ import {
   Moon,
   Pause,
   Play,
+  ShoppingBag,
   Sparkles,
   Sun,
   X
 } from 'lucide-react';
+import { App as CapApp } from '@capacitor/app';
+import { Capacitor } from '@capacitor/core';
 import { DhikrScreen } from './components/DhikrScreen';
 import { MoreScreen } from './components/MoreScreen';
 import { MosquesScreen } from './components/MosquesScreen';
 import { QiblaScreen } from './components/QiblaScreen';
 import { QuranScreen } from './components/QuranScreen';
+import { ShopScreen } from './components/Shop';
 import { TodayScreen } from './components/TodayScreen';
 import { PRESET_CITIES } from './data/islamicData';
 import { reverseGeocodeArea } from './lib/mosqueApi';
@@ -64,6 +68,7 @@ export default function App() {
   const [tab, setTab] = useState<TabId>('today');
   const [dhikrSubTab, setDhikrSubTab] = useState<'tasbih' | 'duas'>('tasbih');
   const [showMosques, setShowMosques] = useState(false);
+  const [showShop, setShowShop] = useState(false);
 
   const [settings, setSettings] = useState<AppSettings>(() => {
     const saved = loadJson<Partial<AppSettings>>(SETTINGS_KEY, {});
@@ -86,7 +91,7 @@ export default function App() {
     return merged;
   });
   const [bookmarks, setBookmarks] = useState<number[]>(() =>
-    loadJson<number[]>(BOOKMARKS_KEY, [1, 36, 67])
+    loadJson<number[]>(BOOKMARKS_KEY, [])
   );
   const [lastRead, setLastRead] = useState<{ surahNumber: number; name: string } | null>(() =>
     loadJson<{ surahNumber: number; name: string } | null>(LAST_READ_KEY, null)
@@ -136,11 +141,20 @@ export default function App() {
     try { localStorage.setItem(TASBIH_KEY, JSON.stringify(tasbihState)); } catch { /* ignore */ }
   }, [tasbihState]);
 
-  // Live clock tick
+  // Prayer status only needs a coarse clock: the countdown component ticks every second by itself
+  // and calls refreshNow() when a prayer time arrives.
+  const refreshNow = useCallback(() => setNow(new Date()), []);
   useEffect(() => {
-    const timer = setInterval(() => setNow(new Date()), 1000);
-    return () => clearInterval(timer);
-  }, []);
+    const timer = window.setInterval(refreshNow, 30000);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') refreshNow();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [refreshNow]);
 
   /**
    * Gets a fresh GPS fix. The prayer location follows it only in 'gps' mode
@@ -239,12 +253,13 @@ export default function App() {
     [settings.location, settings.calcMethod, settings.madhab, now]
   );
 
+  const toastTimer = useRef<number | undefined>(undefined);
   const showToast = (msg: string) => {
     setToast(msg);
-    window.setTimeout(() => {
-      setToast(curr => (curr === msg ? null : curr));
-    }, 2600);
+    window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(null), 2600);
   };
+  useEffect(() => () => window.clearTimeout(toastTimer.current), []);
 
   const updateSettings = (partial: Partial<AppSettings>) => {
     setSettings(prev => ({ ...prev, ...partial }));
@@ -281,6 +296,7 @@ export default function App() {
 
   const handleNavigate = (nextTab: TabId, sub?: string) => {
     setShowMosques(false);
+    setShowShop(false);
     if (nextTab === 'dhikr' && (sub === 'tasbih' || sub === 'duas')) {
       setDhikrSubTab(sub);
     }
@@ -304,6 +320,35 @@ export default function App() {
     const position = await requestFreshGps(true);
     showToast(position ? 'Prayer times now follow your GPS location' : 'Could not access GPS — pick a city instead');
   };
+
+  const backState = useRef({ locationModalOpen, showMosques, showShop, tab });
+  useEffect(() => {
+    backState.current = { locationModalOpen, showMosques, showShop, tab };
+  }, [locationModalOpen, showMosques, showShop, tab]);
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+    const sub = CapApp.addListener('backButton', () => {
+      const s = backState.current;
+      if (s.locationModalOpen) setLocationModalOpen(false);
+      else if (s.showShop) setShowShop(false);
+      else if (s.showMosques) setShowMosques(false);
+      else if (s.tab !== 'today') setTab('today');
+      else void CapApp.exitApp();
+    });
+    return () => {
+      void sub.then(h => h.remove());
+    };
+  }, []);
+
+  // Location dialog: Escape closes it
+  useEffect(() => {
+    if (!locationModalOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLocationModalOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [locationModalOpen]);
 
   // Audio Playback Handlers
   const handlePlaySurah = (surahNumber: number, surahName: string) => {
@@ -394,6 +439,18 @@ export default function App() {
 
         <div className="sidebar-footer">
           <button
+            className="btn btn-primary"
+            style={{ width: '100%', justifyContent: 'space-between' }}
+            onClick={() => {
+              setShowMosques(false);
+              setShowShop(true);
+              window.scrollTo({ top: 0 });
+            }}
+          >
+            <span>Barakah Shop</span>
+            <ShoppingBag size={15} />
+          </button>
+          <button
             className="btn btn-outline"
             style={{ width: '100%', justifyContent: 'space-between' }}
             onClick={() => updateSettings({ theme: settings.theme === 'light' ? 'dark' : 'light' })}
@@ -402,7 +459,7 @@ export default function App() {
             {settings.theme === 'light' ? <Moon size={15} /> : <Sun size={15} />}
           </button>
           <div className="text-xs faint" style={{ padding: '0 4px' }}>
-            Offline-first • Ad-free
+            Ad-free • Bangla & English
           </div>
         </div>
       </aside>
@@ -417,17 +474,33 @@ export default function App() {
             </div>
             <span className="brand-title" style={{ fontSize: 17 }}>Noor</span>
           </div>
-          <button
-            className="btn-icon"
-            onClick={() => updateSettings({ theme: settings.theme === 'light' ? 'dark' : 'light' })}
-            aria-label="Toggle theme"
-          >
-            {settings.theme === 'light' ? <Moon size={18} /> : <Sun size={18} />}
-          </button>
+          <div className="row" style={{ gap: 4 }}>
+            <button
+              className="btn-icon"
+              onClick={() => {
+                setShowMosques(false);
+                setShowShop(true);
+                window.scrollTo({ top: 0 });
+              }}
+              aria-label="Open the Barakah shop"
+              style={{ color: 'var(--primary)' }}
+            >
+              <ShoppingBag size={19} />
+            </button>
+            <button
+              className="btn-icon"
+              onClick={() => updateSettings({ theme: settings.theme === 'light' ? 'dark' : 'light' })}
+              aria-label="Toggle theme"
+            >
+              {settings.theme === 'light' ? <Moon size={18} /> : <Sun size={18} />}
+            </button>
+          </div>
         </header>
 
         <main className="main-container">
-          {showMosques ? (
+          {showShop ? (
+            <ShopScreen onBack={() => setShowShop(false)} />
+          ) : showMosques ? (
             <MosquesScreen
               gpsPosition={gpsPosition}
               gpsStatus={gpsStatus}
@@ -445,10 +518,15 @@ export default function App() {
                   gpsPosition={gpsPosition}
                   prayers={schedule.prayers}
                   nextPrayer={schedule.nextPrayer}
-                  countdownSeconds={schedule.countdownSeconds}
+                  now={now}
                   onToggleAlert={handleToggleAlert}
                   onNavigate={handleNavigate}
                   onOpenMosques={() => setShowMosques(true)}
+                  onOpenShop={() => {
+                    setShowShop(true);
+                    window.scrollTo({ top: 0 });
+                  }}
+                  onPrayerTime={refreshNow}
                   onOpenLocationModal={() => setLocationModalOpen(true)}
                   onRetryGps={() => requestFreshGps()}
                 />
@@ -483,6 +561,10 @@ export default function App() {
               {tab === 'more' && (
                 <MoreScreen
                   settings={settings}
+                  onOpenShop={() => {
+                    setShowShop(true);
+                    window.scrollTo({ top: 0 });
+                  }}
                   alertStatus={alertStatus}
                   onAlertStatusChange={setAlertStatus}
                   onToast={showToast}
@@ -510,19 +592,22 @@ export default function App() {
             <div className="fw-600 text-sm" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
               Surah {audioTrack.name} • Mishary Rashid Alafasy
             </div>
-            <div
-              className="audio-progress-track"
-              onClick={e => {
+            <input
+              type="range"
+              className="audio-progress-range"
+              min={0}
+              max={100}
+              step={0.5}
+              value={audioProgress}
+              aria-label="Recitation position"
+              onChange={e => {
                 const audio = audioRef.current;
-                if (!audio || !audio.duration) return;
-                const rect = e.currentTarget.getBoundingClientRect();
-                const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
-                audio.currentTime = ratio * audio.duration;
+                const ratio = Number(e.target.value) / 100;
+                if (audio && audio.duration) audio.currentTime = ratio * audio.duration;
                 setAudioProgress(ratio * 100);
               }}
-            >
-              <div className="audio-progress-fill" style={{ width: `${audioProgress}%` }} />
-            </div>
+              style={{ ['--fill' as string]: `${audioProgress}%` }}
+            />
           </div>
           <button className="btn-icon" onClick={closeAudio} aria-label="Close audio player">
             <X size={18} />
@@ -550,10 +635,16 @@ export default function App() {
       {/* Location Picker Modal */}
       {locationModalOpen && (
         <div className="modal-backdrop" onClick={() => setLocationModalOpen(false)}>
-          <div className="modal-card stack-md" onClick={e => e.stopPropagation()}>
+          <div
+            className="modal-card stack-md"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="location-dialog-title"
+            onClick={e => e.stopPropagation()}
+          >
             <div className="row-between">
-              <h2 style={{ margin: 0, fontSize: 17, fontWeight: 700 }}>Select Prayer Location</h2>
-              <button className="btn-icon" onClick={() => setLocationModalOpen(false)} aria-label="Close modal">
+              <h2 id="location-dialog-title" style={{ margin: 0, fontSize: 17, fontWeight: 700 }}>Select Prayer Location</h2>
+              <button className="btn-icon" onClick={() => setLocationModalOpen(false)} aria-label="Close" autoFocus>
                 <X size={18} />
               </button>
             </div>

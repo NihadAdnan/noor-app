@@ -34,10 +34,16 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
     private final float[] orientationAngles = new float[3];
 
     private long lastEmitMs = 0L;
+    // Sensors run only while the Qibla screen is open AND the app is in the foreground.
+    private volatile boolean compassWanted = false;
+    private boolean resumed = false;
+    private boolean sensorsOn = false;
     private float smoothedHeading = Float.NaN;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        // Local plugin the web app uses to switch the compass on/off (see NoorCompassPlugin)
+        registerPlugin(NoorCompassPlugin.class);
         super.onCreate(savedInstanceState);
 
         // Keep content clear of status bar, camera cutout, and navigation bar on Android 15/16+
@@ -71,10 +77,16 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
         }
     }
 
-    @Override
-    public void onResume() {
-        super.onResume();
-        if (sensorManager != null) {
+    /** Called by NoorCompassPlugin when the Qibla screen opens or closes. */
+    void setCompassWanted(boolean active) {
+        compassWanted = active;
+        runOnUiThread(this::updateSensors);
+    }
+
+    private void updateSensors() {
+        boolean shouldRun = compassWanted && resumed && sensorManager != null;
+        if (shouldRun == sensorsOn) return;
+        if (shouldRun) {
             if (usingRotationVector && rotationSensor != null) {
                 sensorManager.registerListener(this, rotationSensor, SensorManager.SENSOR_DELAY_UI);
             } else {
@@ -85,15 +97,25 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
                     sensorManager.registerListener(this, magSensor, SensorManager.SENSOR_DELAY_UI);
                 }
             }
+        } else {
+            sensorManager.unregisterListener(this);
+            smoothedHeading = Float.NaN;
         }
+        sensorsOn = shouldRun;
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        resumed = true;
+        updateSensors();
     }
 
     @Override
     public void onPause() {
         super.onPause();
-        if (sensorManager != null) {
-            sensorManager.unregisterListener(this);
-        }
+        resumed = false;
+        updateSensors();
     }
 
     @Override
