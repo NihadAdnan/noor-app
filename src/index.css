@@ -635,3 +635,164 @@ button {
 .text-sm { font-size: 13px; }
 .fw-600 { font-weight: 600; }
 .fw-700 { font-weight: 700; }
+
+/* Animated Mosque Cards */
+.mosque-card {
+  overflow: hidden;
+  transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
+  animation: mosqueCardEnter 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.mosque-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-md);
+  border-color: var(--primary);
+}
+
+.mosque-card-delay-0 { animation-delay: 0ms; }
+.mosque-card-delay-1 { animation-delay: 75ms; }
+.mosque-card-delay-2 { animation-delay: 150ms; }
+.mosque-card-delay-3 { animation-delay: 225ms; }
+.mosque-card-delay-4 { animation-delay: 300ms; }
+
+@keyframes mosqueCardEnter {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.mosque-art-frame {
+  position: relative;
+  height: 112px;
+  width: 100%;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.mosque-art-frame.compact {
+  width: 78px;
+  height: 62px;
+  border-radius: 12px;
+}
+
+.mosque-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.mosque-real-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.4s ease;
+}
+
+.mosque-card:hover .mosque-real-img {
+  transform: scale(1.04);
+}
+
+.mosque-shimmer {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    115deg,
+    transparent 20%,
+    rgba(255, 255, 255, 0.14) 50%,
+    transparent 80%
+  );
+  transform: translateX(-120%);
+  animation: mosqueShimmer 5.2s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes mosqueShimmer {
+  0%, 62% { transform: translateX(-120%); }
+  100% { transform: translateX(130%); }
+}
+
+.mosque-moon {
+  transform-origin: 176px 28px;
+  animation: mosqueFloat 4.5s ease-in-out infinite;
+}
+
+@keyframes mosqueFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-2.5px); }
+}
+
+.mosque-glow {
+  animation: mosqueGlowPulse 3.8s ease-in-out infinite;
+}
+
+@keyframes mosqueGlowPulse {
+  0%, 100% { opacity: 0.12; }
+  50% { opacity: 0.28; }
+}
+
+.mosque-star {
+  animation: mosqueTwinkle 2.8s ease-in-out infinite;
+}
+.mosque-star.s2 { animation-delay: 0.9s; }
+.mosque-star.s3 { animation-delay: 1.7s; }
+
+@keyframes mosqueTwinkle {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 1; }
+}
+
+.mosque-lantern {
+  animation: mosqueLantern 3.2s ease-in-out infinite;
+}
+
+@keyframes mosqueLantern {
+  0%, 100% { opacity: 0.78; }
+  50% { opacity: 0.98; }
+}
+
+.nearest-beacon {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.nearest-beacon-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #E8C97F;
+  position: relative;
+}
+
+.nearest-beacon-dot::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  border: 1.5px solid #E8C97F;
+  animation: beaconRing 2s ease-out infinite;
+}
+
+@keyframes beaconRing {
+  0% { transform: scale(0.7); opacity: 0.9; }
+  100% { transform: scale(1.7); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mosque-card,
+  .mosque-shimmer,
+  .mosque-moon,
+  .mosque-glow,
+  .mosque-star,
+  .mosque-lantern,
+  .nearest-beacon-dot::after {
+    animation: none;
+  }
+}

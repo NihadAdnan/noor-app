@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ArrowLeft, ExternalLink, LocateFixed, MapPin, RefreshCw, Search } from 'lucide-react';
-import { fetchNearbyMosques, formatDistance } from '../lib/mosqueApi';
+import { ArrowLeft, Footprints, LocateFixed, MapPin, RefreshCw, Search } from 'lucide-react';
+import { fetchNearbyMosques, formatDistance, formatWalkingLabel } from '../lib/mosqueApi';
 import type { AppSettings, MosqueItem } from '../types';
+import { MosqueArtwork } from './MosqueArtwork';
 
 interface MosquesScreenProps {
   settings: AppSettings;
@@ -11,6 +12,7 @@ interface MosquesScreenProps {
 }
 
 const RADIUS_OPTIONS = [1000, 3000, 5000, 10000];
+const MAX_MOSQUES = 5;
 
 export function MosquesScreen({
   settings,
@@ -29,8 +31,8 @@ export function MosquesScreen({
     setLoading(true);
     setError(null);
     try {
-      const res = await fetchNearbyMosques(settings.location.lat, settings.location.lng, radius);
-      setMosques(res.mosques);
+      const res = await fetchNearbyMosques(settings.location.lat, settings.location.lng, radius, MAX_MOSQUES);
+      setMosques(res.mosques.slice(0, MAX_MOSQUES));
       setFromCache(res.fromCache);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to fetch nearby mosques.');
@@ -61,8 +63,8 @@ export function MosquesScreen({
             </button>
           )}
           <div>
-            <h1 className="page-title" style={{ fontSize: 22 }}>Nearby Mosques</h1>
-            <p className="page-subtitle">Sorted nearest first via OpenStreetMap</p>
+            <h1 className="page-title" style={{ fontSize: 22 }}>5 Nearest Mosques</h1>
+            <p className="page-subtitle">Ranked by walking distance via OpenStreetMap & OSRM</p>
           </div>
         </div>
         <div className="row" style={{ gap: 8 }}>
@@ -100,7 +102,7 @@ export function MosquesScreen({
         <input
           className="input-field"
           style={{ paddingLeft: 40 }}
-          placeholder="Search mosque name or area…"
+          placeholder="Filter these 5 mosques by name or street…"
           value={query}
           onChange={e => setQuery(e.target.value)}
         />
@@ -114,7 +116,7 @@ export function MosquesScreen({
 
       {loading ? (
         <div className="card" style={{ padding: 36, textAlign: 'center' }}>
-          <div className="muted text-sm">Finding mosques near {settings.location.name}…</div>
+          <div className="muted text-sm">Calculating walking distances to the 5 nearest mosques…</div>
         </div>
       ) : error ? (
         <div className="card stack-sm" style={{ padding: 28, textAlign: 'center', alignItems: 'center' }}>
@@ -130,56 +132,74 @@ export function MosquesScreen({
           </div>
         </div>
       ) : (
-        <div className="stack-sm">
-          <div className="text-xs muted">
-            Showing {filtered.length} {filtered.length === 1 ? 'mosque' : 'mosques'} near <strong>{settings.location.name}</strong>
-          </div>
-          {filtered.map((m, idx) => (
-            <article key={m.id} className="card row-between" style={{ padding: '14px 16px', gap: 12, flexWrap: 'wrap' }}>
-              <div className="row" style={{ gap: 12, minWidth: 0, flex: '1 1 200px' }}>
-                <div
-                  className="tabular-nums"
-                  style={{
-                    width: 40,
-                    height: 40,
-                    borderRadius: 12,
-                    background: idx === 0 ? 'var(--primary)' : 'var(--primary-soft)',
-                    color: idx === 0 ? 'var(--primary-text)' : 'var(--primary)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    fontSize: 13,
-                    fontWeight: 700,
-                    flexShrink: 0
-                  }}
-                >
-                  #{idx + 1}
+        <div className="grid-2" style={{ gap: 16 }}>
+          {filtered.map((m, idx) => {
+            const walkKm = m.walkingDistanceKm ?? m.distanceKm;
+            return (
+              <article
+                key={m.id}
+                className={`card mosque-card mosque-card-delay-${idx % 5}`}
+                style={{ display: 'flex', flexDirection: 'column' }}
+              >
+                <div style={{ position: 'relative' }}>
+                  <MosqueArtwork index={idx} name={m.name} imageUrl={m.imageUrl} />
+                  <span
+                    className="tabular-nums"
+                    style={{
+                      position: 'absolute',
+                      top: 10,
+                      left: 10,
+                      padding: '4px 10px',
+                      borderRadius: 999,
+                      fontSize: 11,
+                      fontWeight: 700,
+                      background: idx === 0 ? 'rgba(15, 92, 77, 0.92)' : 'rgba(13, 23, 21, 0.72)',
+                      color: '#FFFFFF',
+                      border: '1px solid rgba(255,255,255,0.22)'
+                    }}
+                  >
+                    {idx === 0 ? (
+                      <span className="nearest-beacon">
+                        <span className="nearest-beacon-dot" />
+                        #1 Nearest
+                      </span>
+                    ) : (
+                      `#${idx + 1}`
+                    )}
+                  </span>
                 </div>
-                <div style={{ minWidth: 0 }}>
-                  <div className="fw-600 text-sm" style={{ lineHeight: 1.35 }}>{m.name}</div>
-                  {m.nameBn && <div className="text-xs muted" style={{ marginTop: 2 }}>{m.nameBn}</div>}
-                  <div className="row" style={{ gap: 8, marginTop: 4, flexWrap: 'wrap' }}>
-                    <span
-                      className="tabular-nums text-xs fw-700"
-                      style={{ color: idx === 0 ? 'var(--primary)' : 'var(--gold)' }}
+
+                <div style={{ padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 10, flex: 1 }}>
+                  <div>
+                    <div className="fw-700" style={{ fontSize: 15, lineHeight: 1.35 }}>{m.name}</div>
+                    {m.nameBn && <div className="text-xs muted" style={{ marginTop: 2 }}>{m.nameBn}</div>}
+                    {m.address && <div className="text-xs faint" style={{ marginTop: 4 }}>{m.address}</div>}
+                  </div>
+
+                  <div className="row-between" style={{ marginTop: 'auto', paddingTop: 10, borderTop: '1px solid var(--border-subtle)', gap: 8 }}>
+                    <div className="row" style={{ gap: 6 }}>
+                      <Footprints size={15} color={idx === 0 ? 'var(--primary)' : 'var(--gold)'} />
+                      <span className="text-xs tabular-nums fw-700" style={{ color: idx === 0 ? 'var(--primary)' : 'var(--text)' }}>
+                        {formatDistance(walkKm)}
+                      </span>
+                      <span className="text-xs muted tabular-nums">
+                        • {m.isEstimatedWalk ? '~' : ''}{formatWalkingLabel(m)}
+                      </span>
+                    </div>
+                    <a
+                      href={`https://www.google.com/maps/dir/?api=1&destination=${m.lat},${m.lng}&travelmode=walking`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn btn-primary"
+                      style={{ padding: '6px 12px', fontSize: 12, textDecoration: 'none', flexShrink: 0 }}
                     >
-                      {formatDistance(m.distanceKm)} away
-                    </span>
-                    {m.address && <span className="text-xs faint">• {m.address}</span>}
+                      Walk
+                    </a>
                   </div>
                 </div>
-              </div>
-              <a
-                href={`https://www.google.com/maps/dir/?api=1&destination=${m.lat},${m.lng}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="btn btn-soft"
-                style={{ padding: '7px 12px', fontSize: 12, textDecoration: 'none', flexShrink: 0 }}
-              >
-                <ExternalLink size={13} /> Directions
-              </a>
-            </article>
-          ))}
+              </article>
+            );
+          })}
         </div>
       )}
     </div>

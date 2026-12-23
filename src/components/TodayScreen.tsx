@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Bell, BellOff, BookOpen, Compass, Coins, ExternalLink, HeartHandshake, MapPin, Sparkles } from 'lucide-react';
+import { Bell, BellOff, BookOpen, Compass, Coins, Footprints, HeartHandshake, MapPin, Sparkles } from 'lucide-react';
 import { DAILY_HADITHS, DAILY_VERSES } from '../data/islamicData';
-import { fetchNearbyMosques, formatDistance } from '../lib/mosqueApi';
+import { fetchNearbyMosques, formatDistance, formatWalkingLabel } from '../lib/mosqueApi';
 import { formatCountdown, formatGregorianDate, formatHijriDate } from '../lib/prayerUtils';
 import type { AppSettings, MosqueItem, PrayerItem, TabId } from '../types';
+import { MosqueArtwork } from './MosqueArtwork';
 
 interface TodayScreenProps {
   settings: AppSettings;
@@ -256,7 +257,7 @@ export function TodayScreen({
             style={{ padding: '6px 12px', fontSize: 12 }}
             onClick={onOpenMosques}
           >
-            View all →
+            View top 5 →
           </button>
         </div>
 
@@ -273,61 +274,51 @@ export function TodayScreen({
           </div>
         ) : (
           <div className="stack-sm">
-            {nearbyMosques.map((m, idx) => (
-              <div
-                key={m.id}
-                className="row-between"
-                style={{
-                  padding: '10px 12px',
-                  borderRadius: 12,
-                  background: 'var(--bg)',
-                  gap: 10
-                }}
-              >
-                <div className="row" style={{ gap: 10, minWidth: 0 }}>
-                  <span
-                    className="tabular-nums"
-                    style={{
-                      width: 28,
-                      height: 28,
-                      borderRadius: 8,
-                      background: idx === 0 ? 'var(--primary)' : 'var(--primary-soft)',
-                      color: idx === 0 ? 'var(--primary-text)' : 'var(--primary)',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      fontSize: 12,
-                      fontWeight: 700,
-                      flexShrink: 0
-                    }}
-                  >
-                    #{idx + 1}
-                  </span>
-                  <div style={{ minWidth: 0 }}>
-                    <div
-                      className="fw-600 text-sm"
-                      style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
-                    >
-                      {m.name}
-                    </div>
-                    <div className="text-xs muted tabular-nums">
-                      {formatDistance(m.distanceKm)} away
-                      {m.address ? ` • ${m.address}` : ''}
+            {nearbyMosques.map((m, idx) => {
+              const walkKm = m.walkingDistanceKm ?? m.distanceKm;
+              return (
+                <div
+                  key={m.id}
+                  className={`mosque-card mosque-card-delay-${idx % 5} row-between`}
+                  style={{
+                    padding: '8px 10px',
+                    borderRadius: 14,
+                    background: 'var(--bg)',
+                    border: '1px solid var(--border-subtle)',
+                    gap: 12
+                  }}
+                >
+                  <div className="row" style={{ gap: 12, minWidth: 0 }}>
+                    <MosqueArtwork index={idx} name={m.name} imageUrl={m.imageUrl} compact />
+                    <div style={{ minWidth: 0 }}>
+                      <div
+                        className="fw-600 text-sm"
+                        style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
+                      >
+                        {idx === 0 ? '#1 ' : `#${idx + 1} `}{m.name}
+                      </div>
+                      <div className="row text-xs muted tabular-nums" style={{ gap: 5, marginTop: 3 }}>
+                        <Footprints size={12} color={idx === 0 ? 'var(--primary)' : 'var(--gold)'} />
+                        <span style={{ fontWeight: 600, color: idx === 0 ? 'var(--primary)' : 'var(--text)' }}>
+                          {formatDistance(walkKm)}
+                        </span>
+                        <span>• {m.isEstimatedWalk ? '~' : ''}{formatWalkingLabel(m)}</span>
+                      </div>
                     </div>
                   </div>
+                  <a
+                    href={`https://www.google.com/maps/dir/?api=1&destination=${m.lat},${m.lng}&travelmode=walking`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="btn btn-soft"
+                    style={{ padding: '6px 10px', fontSize: 12, textDecoration: 'none', flexShrink: 0 }}
+                    aria-label={`Walking directions to ${m.name}`}
+                  >
+                    Walk
+                  </a>
                 </div>
-                <a
-                  href={`https://www.google.com/maps/dir/?api=1&destination=${m.lat},${m.lng}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="btn-icon"
-                  aria-label={`Directions to ${m.name}`}
-                  style={{ color: 'var(--primary)', flexShrink: 0 }}
-                >
-                  <ExternalLink size={15} />
-                </a>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </section>

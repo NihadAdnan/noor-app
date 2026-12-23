@@ -90,5 +90,9 @@ export interface MosqueItem {
   lat: number;
   lng: number;
   distanceKm: number;
+  walkingDistanceKm?: number;
+  walkingMinutes?: number;
+  isEstimatedWalk?: boolean;
   address?: string;
+  imageUrl?: string;
 }
