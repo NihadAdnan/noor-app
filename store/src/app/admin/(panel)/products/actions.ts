@@ -77,7 +77,8 @@ export async function saveProduct(id: number | null, formData: FormData) {
     const kept = String(formData.get("images") ?? "")
       .split("\n")
       .map((s) => s.trim())
-      .filter((s) => s.startsWith("/uploads/") || /^https:\/\//.test(s));
+      // Uploaded photos, the built-in sample pictures, or full https links.
+      .filter((s) => /^\/(uploads|products)\/[\w.-]+$/.test(s) || /^https:\/\//.test(s));
     const { urls, skipped } = await saveImages(formData.getAll("files").filter((f): f is File => f instanceof File));
     if (skipped.length) note = `Skipped: ${skipped.join(", ")}`;
 

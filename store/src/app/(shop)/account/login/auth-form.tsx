@@ -84,12 +84,12 @@ export function AuthForm({
   return (
     <div className="mx-auto max-w-md px-4 pb-12 pt-5">
       {fromCheckout && (
-        <p className="mb-4 rounded-xl bg-brand-soft p-3 text-sm text-brand">
-          Log in or create an account to check out faster, save your address and track every order.{" "}
-          <Link href="/checkout?guest=1" className="font-bold underline">
-            Or continue as guest
-          </Link>
-        </p>
+        <div className="mb-4 rounded-xl bg-brand-soft p-3.5 text-sm text-brand">
+          <p className="font-bold">Almost there — log in to place your order</p>
+          <p className="mt-0.5">
+            New here? Create a free account in a minute. We remember your address and you can track every order.
+          </p>
+        </div>
       )}
 
       {mode !== "reset" && (
@@ -240,6 +240,21 @@ export function AuthForm({
           </span>
         </div>
       </form>
+
+      {fromCheckout && mode !== "reset" && (
+        <div className="mt-5">
+          <div className="flex items-center gap-3 text-xs font-semibold text-muted">
+            <span className="h-px flex-1 bg-line" /> or <span className="h-px flex-1 bg-line" />
+          </div>
+          <Link
+            href="/checkout?guest=1"
+            className="mt-4 flex h-12 items-center justify-center rounded-2xl border border-line-strong bg-white text-sm font-bold text-ink hover:bg-sand-2"
+          >
+            Continue as guest
+          </Link>
+          <p className="mt-2 text-center text-xs text-muted">We’ll confirm your phone number with a code instead.</p>
+        </div>
+      )}
     </div>
   );
 }

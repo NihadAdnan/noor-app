@@ -38,6 +38,13 @@ textarea {
   outline-offset: 2px;
 }
 
+/* Text fields show focus with their own border, so skip the extra outline ring inside them. */
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: none;
+}
+
 .no-scrollbar {
   scrollbar-width: none;
 }

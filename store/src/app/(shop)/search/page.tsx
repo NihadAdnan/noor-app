@@ -26,7 +26,7 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
   return (
     <div className="px-4 pt-4">
       <h1 className="sr-only">Search</h1>
-      <SearchBox key={q} initial={q} />
+      <SearchBox initial={q} />
       {q && (
         <p className="mt-3 text-sm">
           Results for <strong>“{q}”</strong>

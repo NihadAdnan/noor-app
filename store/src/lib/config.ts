@@ -7,6 +7,18 @@ export const store = {
   currency: "BDT",
 };
 
+/** The Noor companion app, promoted across the store. */
+export const companionApp = {
+  name: "Noor",
+  /** Always the newest APK: each GitHub release carries an asset named Noor.apk. */
+  downloadUrl:
+    process.env.NEXT_PUBLIC_APP_DOWNLOAD_URL ?? "https://github.com/NihadAdnan/noor-app/releases/latest/download/Noor.apk",
+  /** Set when the visitor opened the store from inside the app (see src/proxy.ts). */
+  inAppCookie: "noor_app",
+  /** Set for 14 days when the visitor closes the "Get the app" bar. */
+  dismissCookie: "bk_app_bar",
+};
+
 export const delivery = {
   /** Orders at or above this subtotal ship free. */
   freeThreshold: 2500,

@@ -1,4 +1,7 @@
 import Link from "next/link";
+import { SearchBox } from "@/components/search-box";
+import { AppPromoCard } from "@/components/app-promo-card";
+import { appPromoState } from "@/lib/app-promo";
 import { Icon } from "@/components/icons";
 import { ProductCard, ProductGrid } from "@/components/product-card";
 import { getCategories, getHeroCollection, listProducts } from "@/lib/catalog";
@@ -10,21 +13,13 @@ export default async function Home() {
   const hero = await getHeroCollection();
   const featured = await listProducts({ featured: true, limit: 8 });
   const fresh = await listProducts({ isNew: true, sort: "new", limit: 4 });
+  const promo = await appPromoState();
 
   return (
     <>
-      <form action="/search" className="bg-white px-4 pb-3 pt-3 sm:pt-5">
-        <label className="flex h-12 items-center gap-2.5 rounded-xl bg-sand-2 px-3.5 text-muted">
-          <Icon name="search" size={18} />
-          <span className="sr-only">Search the store</span>
-          <input
-            name="q"
-            type="search"
-            placeholder="Search prayer mats, Quran, attar…"
-            className="min-w-0 flex-1 bg-transparent text-ink outline-none placeholder:text-muted"
-          />
-        </label>
-      </form>
+      <div className="bg-white px-4 pb-3 pt-3 sm:pt-5">
+        <SearchBox mode="suggest" tone="sand" placeholder="Search prayer mats, Quran, attar…" />
+      </div>
 
       <section className="px-4 pt-4">
         <div className="relative overflow-hidden rounded-2xl bg-brand">
@@ -83,6 +78,8 @@ export default async function Home() {
           ))}
         </ProductGrid>
       </section>
+
+      {promo.showCard && <AppPromoCard />}
 
       {fresh.length > 0 && (
         <section className="px-4 pt-7" aria-labelledby="new">

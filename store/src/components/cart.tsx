@@ -242,36 +242,44 @@ function CartDrawer({ shopper }: { shopper: Shopper }) {
                 <span className="text-muted">Subtotal</span>
                 <span className="font-extrabold">{taka(subtotal)}</span>
               </div>
-              <Link
-                href="/checkout"
-                onClick={() => setOpen(false)}
-                className="flex h-13 items-center justify-center rounded-2xl bg-brand py-3.5 text-base font-bold text-white hover:bg-brand-dark"
-              >
-                Checkout
-              </Link>
               {shopper ? (
-                <p className="mt-2 text-center text-xs text-muted">
-                  Checking out as <span className="font-bold text-ink">{shopper.name}</span>
-                </p>
+                <>
+                  <Link
+                    href="/checkout"
+                    onClick={() => setOpen(false)}
+                    className="flex h-13 items-center justify-center rounded-2xl bg-brand py-3.5 text-base font-bold text-white hover:bg-brand-dark"
+                  >
+                    Checkout
+                  </Link>
+                  <p className="mt-2 text-center text-xs text-muted">
+                    Checking out as <span className="font-bold text-ink">{shopper.name}</span>
+                  </p>
+                </>
               ) : (
-                <p className="mt-2 text-center text-xs text-muted">
-                  <Link
-                    href="/account/login?next=/checkout"
-                    onClick={() => setOpen(false)}
-                    className="font-bold text-brand underline"
-                  >
-                    Log in
-                  </Link>{" "}
-                  or{" "}
-                  <Link
-                    href="/account/login?mode=signup&next=/checkout"
-                    onClick={() => setOpen(false)}
-                    className="font-bold text-brand underline"
-                  >
-                    create an account
-                  </Link>{" "}
-                  to save your address and track orders. Guest checkout works too.
-                </p>
+                <>
+                  <div className="grid grid-cols-2 gap-2">
+                    <Link
+                      href="/account/login?next=/checkout"
+                      onClick={() => setOpen(false)}
+                      className="flex h-13 items-center justify-center rounded-2xl bg-brand py-3.5 text-[15px] font-bold text-white hover:bg-brand-dark"
+                    >
+                      Log in to checkout
+                    </Link>
+                    <Link
+                      href="/account/login?mode=signup&next=/checkout"
+                      onClick={() => setOpen(false)}
+                      className="flex h-13 items-center justify-center rounded-2xl border border-brand py-3.5 text-[15px] font-bold text-brand hover:bg-brand-soft"
+                    >
+                      Create account
+                    </Link>
+                  </div>
+                  <p className="mt-2 text-center text-xs text-muted">
+                    Save your address and track every order.{" "}
+                    <Link href="/checkout?guest=1" onClick={() => setOpen(false)} className="font-semibold text-ink underline">
+                      Continue as guest
+                    </Link>
+                  </p>
+                </>
               )}
             </div>
           </>

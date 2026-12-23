@@ -1,7 +1,9 @@
 import Link from "next/link";
+import { AppPromoBar } from "@/components/app-promo";
 import { CartProvider } from "@/components/cart";
 import { BottomNav, Header } from "@/components/shop-chrome";
 import { getCategories } from "@/lib/catalog";
+import { appPromoState } from "@/lib/app-promo";
 import { currentCustomer } from "@/lib/customer-auth";
 import { store } from "@/lib/config";
 
@@ -9,10 +11,11 @@ import { store } from "@/lib/config";
 export const dynamic = "force-dynamic";
 
 export default async function ShopLayout({ children }: LayoutProps<"/">) {
-  const [categories, me] = await Promise.all([getCategories(), currentCustomer()]);
+  const [categories, me, promo] = await Promise.all([getCategories(), currentCustomer(), appPromoState()]);
   const shopper = me ? { name: me.name } : null;
   return (
     <CartProvider shopper={shopper}>
+      {promo.showBar && <AppPromoBar />}
       <Header name={store.name} categories={categories} shopper={shopper} />
       <main className="mx-auto min-h-[60dvh] max-w-6xl">{children}</main>
       <footer className="mt-10 border-t border-line bg-white">
