@@ -19,7 +19,7 @@ export function formatDistance(km: number): string {
 }
 
 export function formatWalkingLabel(mosque: MosqueItem): string {
-  const mins = mosque.walkingMinutes ?? Math.max(1, Math.round((mosque.distanceKm * 1.28) / 4.8 * 60));
+  const mins = mosque.walkingMinutes ?? Math.max(1, Math.round(((mosque.distanceKm * 1.28) / 4.8) * 60));
   if (mins >= 60) {
     const h = Math.floor(mins / 60);
     const m = mins % 60;
@@ -28,20 +28,19 @@ export function formatWalkingLabel(mosque: MosqueItem): string {
   return `${mins} min walk`;
 }
 
-const ROAD_NAME_RE = /\b(road|rd|street|st|lane|goli|avenue|ave|highway|sarani|bridge|bus stand|market|more)\b/i;
+const EXCLUDE_KEYS = new Set(['highway', 'landuse', 'boundary', 'waterway', 'railway', 'shop']);
+const EXCLUDE_NAME_RE = /\b(road|rd|street|st|lane|goli|avenue|ave|highway|sarani|bridge|bus stand|more|intersection|gate|complex|মার্কেট|কমপ্লেক্স|রোড|লেন|গলি)\b/i;
 
-function isLikelyMosqueName(name: string, osmKey?: string, osmValue?: string): boolean {
-  if (osmKey === 'highway' || osmKey === 'landuse' || osmKey === 'boundary') return false;
+function isGenuineMosque(name: string, osmKey?: string, osmValue?: string): boolean {
+  if (osmKey && EXCLUDE_KEYS.has(osmKey)) return false;
   if (osmKey === 'amenity' && osmValue === 'place_of_worship') return true;
-  const lower = name.toLowerCase();
-  if (ROAD_NAME_RE.test(lower) && !lower.includes('mosque') && !lower.includes('masjid') && !lower.includes('মসজিদ')) {
-    return false;
-  }
-  if (/\b(road|lane|goli|street|avenue)\s*$/i.test(lower)) return false;
+  const lower = name.trim().toLowerCase();
+  if (!lower) return false;
+  if (EXCLUDE_NAME_RE.test(lower)) return false;
   return true;
 }
 
-const CACHE_PREFIX = 'noor_mosques_v3_';
+const CACHE_PREFIX = 'noor_mosques_v4_';
 
 async function fetchJsonWithTimeout(url: string, options: RequestInit = {}, timeoutMs = 8000): Promise<unknown> {
   const controller = new AbortController();
@@ -60,12 +59,22 @@ async function fetchJsonWithTimeout(url: string, options: RequestInit = {}, time
   }
 }
 
-async function fetchFromPhoton(lat: number, lng: number): Promise<MosqueItem[]> {
-  const queries = ['mosque', 'masjid'];
+/**
+ * Searches Photon strictly bounded inside a tight bbox around (lat, lng).
+ * Note: Photon bbox format is minLon,minLat,maxLon,maxLat.
+ */
+async function fetchFromPhotonBbox(lat: number, lng: number, deltaDeg: number): Promise<MosqueItem[]> {
+  const minLon = (lng - deltaDeg).toFixed(5);
+  const minLat = (lat - deltaDeg).toFixed(5);
+  const maxLon = (lng + deltaDeg).toFixed(5);
+  const maxLat = (lat + deltaDeg).toFixed(5);
+  const bbox = `${minLon},${minLat},${maxLon},${maxLat}`;
+
+  const queries = ['mosque', 'masjid', 'মসজিদ'];
   const results = await Promise.allSettled(
     queries.map(q =>
       fetchJsonWithTimeout(
-        `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&lat=${lat}&lon=${lng}&limit=15`,
+        `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&bbox=${bbox}&limit=20`,
         {},
         7000
       )
@@ -90,13 +99,11 @@ async function fetchFromPhoton(lat: number, lng: number): Promise<MosqueItem[]> 
       const osmValue = String(props.osm_value || '');
       const name = String(props.name || 'Mosque');
 
-      if (!isLikelyMosqueName(name, osmKey, osmValue)) continue;
+      if (!isGenuineMosque(name, osmKey, osmValue)) continue;
 
       const elLng = coords[0];
       const elLat = coords[1];
       const distanceKm = haversineKm(lat, lng, elLat, elLng);
-      // Keep only genuinely nearby mosques within 15 km
-      if (distanceKm > 15) continue;
 
       const addrParts = [props.street, props.district || props.locality, props.city]
         .filter(Boolean)
@@ -115,15 +122,22 @@ async function fetchFromPhoton(lat: number, lng: number): Promise<MosqueItem[]> 
   return items;
 }
 
-async function fetchFromNominatim(lat: number, lng: number): Promise<MosqueItem[]> {
-  const delta = 0.05; // ~5.5 km bounding box
-  const viewbox = `${(lng - delta).toFixed(4)},${(lat + delta).toFixed(4)},${(lng + delta).toFixed(4)},${(lat - delta).toFixed(4)}`;
+/**
+ * Nominatim strictly bounded search.
+ * Note: Nominatim viewbox format is left,top,right,bottom (minLon,maxLat,maxLon,minLat).
+ */
+async function fetchFromNominatimBounded(lat: number, lng: number, deltaDeg: number): Promise<MosqueItem[]> {
+  const minLon = (lng - deltaDeg).toFixed(5);
+  const maxLat = (lat + deltaDeg).toFixed(5);
+  const maxLon = (lng + deltaDeg).toFixed(5);
+  const minLat = (lat - deltaDeg).toFixed(5);
+  const viewbox = `${minLon},${maxLat},${maxLon},${minLat}`;
 
-  const queries = ['mosque', 'masjid'];
+  const queries = ['mosque', 'masjid', 'মসজিদ'];
   const results = await Promise.allSettled(
     queries.map(q =>
       fetchJsonWithTimeout(
-        `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(q)}&bounded=1&viewbox=${viewbox}&limit=15&addressdetails=1`,
+        `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(q)}&bounded=1&viewbox=${viewbox}&limit=20&addressdetails=1`,
         {},
         8000
       )
@@ -149,11 +163,9 @@ async function fetchFromNominatim(lat: number, lng: number): Promise<MosqueItem[
       if (Number.isNaN(elLat) || Number.isNaN(elLng)) continue;
 
       const name = el.name || el.display_name?.split(',')[0] || 'Mosque';
-      if (!isLikelyMosqueName(name, el.class, el.type)) continue;
+      if (!isGenuineMosque(name, el.class, el.type)) continue;
 
       const distanceKm = haversineKm(lat, lng, elLat, elLng);
-      if (distanceKm > 15) continue;
-
       const addr = el.address || {};
       const addrParts = [addr.road, addr.suburb || addr.neighbourhood, addr.city || addr.town].filter(Boolean);
 
@@ -174,8 +186,11 @@ function dedupeAndSort(items: MosqueItem[]): MosqueItem[] {
   const seen = new Set<string>();
   const unique: MosqueItem[] = [];
   for (const m of items) {
-    const key = `${m.lat.toFixed(4)}_${m.lng.toFixed(4)}`;
-    if (seen.has(key)) continue;
+    // Deduplicate same mosque within ~35m
+    const key = `${m.lat.toFixed(3)}_${m.lng.toFixed(3)}_${m.name.toLowerCase().slice(0, 12)}`;
+    const coordKey = `${m.lat.toFixed(4)}_${m.lng.toFixed(4)}`;
+    if (seen.has(coordKey) || seen.has(key)) continue;
+    seen.add(coordKey);
     seen.add(key);
     unique.push(m);
   }
@@ -228,24 +243,31 @@ export async function fetchNearbyMosques(
 ): Promise<{ mosques: MosqueItem[]; fromCache: boolean }> {
   const cacheKey = `${CACHE_PREFIX}${lat.toFixed(3)}_${lng.toFixed(3)}_${limit}`;
 
-  // Try Photon first (fast, CORS-friendly, verified working), then Nominatim
-  let candidates: MosqueItem[] = [];
-  try {
-    candidates = await fetchFromPhoton(lat, lng);
-  } catch {
-    candidates = [];
-  }
+  // Progressively expand a strict bounding box so we ALWAYS return truly closest mosques
+  // 0.010° ≈ 1.1 km, 0.020° ≈ 2.2 km, 0.045° ≈ 5 km
+  const steps = [0.010, 0.020, 0.045];
+  let combined: MosqueItem[] = [];
 
-  if (candidates.length < limit) {
+  for (const delta of steps) {
     try {
-      const nom = await fetchFromNominatim(lat, lng);
-      candidates = [...candidates, ...nom];
+      const [photonRes, nomRes] = await Promise.allSettled([
+        fetchFromPhotonBbox(lat, lng, delta),
+        fetchFromNominatimBounded(lat, lng, delta)
+      ]);
+      if (photonRes.status === 'fulfilled') combined.push(...photonRes.value);
+      if (nomRes.status === 'fulfilled') combined.push(...nomRes.value);
     } catch {
-      // continue with whatever we have
+      // continue to next step
     }
+    const deduped = dedupeAndSort(combined);
+    if (deduped.length >= limit) {
+      combined = deduped;
+      break;
+    }
+    combined = deduped;
   }
 
-  const sorted = dedupeAndSort(candidates);
+  const sorted = dedupeAndSort(combined);
 
   if (sorted.length > 0) {
     const shortlist = sorted.slice(0, Math.max(limit * 2, 8));

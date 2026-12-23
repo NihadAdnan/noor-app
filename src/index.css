@@ -718,7 +718,7 @@ button {
 }
 
 .mosque-moon {
-  transform-origin: 176px 28px;
+  transform-origin: 256px 36px;
   animation: mosqueFloat 4.5s ease-in-out infinite;
 }
 
