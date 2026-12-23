@@ -1,16 +1,31 @@
-import { useEffect, useMemo, useState, type CSSProperties } from 'react';
-import { Ban, Bell, BellOff, ChevronDown, ShieldCheck, TriangleAlert } from 'lucide-react';
-import { formatCountdown, formatPrayerTime } from '../lib/prayerUtils';
-import { restrictionStatus, type RestrictedWindow } from '../lib/restrictedTimes';
+import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
+import { Ban, Bell, BellOff, CloudSun, Info, Moon, Sun, Sunrise, Sunset, X } from 'lucide-react';
+import { formatCountdown, formatPrayerTime, prayerTimesForDay } from '../lib/prayerUtils';
+import { SUNRISE_MINUTES, SUNSET_MINUTES, ZAWAL_MINUTES } from '../lib/restrictedTimes';
 import type { AppSettings, PrayerItem } from '../types';
 
 /*
- * Today's prayer times with the forbidden and makruh windows woven in:
- *  - a day timeline (Fajr → Isha) with striped forbidden stretches, gold makruh stretches
- *    and a glowing "now" marker that glides along,
- *  - a live status line (clear / makruh / forbidden) with its countdown,
- *  - slim window rows placed between the prayers in time order; the current one opens up.
+ * Today's prayer times as one simple list: every period of the day is a row with its time range,
+ * the three forbidden times sit in the list where they happen, and only the current row stands
+ * out (a soft fill that grows as the period passes, plus "ends in …").
  */
+
+type PeriodKind = 'prayer' | 'optional' | 'forbidden';
+
+interface Period {
+  id: string;
+  kind: PeriodKind;
+  name: string;
+  /** small text next to the name (e.g. which forbidden time) */
+  note?: string;
+  icon: ReactNode;
+  start: number;
+  end: number;
+  /** prayer id whose reminder bell sits on this row */
+  alertId?: PrayerItem['id'];
+  /** shown on the row while it is current */
+  makruhHint?: string;
+}
 
 interface PrayerDayProps {
   settings: AppSettings;
@@ -18,237 +33,128 @@ interface PrayerDayProps {
   onToggleAlert: (prayerId: string) => void;
 }
 
-type Item = { type: 'prayer'; at: number; prayer: PrayerItem } | { type: 'window'; at: number; w: RestrictedWindow };
+const MIN = 60_000;
 
 export function PrayerDay({ settings, prayers, onToggleAlert }: PrayerDayProps) {
-  const [now, setNow] = useState(() => new Date());
-  const [showNotes, setShowNotes] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
+  const [showInfo, setShowInfo] = useState(false);
   useEffect(() => {
-    const id = window.setInterval(() => setNow(new Date()), 1000);
+    const id = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(id);
   }, []);
 
-  // Windows are recalculated once a minute (or when settings change), not every second
-  const minute = Math.floor(now.getTime() / 60_000);
-  const status = useMemo(
-    () => restrictionStatus(settings.location, settings.calcMethod, settings.madhab, new Date(minute * 60_000 + 1)),
-    [settings.location, settings.calcMethod, settings.madhab, minute]
+  const { location, calcMethod, madhab } = settings;
+  const fajrTomorrow = useMemo(
+    () => prayerTimesForDay(location, calcMethod, madhab, prayers[0]?.time ?? new Date(), 1)[0].time.getTime(),
+    [location, calcMethod, madhab, prayers]
   );
-  const ms = now.getTime();
-  const current = status.today.find(w => w.start.getTime() <= ms && ms < w.end.getTime()) ?? null;
-  const next = status.today.find(w => w.start.getTime() > ms) ?? status.next;
-  const secsTo = (d: Date) => Math.max(0, Math.floor((d.getTime() - ms) / 1000));
 
-  // Timeline spans today's Fajr → Isha
-  const dayStart = prayers[0]?.time.getTime() ?? ms;
-  const dayEnd = prayers[prayers.length - 1]?.time.getTime() ?? ms + 1;
-  const span = Math.max(1, dayEnd - dayStart);
-  const pct = (t: number) => Math.min(100, Math.max(0, ((t - dayStart) / span) * 100));
-  const nowPct = pct(ms);
-  const nowInDay = ms >= dayStart && ms <= dayEnd;
+  const periods = useMemo<Period[]>(() => {
+    const t = Object.fromEntries(prayers.map(p => [p.id, p.time.getTime()])) as Record<PrayerItem['id'], number>;
+    if (prayers.length < 6) return [];
+    const sunriseEnd = t.sunrise + SUNRISE_MINUTES * MIN;
+    const zawalStart = t.dhuhr - ZAWAL_MINUTES * MIN;
+    const sunsetStart = t.maghrib - SUNSET_MINUTES * MIN;
+    return [
+      { id: 'fajr', kind: 'prayer', name: 'Fajr', icon: <CloudSun size={18} />, start: t.fajr, end: t.sunrise, alertId: 'fajr', makruhHint: 'Nafl makruh after Fajr' },
+      { id: 'sunrise', kind: 'forbidden', name: 'Forbidden', note: 'Sunrise', icon: <Ban size={18} />, start: t.sunrise, end: sunriseEnd, alertId: 'sunrise' },
+      { id: 'duha', kind: 'optional', name: 'Duha', note: 'optional', icon: <Sunrise size={18} />, start: sunriseEnd, end: zawalStart },
+      { id: 'zawal', kind: 'forbidden', name: 'Forbidden', note: 'Zawal', icon: <Ban size={18} />, start: zawalStart, end: t.dhuhr },
+      { id: 'dhuhr', kind: 'prayer', name: 'Dhuhr', icon: <Sun size={18} />, start: t.dhuhr, end: t.asr, alertId: 'dhuhr' },
+      { id: 'asr', kind: 'prayer', name: 'Asr', icon: <CloudSun size={18} />, start: t.asr, end: sunsetStart, alertId: 'asr', makruhHint: 'Nafl makruh after Asr' },
+      { id: 'sunset', kind: 'forbidden', name: 'Forbidden', note: 'Sunset', icon: <Ban size={18} />, start: sunsetStart, end: t.maghrib },
+      { id: 'maghrib', kind: 'prayer', name: 'Maghrib', icon: <Sunset size={18} />, start: t.maghrib, end: t.isha, alertId: 'maghrib' },
+      { id: 'isha', kind: 'prayer', name: 'Isha', icon: <Moon size={18} />, start: t.isha, end: fajrTomorrow, alertId: 'isha' }
+    ];
+  }, [prayers, fajrTomorrow]);
 
-  const items: Item[] = [
-    ...prayers.map(p => ({ type: 'prayer' as const, at: p.time.getTime(), prayer: p })),
-    ...status.today.map(w => ({ type: 'window' as const, at: w.start.getTime(), w }))
-  ].sort((a, b) => a.at - b.at || (a.type === 'prayer' ? -1 : 1));
-
-  const statusKey = current ? current.id : `clear-${next.id}`;
-  const tz = settings.location.timeZone;
+  const tz = location.timeZone;
+  const fmt = (ms: number) => formatPrayerTime(new Date(ms), tz);
+  // Before today's Fajr it is still last night's Isha
+  const beforeFajr = periods.length > 0 && now < periods[0].start;
+  const currentId = beforeFajr ? 'isha' : periods.find(p => p.start <= now && now < p.end)?.id;
 
   return (
     <section className="card prayer-day" aria-label="Today's prayer times">
-      <div className="row-between" style={{ padding: '14px 18px 4px' }}>
+      <div className="pd-head">
         <span className="fw-700" style={{ fontSize: 14 }}>Today's Prayer Times</span>
-        <span className="text-xs muted">{settings.madhab} Asr</span>
-      </div>
-
-      {/* Day timeline */}
-      <div className="pd-timeline-wrap">
-        <div className="pd-timeline" role="img" aria-label="Day timeline with forbidden and makruh times">
-          <div className="pd-elapsed" style={{ width: `${nowPct}%` }} />
-          {status.today.map(w => (
-            <div
-              key={w.id}
-              className={`pd-seg pd-seg-${w.kind}${current?.id === w.id ? ' is-active' : ''}`}
-              style={{ left: `${pct(w.start.getTime())}%`, width: `${Math.max(1.8, pct(w.end.getTime()) - pct(w.start.getTime()))}%` }}
-              title={`${w.title}: ${w.range}`}
-            />
-          ))}
-          {prayers.map(p => (
-            <span key={p.id} className={`pd-tick${p.status === 'done' ? ' is-done' : ''}`} style={{ left: `${pct(p.time.getTime())}%` }} />
-          ))}
-          <span
-            className={`pd-now pd-now-${current?.kind ?? 'clear'}${nowInDay ? '' : ' is-outside'}`}
-            style={{ left: `${nowPct}%` }}
-            aria-hidden="true"
-          />
-        </div>
-        <div className="pd-axis text-xs muted tabular-nums">
-          <span>Fajr {prayers[0]?.formatted}</span>
-          <span className="pd-legend">
-            <i className="pd-key pd-key-forbidden" /> Forbidden
-            <i className="pd-key pd-key-makruh" /> Makruh
-          </span>
-          <span>Isha {prayers[prayers.length - 1]?.formatted}</span>
-        </div>
-      </div>
-
-      {/* Live status */}
-      <div style={{ padding: '4px 14px 10px' }}>
-        <div key={statusKey} className={`pd-status pd-status-${current?.kind ?? 'clear'}`} role="status">
-          <span className="pd-status-icon">
-            {current?.kind === 'forbidden' ? <Ban size={17} /> : current ? <TriangleAlert size={17} /> : <ShieldCheck size={17} />}
-          </span>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div className="fw-700" style={{ fontSize: 13.5 }}>
-              {current
-                ? `${current.kind === 'forbidden' ? 'Forbidden now' : 'Nafl is makruh now'} · ${current.title}`
-                : 'Clear to pray now'}
-            </div>
-            <div className="text-xs pd-status-sub">
-              {current
-                ? current.kind === 'forbidden'
-                  ? 'Wait until it ends'
-                  : 'Fard and qada are fine'
-                : `Next: ${next.title.replace(/ \(.*\)$/, '')} at ${formatPrayerTime(next.start, tz)}`}
-            </div>
-          </div>
-          <div className="pd-status-count tabular-nums">
-            <span className="text-xs">{current ? 'ends in' : 'in'}</span>
-            <strong>{formatCountdown(secsTo(current ? current.end : next.start))}</strong>
-          </div>
-        </div>
-      </div>
-
-      {/* Prayers with the windows in between */}
-      <div className="pd-list">
-        {items.map((it, i) =>
-          it.type === 'prayer' ? (
-            <PrayerRow
-              key={it.prayer.id}
-              p={it.prayer}
-              index={i}
-              alertOn={settings.prayerAlerts[it.prayer.id] ?? false}
-              onToggleAlert={onToggleAlert}
-            />
-          ) : (
-            <WindowRow
-              key={it.w.id}
-              w={it.w}
-              index={i}
-              active={current?.id === it.w.id}
-              past={it.w.end.getTime() <= ms}
-              countdown={current?.id === it.w.id ? formatCountdown(secsTo(it.w.end)) : null}
-            />
-          )
-        )}
-      </div>
-
-      {/* Rulings */}
-      <button className="pd-notes-toggle" onClick={() => setShowNotes(v => !v)} aria-expanded={showNotes}>
-        About forbidden &amp; makruh times
-        <ChevronDown size={15} className={showNotes ? 'is-open' : ''} />
-      </button>
-      <div className={`pd-collapse${showNotes ? ' is-open' : ''}`}>
-        <div>
-          <div className="text-xs muted pd-notes">
-            <p>
-              <strong>Forbidden</strong> (no salah at all): from sunrise until about 15 minutes after it, at zawal when
-              the sun is at its height, and while the sun sets. This comes from the hadith of ʿUqbah ibn ʿĀmir (Sahih
-              Muslim 831).
-            </p>
-            <p>
-              <strong>Makruh</strong> (voluntary prayers only): after you have prayed Fajr until sunrise, and after you
-              have prayed Asr until sunset (Sahih al-Bukhari 586). Fard and missed (qada) prayers are still allowed.
-            </p>
-            {settings.madhab === 'Hanafi' && (
-              <p>
-                Hanafi: if you have not yet prayed today&apos;s Asr, pray it even in the sunset period. It counts, but
-                delaying it that long is disliked.
-              </p>
-            )}
-            <p>The minute margins are the usual approximations. Follow your local masjid if it differs.</p>
-          </div>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-function PrayerRow({
-  p,
-  index,
-  alertOn,
-  onToggleAlert
-}: {
-  p: PrayerItem;
-  index: number;
-  alertOn: boolean;
-  onToggleAlert: (id: string) => void;
-}) {
-  const isNext = p.status === 'next';
-  return (
-    <div
-      className={`pd-row pd-prayer${isNext ? ' is-next' : ''}${p.status === 'done' ? ' is-done' : ''}`}
-      style={{ '--i': index } as CSSProperties}
-    >
-      <div className="row" style={{ gap: 10 }}>
-        <span className="pd-dot" />
-        <span className="pd-name">{p.name}</span>
-        <span className="font-arabic muted" style={{ fontSize: 16, lineHeight: 1.2 }}>
-          {p.arabic}
-        </span>
-      </div>
-      <div className="row" style={{ gap: 8 }}>
-        <span className="tabular-nums pd-time">{p.formatted}</span>
         <button
-          className="btn-icon"
-          onClick={() => onToggleAlert(p.id)}
-          aria-label={`Toggle ${p.name} reminder`}
-          style={{ width: 30, height: 30, color: alertOn ? 'var(--primary)' : 'var(--text-faint)' }}
+          className="pd-info-btn"
+          onClick={() => setShowInfo(v => !v)}
+          aria-expanded={showInfo}
+          aria-label="About forbidden times"
         >
-          {alertOn ? <Bell size={15} /> : <BellOff size={15} />}
+          {showInfo ? <X size={16} /> : <Info size={16} />}
         </button>
       </div>
-    </div>
-  );
-}
 
-function WindowRow({
-  w,
-  index,
-  active,
-  past,
-  countdown
-}: {
-  w: RestrictedWindow;
-  index: number;
-  active: boolean;
-  past: boolean;
-  countdown: string | null;
-}) {
-  return (
-    <div
-      className={`pd-row pd-window pd-window-${w.kind}${active ? ' is-active' : ''}${past ? ' is-past' : ''}`}
-      style={{ '--i': index } as CSSProperties}
-    >
-      <div className="pd-window-head">
-        <span className={`pd-tag pd-tag-${w.kind}`}>{w.kind === 'forbidden' ? 'Forbidden' : 'Makruh · nafl'}</span>
-        <span className="pd-window-title">{w.title}</span>
-        <span className="text-xs muted tabular-nums">{w.range}</span>
-      </div>
-      <div className={`pd-collapse${active ? ' is-open' : ''}`}>
+      <div className={`pd-collapse${showInfo ? ' is-open' : ''}`}>
         <div>
-          <div className="pd-window-body text-xs">
-            <span>{w.detail}</span>
-            {countdown && (
-              <span className="pd-window-count tabular-nums">
-                ends in <strong>{countdown}</strong>
-              </span>
-            )}
+          <div className="pd-info text-xs">
+            <p>
+              <strong>Forbidden:</strong> no salah from sunrise until about 15 minutes after it, at zawal (midday), and
+              while the sun sets (Sahih Muslim 831).
+              {madhab === 'Hanafi' && " Hanafi: today's Asr may still be prayed in the sunset time if you missed it."}
+            </p>
+            <p>
+              <strong>Makruh:</strong> voluntary (nafl) prayers after you have prayed Fajr or Asr (Sahih al-Bukhari 586).
+              Fard and missed (qada) prayers are fine.
+            </p>
+            <p className="muted">Minutes are approximate. Follow your local masjid if it differs.</p>
           </div>
         </div>
       </div>
-    </div>
+
+      <ul className="pd-list">
+        {periods.map((p, i) => {
+          const current = p.id === currentId;
+          const past = !current && !beforeFajr && now >= p.end;
+          // Before Fajr, the Isha row is last night's Isha, ending at this morning's Fajr
+          const lastNight = beforeFajr && p.id === 'isha';
+          const start = lastNight ? p.start - 24 * 60 * MIN : p.start;
+          const end = lastNight ? periods[0].start : p.end;
+          const progress = current ? Math.min(100, Math.max(0, ((now - start) / (end - start)) * 100)) : 0;
+          const alertOn = p.alertId ? settings.prayerAlerts[p.alertId] ?? false : false;
+          return (
+            <li
+              key={p.id}
+              className={`pd-row pd-${p.kind}${current ? ' is-current' : ''}${past ? ' is-past' : ''}`}
+              style={{ '--i': i } as CSSProperties}
+              aria-current={current ? 'time' : undefined}
+            >
+              {current && <span className="pd-fill" style={{ width: `${progress}%` }} aria-hidden="true" />}
+              <span className="pd-icon">{p.icon}</span>
+              <div className="pd-main">
+                <div className="pd-title">
+                  <span className="pd-name">{p.name}</span>
+                  {p.note && <span className="pd-note">{p.note}</span>}
+                </div>
+                {current && (
+                  <div className="pd-sub tabular-nums">
+                    ends in {formatCountdown(Math.max(0, Math.floor((end - now) / 1000)))}
+                  </div>
+                )}
+                {current && p.makruhHint && <div className="pd-hint">{p.makruhHint}</div>}
+              </div>
+              <span className="pd-range tabular-nums">
+                {fmt(start)} – {fmt(end)}
+              </span>
+              {p.alertId ? (
+                <button
+                  className="btn-icon pd-bell"
+                  onClick={() => onToggleAlert(p.alertId!)}
+                  aria-label={`Toggle ${p.alertId === 'sunrise' ? 'Sunrise' : p.name} reminder`}
+                  style={{ color: alertOn ? 'var(--primary)' : 'var(--text-faint)' }}
+                >
+                  {alertOn ? <Bell size={15} /> : <BellOff size={15} />}
+                </button>
+              ) : (
+                <span className="pd-bell" aria-hidden="true" />
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
