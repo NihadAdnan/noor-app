@@ -210,7 +210,7 @@ button {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 14px 16px 6px;
+  padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 8px;
 }
 
 @media (min-width: 900px) {
@@ -795,4 +795,13 @@ button {
   .nearest-beacon-dot::after {
     animation: none;
   }
+}
+
+.spin {
+  animation: spinIcon 0.9s linear infinite;
+}
+
+@keyframes spinIcon {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
 }

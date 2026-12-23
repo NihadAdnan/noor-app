@@ -354,8 +354,7 @@ export default function App() {
             <MosquesScreen
               settings={settings}
               onBack={() => setShowMosques(false)}
-              onUseGps={handleUseGps}
-              onOpenLocationModal={() => setLocationModalOpen(true)}
+              onUpdateLocation={city => updateSettings({ location: city })}
             />
           ) : (
             <>

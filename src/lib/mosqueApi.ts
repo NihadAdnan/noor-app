@@ -28,21 +28,161 @@ export function formatWalkingLabel(mosque: MosqueItem): string {
   return `${mins} min walk`;
 }
 
-interface OverpassElement {
-  id: number;
-  type: 'node' | 'way' | 'relation';
-  lat?: number;
-  lon?: number;
-  center?: { lat: number; lon: number };
-  tags?: Record<string, string>;
+const ROAD_NAME_RE = /\b(road|rd|street|st|lane|goli|avenue|ave|highway|sarani|bridge|bus stand|market|more)\b/i;
+
+function isLikelyMosqueName(name: string, osmKey?: string, osmValue?: string): boolean {
+  if (osmKey === 'highway' || osmKey === 'landuse' || osmKey === 'boundary') return false;
+  if (osmKey === 'amenity' && osmValue === 'place_of_worship') return true;
+  const lower = name.toLowerCase();
+  if (ROAD_NAME_RE.test(lower) && !lower.includes('mosque') && !lower.includes('masjid') && !lower.includes('মসজিদ')) {
+    return false;
+  }
+  if (/\b(road|lane|goli|street|avenue)\s*$/i.test(lower)) return false;
+  return true;
 }
 
-const CACHE_PREFIX = 'noor_mosques_v2_';
+const CACHE_PREFIX = 'noor_mosques_v3_';
 
-/**
- * Fetches real street/footpath walking distance & duration from the free OSRM public router.
- * Falls back cleanly to a road-adjusted walking estimate (1.28x straight-line at ~4.8 km/h).
- */
+async function fetchJsonWithTimeout(url: string, options: RequestInit = {}, timeoutMs = 8000): Promise<unknown> {
+  const controller = new AbortController();
+  const id = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, { ...options, signal: controller.signal });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const contentType = res.headers.get('content-type') || '';
+    if (!contentType.includes('json')) {
+      const text = await res.text();
+      return JSON.parse(text);
+    }
+    return await res.json();
+  } finally {
+    window.clearTimeout(id);
+  }
+}
+
+async function fetchFromPhoton(lat: number, lng: number): Promise<MosqueItem[]> {
+  const queries = ['mosque', 'masjid'];
+  const results = await Promise.allSettled(
+    queries.map(q =>
+      fetchJsonWithTimeout(
+        `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&lat=${lat}&lon=${lng}&limit=15`,
+        {},
+        7000
+      )
+    )
+  );
+
+  const items: MosqueItem[] = [];
+  for (const r of results) {
+    if (r.status !== 'fulfilled') continue;
+    const data = r.value as {
+      features?: Array<{
+        geometry?: { coordinates?: [number, number] };
+        properties?: Record<string, string | number | undefined>;
+      }>;
+    };
+    for (const f of data?.features || []) {
+      const coords = f.geometry?.coordinates;
+      const props = f.properties || {};
+      if (!coords || typeof coords[0] !== 'number' || typeof coords[1] !== 'number') continue;
+
+      const osmKey = String(props.osm_key || '');
+      const osmValue = String(props.osm_value || '');
+      const name = String(props.name || 'Mosque');
+
+      if (!isLikelyMosqueName(name, osmKey, osmValue)) continue;
+
+      const elLng = coords[0];
+      const elLat = coords[1];
+      const distanceKm = haversineKm(lat, lng, elLat, elLng);
+      // Keep only genuinely nearby mosques within 15 km
+      if (distanceKm > 15) continue;
+
+      const addrParts = [props.street, props.district || props.locality, props.city]
+        .filter(Boolean)
+        .map(String);
+
+      items.push({
+        id: Number(props.osm_id) || Math.round(elLat * 100000 + elLng * 1000),
+        name,
+        lat: elLat,
+        lng: elLng,
+        distanceKm,
+        address: addrParts.length > 0 ? addrParts.join(', ') : undefined
+      });
+    }
+  }
+  return items;
+}
+
+async function fetchFromNominatim(lat: number, lng: number): Promise<MosqueItem[]> {
+  const delta = 0.05; // ~5.5 km bounding box
+  const viewbox = `${(lng - delta).toFixed(4)},${(lat + delta).toFixed(4)},${(lng + delta).toFixed(4)},${(lat - delta).toFixed(4)}`;
+
+  const queries = ['mosque', 'masjid'];
+  const results = await Promise.allSettled(
+    queries.map(q =>
+      fetchJsonWithTimeout(
+        `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(q)}&bounded=1&viewbox=${viewbox}&limit=15&addressdetails=1`,
+        {},
+        8000
+      )
+    )
+  );
+
+  const items: MosqueItem[] = [];
+  for (const r of results) {
+    if (r.status !== 'fulfilled' || !Array.isArray(r.value)) continue;
+    for (const el of r.value as Array<{
+      place_id: number;
+      osm_id?: number;
+      lat: string;
+      lon: string;
+      class?: string;
+      type?: string;
+      name?: string;
+      display_name?: string;
+      address?: Record<string, string>;
+    }>) {
+      const elLat = Number(el.lat);
+      const elLng = Number(el.lon);
+      if (Number.isNaN(elLat) || Number.isNaN(elLng)) continue;
+
+      const name = el.name || el.display_name?.split(',')[0] || 'Mosque';
+      if (!isLikelyMosqueName(name, el.class, el.type)) continue;
+
+      const distanceKm = haversineKm(lat, lng, elLat, elLng);
+      if (distanceKm > 15) continue;
+
+      const addr = el.address || {};
+      const addrParts = [addr.road, addr.suburb || addr.neighbourhood, addr.city || addr.town].filter(Boolean);
+
+      items.push({
+        id: el.osm_id || el.place_id,
+        name,
+        lat: elLat,
+        lng: elLng,
+        distanceKm,
+        address: addrParts.length > 0 ? addrParts.join(', ') : undefined
+      });
+    }
+  }
+  return items;
+}
+
+function dedupeAndSort(items: MosqueItem[]): MosqueItem[] {
+  const seen = new Set<string>();
+  const unique: MosqueItem[] = [];
+  for (const m of items) {
+    const key = `${m.lat.toFixed(4)}_${m.lng.toFixed(4)}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    unique.push(m);
+  }
+  unique.sort((a, b) => a.distanceKm - b.distanceKm);
+  return unique;
+}
+
 async function enrichWithWalkingDistance(
   originLat: number,
   originLng: number,
@@ -52,27 +192,21 @@ async function enrichWithWalkingDistance(
   const estimatedMinutes = Math.max(1, Math.round((estimatedKm / 4.8) * 60));
 
   try {
-    const controller = new AbortController();
-    const timeoutId = window.setTimeout(() => controller.abort(), 5000);
     const url = `https://router.project-osrm.org/route/v1/foot/${originLng},${originLat};${mosque.lng},${mosque.lat}?overview=false`;
-    const res = await fetch(url, { signal: controller.signal });
-    window.clearTimeout(timeoutId);
-
-    if (res.ok) {
-      const data = await res.json();
-      const route = data?.routes?.[0];
-      if (route && typeof route.distance === 'number' && typeof route.duration === 'number') {
-        const walkKm = route.distance / 1000;
-        // OSRM foot profile can be fast; clamp to realistic human walking speed (~4.8 km/h) if duration is missing/tiny
-        const rawMin = Math.round(route.duration / 60);
-        const realisticMin = Math.max(1, Math.round((walkKm / 4.8) * 60));
-        return {
-          ...mosque,
-          walkingDistanceKm: walkKm,
-          walkingMinutes: rawMin > 0 ? Math.max(rawMin, Math.round(realisticMin * 0.8)) : realisticMin,
-          isEstimatedWalk: false
-        };
-      }
+    const data = (await fetchJsonWithTimeout(url, {}, 5000)) as {
+      routes?: Array<{ distance?: number; duration?: number }>;
+    };
+    const route = data?.routes?.[0];
+    if (route && typeof route.distance === 'number' && typeof route.duration === 'number') {
+      const walkKm = route.distance / 1000;
+      const rawMin = Math.round(route.duration / 60);
+      const realisticMin = Math.max(1, Math.round((walkKm / 4.8) * 60));
+      return {
+        ...mosque,
+        walkingDistanceKm: walkKm,
+        walkingMinutes: rawMin > 0 ? Math.max(rawMin, Math.round(realisticMin * 0.85)) : realisticMin,
+        isEstimatedWalk: false
+      };
     }
   } catch {
     // Graceful fallback to road-adjusted estimate
@@ -89,93 +223,52 @@ async function enrichWithWalkingDistance(
 export async function fetchNearbyMosques(
   lat: number,
   lng: number,
-  radiusMeters: number = 3000,
+  _radiusMeters: number = 3000,
   limit: number = 5
 ): Promise<{ mosques: MosqueItem[]; fromCache: boolean }> {
-  const cacheKey = `${CACHE_PREFIX}${lat.toFixed(2)}_${lng.toFixed(2)}_${radiusMeters}_${limit}`;
+  const cacheKey = `${CACHE_PREFIX}${lat.toFixed(2)}_${lng.toFixed(2)}_${limit}`;
 
-  const query = `[out:json][timeout:18];(node["amenity"="place_of_worship"]["religion"="muslim"](around:${radiusMeters},${lat},${lng});way["amenity"="place_of_worship"]["religion"="muslim"](around:${radiusMeters},${lat},${lng});relation["amenity"="place_of_worship"]["religion"="muslim"](around:${radiusMeters},${lat},${lng}););out center tags 60;`;
+  // Try Photon first (fast, CORS-friendly, verified working), then Nominatim
+  let candidates: MosqueItem[] = [];
+  try {
+    candidates = await fetchFromPhoton(lat, lng);
+  } catch {
+    candidates = [];
+  }
 
-  const endpoints = [
-    'https://overpass-api.de/api/interpreter',
-    'https://overpass.kumi.systems/api/interpreter'
-  ];
-
-  for (const url of endpoints) {
+  if (candidates.length < limit) {
     try {
-      const controller = new AbortController();
-      const timeoutId = window.setTimeout(() => controller.abort(), 14000);
-      const res = await fetch(`${url}?data=${encodeURIComponent(query)}`, {
-        signal: controller.signal
-      });
-      window.clearTimeout(timeoutId);
-      if (!res.ok) continue;
-
-      const data = await res.json();
-      const elements: OverpassElement[] = Array.isArray(data?.elements) ? data.elements : [];
-
-      const seen = new Set<string>();
-      const candidates: MosqueItem[] = [];
-
-      for (const el of elements) {
-        const elLat = el.lat ?? el.center?.lat;
-        const elLng = el.lon ?? el.center?.lon;
-        if (typeof elLat !== 'number' || typeof elLng !== 'number') continue;
-
-        const tags = el.tags || {};
-        const nameEn = tags['name:en'] || tags.name || tags['name:bn'] || 'Unnamed Mosque';
-        const nameBn = tags['name:bn'] && tags['name:bn'] !== nameEn ? tags['name:bn'] : undefined;
-
-        const dedupeKey = `${nameEn.toLowerCase()}_${elLat.toFixed(4)}_${elLng.toFixed(4)}`;
-        if (seen.has(dedupeKey)) continue;
-        seen.add(dedupeKey);
-
-        const addrParts = [tags['addr:housenumber'], tags['addr:street'], tags['addr:suburb'] || tags['addr:city']].filter(Boolean);
-        const distanceKm = haversineKm(lat, lng, elLat, elLng);
-        const imageUrl = tags.image && /^https:\/\//.test(tags.image) ? tags.image : undefined;
-
-        candidates.push({
-          id: el.id,
-          name: nameEn,
-          nameBn,
-          lat: elLat,
-          lng: elLng,
-          distanceKm,
-          address: addrParts.length > 0 ? addrParts.join(', ') : undefined,
-          imageUrl
-        });
-      }
-
-      // Take top candidates by straight-line distance, then compute real walking distance via OSRM
-      candidates.sort((a, b) => a.distanceKm - b.distanceKm);
-      const shortlist = candidates.slice(0, Math.max(limit * 2, 8));
-
-      const enriched = await Promise.all(
-        shortlist.map(m => enrichWithWalkingDistance(lat, lng, m))
-      );
-
-      // Re-sort by actual walking distance so the truly closest walking mosque is #1
-      enriched.sort((a, b) => (a.walkingDistanceKm ?? a.distanceKm) - (b.walkingDistanceKm ?? b.distanceKm));
-      const top = enriched.slice(0, limit);
-
-      try {
-        localStorage.setItem(cacheKey, JSON.stringify({ ts: Date.now(), mosques: top }));
-      } catch {
-        // ignore quota errors
-      }
-
-      return { mosques: top, fromCache: false };
+      const nom = await fetchFromNominatim(lat, lng);
+      candidates = [...candidates, ...nom];
     } catch {
-      // try next mirror endpoint
+      // continue with whatever we have
     }
   }
 
-  // Offline / network error fallback from cache
+  const sorted = dedupeAndSort(candidates);
+
+  if (sorted.length > 0) {
+    const shortlist = sorted.slice(0, Math.max(limit * 2, 8));
+    const enriched = await Promise.all(
+      shortlist.map(m => enrichWithWalkingDistance(lat, lng, m))
+    );
+    enriched.sort((a, b) => (a.walkingDistanceKm ?? a.distanceKm) - (b.walkingDistanceKm ?? b.distanceKm));
+    const top = enriched.slice(0, limit);
+
+    try {
+      localStorage.setItem(cacheKey, JSON.stringify({ ts: Date.now(), mosques: top }));
+    } catch {
+      // ignore quota errors
+    }
+    return { mosques: top, fromCache: false };
+  }
+
+  // Fallback to cached results if offline
   try {
     const raw = localStorage.getItem(cacheKey);
     if (raw) {
       const parsed = JSON.parse(raw) as { mosques?: MosqueItem[] };
-      if (Array.isArray(parsed.mosques)) {
+      if (Array.isArray(parsed.mosques) && parsed.mosques.length > 0) {
         return { mosques: parsed.mosques.slice(0, limit), fromCache: true };
       }
     }
@@ -183,5 +276,5 @@ export async function fetchNearbyMosques(
     // ignore storage errors
   }
 
-  throw new Error('Could not load nearby mosques. Please check your internet connection and try again.');
+  throw new Error('Could not load nearby mosques. Check your internet connection or open Google Maps below.');
 }
