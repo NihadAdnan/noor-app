@@ -1,23 +1,23 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ArrowLeft, ExternalLink, Footprints, RefreshCw } from 'lucide-react';
 import { fetchNearbyMosques, formatDistance, formatWalkingLabel } from '../lib/mosqueApi';
-import type { AppSettings, CityLocation, MosqueItem } from '../types';
+import type { GpsPosition, MosqueItem } from '../types';
 import { MosqueArtwork } from './MosqueArtwork';
 
 interface MosquesScreenProps {
-  settings: AppSettings;
   gpsStatus: 'locating' | 'ready' | 'error';
   gpsError: string | null;
+  gpsPosition: GpsPosition | null;
   onBack?: () => void;
-  onRequestFreshGps: () => Promise<CityLocation | null>;
+  onRequestFreshGps: () => Promise<GpsPosition | null>;
 }
 
 const MAX_MOSQUES = 5;
 
 export function MosquesScreen({
-  settings,
   gpsStatus,
   gpsError,
+  gpsPosition,
   onBack,
   onRequestFreshGps
 }: MosquesScreenProps) {
@@ -27,12 +27,12 @@ export function MosquesScreen({
   const [fromCache, setFromCache] = useState(false);
   const [activeCoords, setActiveCoords] = useState<{ lat: number; lng: number } | null>(null);
 
-  const loadForCoords = useCallback(async (lat: number, lng: number) => {
+  const loadForCoords = useCallback(async (lat: number, lng: number, force = false) => {
     setLoading(true);
     setError(null);
     setActiveCoords({ lat, lng });
     try {
-      const res = await fetchNearbyMosques(lat, lng, 5000, MAX_MOSQUES);
+      const res = await fetchNearbyMosques(lat, lng, MAX_MOSQUES, { force });
       setMosques(res.mosques.slice(0, MAX_MOSQUES));
       setFromCache(res.fromCache);
     } catch (err) {
@@ -42,26 +42,30 @@ export function MosquesScreen({
     }
   }, []);
 
-  const refreshWithFreshGps = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    const fresh = await onRequestFreshGps();
-    if (!fresh) {
-      setMosques([]);
-      setLoading(false);
-      return;
-    }
-    await loadForCoords(fresh.lat, fresh.lng);
-  }, [onRequestFreshGps, loadForCoords]);
+  const refreshWithFreshGps = useCallback(
+    async (force: boolean) => {
+      setLoading(true);
+      setError(null);
+      const fresh = await onRequestFreshGps();
+      if (!fresh) {
+        setMosques([]);
+        setLoading(false);
+        return;
+      }
+      await loadForCoords(fresh.lat, fresh.lng, force);
+    },
+    [onRequestFreshGps, loadForCoords]
+  );
 
-  // Always request fresh GPS when opening this screen so it never shows stale/default area mosques
+  // Fresh GPS fix on open; the mosque list itself comes from the 24 h cache when we're in the same spot.
+  // The Refresh button skips the cache.
   useEffect(() => {
-    refreshWithFreshGps();
+    refreshWithFreshGps(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const isBusy = loading || gpsStatus === 'locating';
-  const displayCoords = activeCoords ?? (gpsStatus === 'ready' ? { lat: settings.location.lat, lng: settings.location.lng } : null);
+  const displayCoords = activeCoords ?? gpsPosition;
   const googleMapsSearchUrl = displayCoords
     ? `https://www.google.com/maps/search/mosque/@${displayCoords.lat},${displayCoords.lng},15z`
     : 'https://www.google.com/maps/search/mosque/';
@@ -71,9 +75,7 @@ export function MosquesScreen({
       ? 'Finding your exact GPS location…'
       : gpsStatus === 'error'
         ? 'Waiting for GPS location'
-        : settings.location.name !== 'Current Location'
-          ? `Near ${settings.location.name}`
-          : 'Walking distance from your exact GPS';
+        : 'Walking distance from your GPS location';
 
   return (
     <div className="stack-md">
@@ -92,7 +94,7 @@ export function MosquesScreen({
         </div>
         <button
           className="btn-icon"
-          onClick={refreshWithFreshGps}
+          onClick={() => refreshWithFreshGps(true)}
           disabled={isBusy}
           aria-label="Refresh nearby mosques"
           style={{
@@ -127,7 +129,7 @@ export function MosquesScreen({
             {gpsError || 'Could not get your exact GPS location. Turn on Location/GPS and try again.'}
           </div>
           <div className="row" style={{ gap: 10, flexWrap: 'wrap', justifyContent: 'center', marginTop: 6 }}>
-            <button className="btn btn-primary" onClick={refreshWithFreshGps}>
+            <button className="btn btn-primary" onClick={() => refreshWithFreshGps(true)}>
               <RefreshCw size={14} /> Retry GPS
             </button>
             <a
@@ -145,7 +147,7 @@ export function MosquesScreen({
         <div className="card stack-sm" style={{ padding: 28, textAlign: 'center', alignItems: 'center' }}>
           <div className="text-sm" style={{ color: 'var(--danger)' }}>{error}</div>
           <div className="row" style={{ gap: 10, flexWrap: 'wrap', justifyContent: 'center', marginTop: 6 }}>
-            <button className="btn btn-primary" onClick={refreshWithFreshGps}>
+            <button className="btn btn-primary" onClick={() => refreshWithFreshGps(true)}>
               <RefreshCw size={14} /> Try Again
             </button>
             <a

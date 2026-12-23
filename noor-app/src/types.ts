@@ -4,6 +4,11 @@ export type CalcMethodId = 'Karachi' | 'MWL' | 'ISNA' | 'Egypt' | 'UmmAlQura';
 export type MadhabId = 'Hanafi' | 'Shafi';
 export type TranslationLang = 'en' | 'bn' | 'both';
 
+export interface GpsPosition {
+  lat: number;
+  lng: number;
+}
+
 export interface CityLocation {
   name: string;
   country: string;
@@ -12,9 +17,15 @@ export interface CityLocation {
   timeZone?: string;
 }
 
+/** 'gps' follows the phone's position on every open; 'manual' keeps the city the user picked. */
+export type LocationMode = 'gps' | 'manual';
+
 export interface AppSettings {
   theme: ThemeMode;
   location: CityLocation;
+  locationMode: LocationMode;
+  /** Days added to the Umm al-Qura Hijri date. null = automatic (−1 in Bangladesh, 0 elsewhere). */
+  hijriOffset: number | null;
   calcMethod: CalcMethodId;
   madhab: MadhabId;
   translationLang: TranslationLang;

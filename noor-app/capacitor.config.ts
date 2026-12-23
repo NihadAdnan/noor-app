@@ -9,6 +9,12 @@ const config: CapacitorConfig = {
   },
   android: {
     backgroundColor: '#0F5C4D'
+  },
+  plugins: {
+    LocalNotifications: {
+      smallIcon: 'ic_stat_noor',
+      iconColor: '#0F5C4D'
+    }
   }
 };
 

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Compass, MapPin, Navigation } from 'lucide-react';
-import { getBearingLabel, getDistanceToMakkahKm, getQiblaBearing } from '../lib/prayerUtils';
+import { getBearingLabel, getDistanceToMakkahKm, getMagneticDeclination, getQiblaBearing } from '../lib/prayerUtils';
 import type { AppSettings } from '../types';
 
 interface QiblaScreenProps {
@@ -16,8 +16,18 @@ export function QiblaScreen({ settings, onOpenLocationModal }: QiblaScreenProps)
   const [sensorSource, setSensorSource] = useState<'native' | 'web' | 'needs-permission' | 'waiting'>('waiting');
   const smoothedRef = useRef<number | null>(null);
   const wasAlignedRef = useRef<boolean>(false);
+  const iosHandlerRef = useRef<((event: DeviceOrientationEvent) => void) | null>(null);
 
-  const applyHeading = (rawDeg: number, source: 'native' | 'web') => {
+  // Phone compasses point to MAGNETIC north, but the Qibla bearing is from TRUE north.
+  // Adding the local declination (World Magnetic Model) puts both on the same reference.
+  const declination = useMemo(() => getMagneticDeclination(settings.location), [settings.location]);
+  const declinationRef = useRef(declination);
+  useEffect(() => {
+    declinationRef.current = declination;
+  }, [declination]);
+
+  const applyHeading = (magneticDeg: number, source: 'native' | 'web') => {
+    const rawDeg = magneticDeg + declinationRef.current;
     const normalized = ((rawDeg % 360) + 360) % 360;
     if (smoothedRef.current === null) {
       smoothedRef.current = normalized;
@@ -72,6 +82,10 @@ export function QiblaScreen({ settings, onOpenLocationModal }: QiblaScreenProps)
     }
 
     return () => {
+      if (iosHandlerRef.current) {
+        window.removeEventListener('deviceorientation', iosHandlerRef.current, true);
+        iosHandlerRef.current = null;
+      }
       window.removeEventListener('noor-compass', onNativeCompass);
       window.removeEventListener('deviceorientationabsolute' as keyof WindowEventMap, onDeviceOrientation as EventListener, true);
       window.removeEventListener('deviceorientation', onDeviceOrientation, true);
@@ -94,6 +108,10 @@ export function QiblaScreen({ settings, onOpenLocationModal }: QiblaScreenProps)
             applyHeading((360 - event.alpha) % 360, 'web');
           }
         };
+        if (iosHandlerRef.current) {
+          window.removeEventListener('deviceorientation', iosHandlerRef.current, true);
+        }
+        iosHandlerRef.current = handler;
         window.addEventListener('deviceorientation', handler, true);
         setSensorSource('web');
       }
@@ -263,6 +281,9 @@ export function QiblaScreen({ settings, onOpenLocationModal }: QiblaScreenProps)
 
         <p className="text-xs faint" style={{ margin: '4px 0 0', textAlign: 'center' }}>
           Hold phone flat • Move in a figure-8 to calibrate if compass feels off
+        </p>
+        <p className="text-xs faint" style={{ margin: 0, textAlign: 'center' }}>
+          True north • corrected for {Math.abs(declination).toFixed(1)}° magnetic declination {declination >= 0 ? 'E' : 'W'}
         </p>
       </div>
 

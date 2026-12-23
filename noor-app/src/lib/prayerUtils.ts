@@ -1,4 +1,5 @@
 import { CalculationMethod, Coordinates, Madhab, PrayerTimes, Qibla } from 'adhan';
+import { model as geomagneticModel } from 'geomagnetism';
 import type { CalcMethodId, CityLocation, MadhabId, PrayerItem } from '../types';
 
 function getMethodParams(method: CalcMethodId) {
@@ -16,65 +17,108 @@ function getMethodParams(method: CalcMethodId) {
   }
 }
 
+/** The phone's own time zone, e.g. "Asia/Dhaka". */
+export function deviceTimeZone(): string | undefined {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Calendar date (year, month 0-11, day) of `date` as seen in `timeZone`. */
+export function zonedYmd(date: Date, timeZone?: string): { y: number; m: number; d: number } {
+  if (!timeZone) return { y: date.getFullYear(), m: date.getMonth(), d: date.getDate() };
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      year: 'numeric',
+      month: 'numeric',
+      day: 'numeric'
+    }).formatToParts(date);
+    const get = (type: string) => Number(parts.find(p => p.type === type)?.value);
+    return { y: get('year'), m: get('month') - 1, d: get('day') };
+  } catch {
+    return { y: date.getFullYear(), m: date.getMonth(), d: date.getDate() };
+  }
+}
+
+const PRAYER_META: Array<{ id: PrayerItem['id']; name: string; arabic: string }> = [
+  { id: 'fajr', name: 'Fajr', arabic: 'الفجر' },
+  { id: 'sunrise', name: 'Sunrise', arabic: 'الشروق' },
+  { id: 'dhuhr', name: 'Dhuhr', arabic: 'الظهر' },
+  { id: 'asr', name: 'Asr', arabic: 'العصر' },
+  { id: 'maghrib', name: 'Maghrib', arabic: 'المغرب' },
+  { id: 'isha', name: 'Isha', arabic: 'العشاء' }
+];
+
+export function formatPrayerTime(d: Date, timeZone?: string): string {
+  return d.toLocaleTimeString([], {
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+    ...(timeZone ? { timeZone } : {})
+  });
+}
+
+/**
+ * Prayer times for the location's calendar day that is `dayOffset` days after the day
+ * containing `from` (both judged in the location's own time zone, not the phone's).
+ */
+export function prayerTimesForDay(
+  location: CityLocation,
+  method: CalcMethodId,
+  madhab: MadhabId,
+  from: Date,
+  dayOffset = 0
+): Array<Omit<PrayerItem, 'status'>> {
+  const coords = new Coordinates(location.lat, location.lng);
+  const params = getMethodParams(method);
+  params.madhab = madhab === 'Hanafi' ? Madhab.Hanafi : Madhab.Shafi;
+  const { y, m, d } = zonedYmd(from, location.timeZone);
+  // adhan reads only the year/month/day of this Date
+  const pt = new PrayerTimes(coords, new Date(y, m, d + dayOffset), params);
+  const times: Record<PrayerItem['id'], Date> = {
+    fajr: pt.fajr,
+    sunrise: pt.sunrise,
+    dhuhr: pt.dhuhr,
+    asr: pt.asr,
+    maghrib: pt.maghrib,
+    isha: pt.isha
+  };
+  return PRAYER_META.map(p => ({
+    ...p,
+    time: times[p.id],
+    formatted: formatPrayerTime(times[p.id], location.timeZone)
+  }));
+}
+
 export function computePrayerSchedule(
   location: CityLocation,
   method: CalcMethodId,
   madhab: MadhabId,
   now: Date = new Date()
 ): { prayers: PrayerItem[]; nextPrayer: PrayerItem; countdownSeconds: number } {
-  const coords = new Coordinates(location.lat, location.lng);
-  const params = getMethodParams(method);
-  params.madhab = madhab === 'Hanafi' ? Madhab.Hanafi : Madhab.Shafi;
-
-  const pt = new PrayerTimes(coords, now, params);
-
-  const fmt = (d: Date) =>
-    d.toLocaleTimeString([], {
-      hour: 'numeric',
-      minute: '2-digit',
-      hour12: true,
-      ...(location.timeZone ? { timeZone: location.timeZone } : {})
-    });
-
-  const base: Omit<PrayerItem, 'status'>[] = [
-    { id: 'fajr', name: 'Fajr', arabic: 'الفجر', time: pt.fajr, formatted: fmt(pt.fajr) },
-    { id: 'sunrise', name: 'Sunrise', arabic: 'الشروق', time: pt.sunrise, formatted: fmt(pt.sunrise) },
-    { id: 'dhuhr', name: 'Dhuhr', arabic: 'الظهر', time: pt.dhuhr, formatted: fmt(pt.dhuhr) },
-    { id: 'asr', name: 'Asr', arabic: 'العصر', time: pt.asr, formatted: fmt(pt.asr) },
-    { id: 'maghrib', name: 'Maghrib', arabic: 'المغرب', time: pt.maghrib, formatted: fmt(pt.maghrib) },
-    { id: 'isha', name: 'Isha', arabic: 'العشاء', time: pt.isha, formatted: fmt(pt.isha) }
-  ];
-
+  const base = prayerTimesForDay(location, method, madhab, now);
   const nextIdx = base.findIndex(p => p.time.getTime() > now.getTime());
 
   let prayers: PrayerItem[];
   let nextPrayer: PrayerItem;
-  let countdownSeconds: number;
 
   if (nextIdx === -1) {
     // Past Isha -> next prayer is tomorrow's Fajr
-    const tomorrow = new Date(now);
-    tomorrow.setDate(tomorrow.getDate() + 1);
-    const tomorrowPt = new PrayerTimes(coords, tomorrow, params);
+    const tomorrowFajr = prayerTimesForDay(location, method, madhab, now, 1)[0];
     prayers = base.map(p => ({ ...p, status: 'done' as const }));
-    nextPrayer = {
-      id: 'fajr',
-      name: 'Fajr (Tomorrow)',
-      arabic: 'الفجر',
-      time: tomorrowPt.fajr,
-      formatted: fmt(tomorrowPt.fajr),
-      status: 'next'
-    };
-    countdownSeconds = Math.max(0, Math.floor((tomorrowPt.fajr.getTime() - now.getTime()) / 1000));
+    nextPrayer = { ...tomorrowFajr, name: 'Fajr (Tomorrow)', status: 'next' };
   } else {
     prayers = base.map((p, idx) => ({
       ...p,
       status: idx < nextIdx ? 'done' : idx === nextIdx ? 'next' : 'upcoming'
     }));
     nextPrayer = prayers[nextIdx];
-    countdownSeconds = Math.max(0, Math.floor((nextPrayer.time.getTime() - now.getTime()) / 1000));
   }
 
+  const countdownSeconds = Math.max(0, Math.floor((nextPrayer.time.getTime() - now.getTime()) / 1000));
   return { prayers, nextPrayer, countdownSeconds };
 }
 
@@ -85,9 +129,23 @@ export function formatCountdown(secs: number): string {
   return `${h}h ${String(m).padStart(2, '0')}m ${String(s).padStart(2, '0')}s`;
 }
 
+/** Qibla bearing in degrees from TRUE north. */
 export function getQiblaBearing(location: CityLocation): number {
   const coords = new Coordinates(location.lat, location.lng);
   return Qibla(coords);
+}
+
+/**
+ * Magnetic declination (degrees, east positive) from the World Magnetic Model.
+ * A compass reads magnetic north; add this to get true north.
+ */
+export function getMagneticDeclination(location: CityLocation, date: Date = new Date()): number {
+  try {
+    const decl = geomagneticModel(date, { allowOutOfBoundsModel: true }).point([location.lat, location.lng]).decl;
+    return Number.isFinite(decl) ? decl : 0;
+  } catch {
+    return 0;
+  }
 }
 
 export function getDistanceToMakkahKm(location: CityLocation): number {
@@ -111,23 +169,109 @@ export function getBearingLabel(deg: number): string {
   return dirs[idx];
 }
 
-export function formatHijriDate(date: Date = new Date()): string {
+// ---------------------------------------------------------------------------
+// Hijri calendar
+// ---------------------------------------------------------------------------
+
+export const HIJRI_MONTHS = [
+  'Muharram',
+  'Safar',
+  'Rabi al-Awwal',
+  'Rabi al-Thani',
+  'Jumada al-Ula',
+  'Jumada al-Thani',
+  'Rajab',
+  "Sha'ban",
+  'Ramadan',
+  'Shawwal',
+  "Dhu al-Qi'dah",
+  'Dhu al-Hijjah'
+];
+
+/**
+ * Bangladesh follows local moon sighting, which usually puts it one day behind
+ * the Saudi Umm al-Qura calendar. null means "automatic".
+ */
+export function effectiveHijriOffset(setting: number | null, location: CityLocation): number {
+  if (setting !== null && Number.isFinite(setting)) return setting;
+  const tz = location.timeZone ?? deviceTimeZone();
+  return location.country === 'Bangladesh' || tz === 'Asia/Dhaka' ? -1 : 0;
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Hijri day/month(1-12)/year for `date`, shifted by `offsetDays`. */
+export function getHijriParts(
+  date: Date,
+  offsetDays = 0,
+  timeZone?: string
+): { day: number; month: number; year: number } | null {
   try {
-    return new Intl.DateTimeFormat('en-u-ca-islamic-umalqura', {
+    const parts = new Intl.DateTimeFormat('en-u-ca-islamic-umalqura-nu-latn', {
       day: 'numeric',
-      month: 'long',
-      year: 'numeric'
-    }).format(date);
+      month: 'numeric',
+      year: 'numeric',
+      ...(timeZone ? { timeZone } : {})
+    }).formatToParts(new Date(date.getTime() + offsetDays * DAY_MS));
+    const get = (type: string) => parseInt(parts.find(p => p.type === type)?.value ?? '', 10);
+    const out = { day: get('day'), month: get('month'), year: get('year') };
+    return Number.isFinite(out.day) && Number.isFinite(out.month) && Number.isFinite(out.year) ? out : null;
   } catch {
-    return 'Hijri Calendar';
+    return null;
   }
 }
 
-export function formatGregorianDate(date: Date = new Date()): string {
+export function formatHijriDate(date: Date = new Date(), offsetDays = 0, timeZone?: string): string {
+  const h = getHijriParts(date, offsetDays, timeZone);
+  if (!h) return 'Hijri Calendar';
+  return `${h.day} ${HIJRI_MONTHS[h.month - 1]} ${h.year} AH`;
+}
+
+export function formatGregorianDate(date: Date = new Date(), timeZone?: string): string {
   return date.toLocaleDateString('en-US', {
     weekday: 'short',
     day: 'numeric',
     month: 'short',
-    year: 'numeric'
+    year: 'numeric',
+    ...(timeZone ? { timeZone } : {})
   });
+}
+
+export interface IslamicEventDef {
+  name: string;
+  month: number; // 1-12
+  day: number;
+}
+
+export interface UpcomingIslamicEvent {
+  name: string;
+  hijri: string;
+  date: Date;
+  daysAway: number;
+}
+
+/** Next occurrence of each event, worked out from the Hijri calendar (no hard-coded years). */
+export function getUpcomingIslamicEvents(
+  events: IslamicEventDef[],
+  from: Date,
+  offsetDays = 0,
+  timeZone?: string
+): UpcomingIslamicEvent[] {
+  const found = new Map<string, UpcomingIslamicEvent>();
+  for (let i = 0; i <= 360 && found.size < events.length; i++) {
+    const date = new Date(from.getTime() + i * DAY_MS);
+    const h = getHijriParts(date, offsetDays, timeZone);
+    if (!h) break;
+    for (const ev of events) {
+      if (!found.has(ev.name) && h.month === ev.month && h.day === ev.day) {
+        found.set(ev.name, {
+          name: ev.name,
+          hijri: `${ev.day} ${HIJRI_MONTHS[ev.month - 1]} ${h.year}`,
+          date,
+          daysAway: i
+        });
+      }
+    }
+  }
+  return [...found.values()].sort((a, b) => a.daysAway - b.daysAway);
 }

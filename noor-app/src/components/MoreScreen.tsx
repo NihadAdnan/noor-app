@@ -1,13 +1,20 @@
-import { useState } from 'react';
-import { Calendar, MapPin, Moon, Search, Sun } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { Bell, Calendar, MapPin, Moon, Search, Sun } from 'lucide-react';
 import { ISLAMIC_EVENTS, NAMES_OF_ALLAH } from '../data/islamicData';
+import { openExactAlarmSettings, requestAlertPermission, type AlertStatus } from '../lib/prayerAlerts';
+import { effectiveHijriOffset, formatHijriDate, getHijriParts, getUpcomingIslamicEvents } from '../lib/prayerUtils';
 import type { AppSettings, CalcMethodId } from '../types';
 
 interface MoreScreenProps {
   settings: AppSettings;
+  alertStatus: AlertStatus | null;
+  onAlertStatusChange: (status: AlertStatus) => void;
+  onToast: (msg: string) => void;
   onUpdateSettings: (partial: Partial<AppSettings>) => void;
   onOpenLocationModal: () => void;
 }
+
+const DAY_FORMAT: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' };
 
 const CURRENCY_SYMBOLS: Record<AppSettings['currency'], string> = {
   BDT: '৳',
@@ -16,8 +23,42 @@ const CURRENCY_SYMBOLS: Record<AppSettings['currency'], string> = {
   SAR: 'SAR '
 };
 
-export function MoreScreen({ settings, onUpdateSettings, onOpenLocationModal }: MoreScreenProps) {
+export function MoreScreen({
+  settings,
+  alertStatus,
+  onAlertStatusChange,
+  onToast,
+  onUpdateSettings,
+  onOpenLocationModal
+}: MoreScreenProps) {
   const [savings, setSavings] = useState(250000);
+  const tz = settings.location.timeZone;
+  const hijriOffset = effectiveHijriOffset(settings.hijriOffset, settings.location);
+  const [today] = useState(() => new Date());
+  const hijriYear = getHijriParts(today, hijriOffset, tz)?.year;
+  const upcomingEvents = useMemo(
+    () => getUpcomingIslamicEvents(ISLAMIC_EVENTS, today, hijriOffset, tz),
+    [today, hijriOffset, tz]
+  );
+  const alertsOn = Object.values(settings.prayerAlerts).some(Boolean);
+
+  const allowNotifications = async () => {
+    const permission = await requestAlertPermission();
+    if (permission === 'granted') {
+      onToast('Notifications allowed');
+      if (alertStatus) onAlertStatusChange({ ...alertStatus, permission });
+    } else if (permission === 'unsupported') {
+      onToast('This browser cannot show notifications');
+    } else {
+      onToast('Notifications are blocked. Allow them for Noor in your phone settings.');
+    }
+  };
+
+  const allowExactAlarms = async () => {
+    const exact = await openExactAlarmSettings();
+    if (alertStatus) onAlertStatusChange({ ...alertStatus, exact });
+    onToast(exact ? 'Alerts will arrive on the exact minute' : 'Alerts may arrive a few minutes late');
+  };
   const [debts, setDebts] = useState(0);
   const [nameQuery, setNameQuery] = useState('');
 
@@ -51,10 +92,12 @@ export function MoreScreen({ settings, onUpdateSettings, onOpenLocationModal }: 
             <h2 className="row" style={{ gap: 8 }}>
               <Calendar size={16} color="var(--primary)" /> Upcoming Islamic Dates
             </h2>
-            <span className="pill pill-primary" style={{ fontSize: 11 }}>1448 AH</span>
+            {hijriYear && (
+              <span className="pill pill-primary" style={{ fontSize: 11 }}>{hijriYear} AH</span>
+            )}
           </div>
           <div className="stack-sm">
-            {ISLAMIC_EVENTS.map(ev => (
+            {upcomingEvents.map(ev => (
               <div
                 key={ev.name}
                 className="row-between"
@@ -64,12 +107,20 @@ export function MoreScreen({ settings, onUpdateSettings, onOpenLocationModal }: 
                   <div className="fw-600 text-sm">{ev.name}</div>
                   <div className="text-xs muted">{ev.hijri}</div>
                 </div>
-                <span className="text-xs fw-600 tabular-nums" style={{ color: 'var(--gold)' }}>
-                  ~{ev.approxDate}
-                </span>
+                <div style={{ textAlign: 'right' }}>
+                  <div className="text-xs fw-600 tabular-nums" style={{ color: 'var(--gold)' }}>
+                    ~{ev.date.toLocaleDateString('en-US', { ...DAY_FORMAT, ...(tz ? { timeZone: tz } : {}) })}
+                  </div>
+                  <div className="text-xs faint">
+                    {ev.daysAway === 0 ? 'Today' : ev.daysAway === 1 ? 'Tomorrow' : `in ${ev.daysAway} days`}
+                  </div>
+                </div>
               </div>
             ))}
           </div>
+          <p className="text-xs faint" style={{ margin: '10px 0 0' }}>
+            Dates depend on moon sighting and may shift by a day.
+          </p>
         </section>
 
         {/* Zakat Calculator */}
@@ -198,11 +249,69 @@ export function MoreScreen({ settings, onUpdateSettings, onOpenLocationModal }: 
         <div className="row-between" style={{ flexWrap: 'wrap', gap: 10, paddingBottom: 14, borderBottom: '1px solid var(--border-subtle)' }}>
           <div>
             <div className="fw-600 text-sm">Prayer Location</div>
-            <div className="text-xs muted">{settings.location.name}, {settings.location.country}</div>
+            <div className="text-xs muted">
+              {settings.locationMode === "gps"
+                ? `${settings.location.name} • follows your GPS`
+                : `${settings.location.name}, ${settings.location.country} • picked by you`}
+            </div>
           </div>
           <button className="btn btn-outline" onClick={onOpenLocationModal}>
             <MapPin size={14} /> Change City
           </button>
+        </div>
+
+        <div className="row-between" style={{ flexWrap: 'wrap', gap: 10, paddingBottom: 14, borderBottom: '1px solid var(--border-subtle)' }}>
+          <div style={{ minWidth: 0, flex: '1 1 220px' }}>
+            <div className="fw-600 text-sm row" style={{ gap: 6 }}>
+              <Bell size={14} color="var(--primary)" /> Prayer Alerts
+            </div>
+            <div className="text-xs muted">
+              {!alertStatus
+                ? 'Checking…'
+                : alertStatus.permission === 'unsupported'
+                  ? 'This browser cannot show notifications. Use the Noor Android app.'
+                  : alertStatus.permission !== 'granted'
+                    ? 'Notifications are off for Noor, so no alerts will sound.'
+                    : !alertsOn
+                      ? 'All alerts are muted. Tap a bell on the Today screen to turn one on.'
+                      : alertStatus.native
+                        ? alertStatus.exact
+                          ? `On • ${alertStatus.scheduled} alerts set for the next 7 days`
+                          : 'On, but Android may deliver them a few minutes late.'
+                        : 'On while this page is open. Install the Android app for alerts when closed.'}
+            </div>
+          </div>
+          {alertStatus && alertStatus.permission !== 'granted' && alertStatus.permission !== 'unsupported' && (
+            <button className="btn btn-primary" onClick={allowNotifications}>
+              Allow notifications
+            </button>
+          )}
+          {alertStatus?.native && alertStatus.permission === 'granted' && !alertStatus.exact && alertsOn && (
+            <button className="btn btn-primary" onClick={allowExactAlarms}>
+              Allow on-time alerts
+            </button>
+          )}
+        </div>
+
+        <div className="row-between" style={{ flexWrap: 'wrap', gap: 10, paddingBottom: 14, borderBottom: '1px solid var(--border-subtle)' }}>
+          <div style={{ minWidth: 0, flex: '1 1 220px' }}>
+            <div className="fw-600 text-sm">Hijri Date Adjustment</div>
+            <div className="text-xs muted">
+              Today: {formatHijriDate(today, hijriOffset, tz)}
+              {settings.hijriOffset === null ? ' • Auto follows Bangladesh moon sighting' : ''}
+            </div>
+          </div>
+          <div className="segmented" style={{ minWidth: 230 }}>
+            {([null, -1, 0, 1] as Array<number | null>).map(value => (
+              <button
+                key={String(value)}
+                className={settings.hijriOffset === value ? 'active' : ''}
+                onClick={() => onUpdateSettings({ hijriOffset: value })}
+              >
+                {value === null ? 'Auto' : value > 0 ? `+${value}` : value === 0 ? '0' : String(value)}
+              </button>
+            ))}
+          </div>
         </div>
 
         <div className="row-between" style={{ flexWrap: 'wrap', gap: 10, paddingBottom: 14, borderBottom: '1px solid var(--border-subtle)' }}>

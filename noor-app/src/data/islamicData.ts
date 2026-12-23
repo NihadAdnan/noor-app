@@ -1,3 +1,4 @@
+import type { IslamicEventDef } from '../lib/prayerUtils';
 import type { CityLocation, DuaItem, NameOfAllah, SurahDetail, SurahSummary, TasbihPreset } from '../types';
 
 export const PRESET_CITIES: CityLocation[] = [
@@ -185,13 +186,17 @@ export const DUAS_DATA: DuaItem[] = [
   }
 ];
 
-export const ISLAMIC_EVENTS = [
-  { name: 'Laylat al-Miraj', hijri: '27 Rajab 1448', approxDate: 'Jan 6, 2027' },
-  { name: 'Start of Ramadan', hijri: '1 Ramadan 1448', approxDate: 'Feb 8, 2027' },
-  { name: 'Eid al-Fitr', hijri: '1 Shawwal 1448', approxDate: 'Mar 10, 2027' },
-  { name: 'Day of Arafah', hijri: '9 Dhul Hijjah 1448', approxDate: 'May 16, 2027' },
-  { name: 'Eid al-Adha', hijri: '10 Dhul Hijjah 1448', approxDate: 'May 17, 2027' },
-  { name: 'Islamic New Year', hijri: '1 Muharram 1449', approxDate: 'Jun 6, 2027' }
+// Hijri month (1-12) and day; the Gregorian dates are worked out at runtime.
+export const ISLAMIC_EVENTS: IslamicEventDef[] = [
+  { name: 'Islamic New Year', month: 1, day: 1 },
+  { name: 'Ashura', month: 1, day: 10 },
+  { name: 'Laylat al-Miraj', month: 7, day: 27 },
+  { name: "Shab-e-Barat (15 Sha'ban)", month: 8, day: 15 },
+  { name: 'Start of Ramadan', month: 9, day: 1 },
+  { name: 'Laylat al-Qadr (27th night)', month: 9, day: 27 },
+  { name: 'Eid al-Fitr', month: 10, day: 1 },
+  { name: 'Day of Arafah', month: 12, day: 9 },
+  { name: 'Eid al-Adha', month: 12, day: 10 }
 ];
 
 export const NAMES_OF_ALLAH: NameOfAllah[] = [

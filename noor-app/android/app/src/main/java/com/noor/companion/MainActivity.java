@@ -6,7 +6,10 @@ import android.hardware.Sensor;
 import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
+import android.os.Build;
 import android.os.Bundle;
+import android.view.Display;
+import android.view.Surface;
 import android.view.View;
 import android.webkit.WebView;
 import androidx.core.graphics.Insets;
@@ -27,6 +30,7 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
     private boolean hasGravity = false;
     private boolean hasMag = false;
     private final float[] rotationMatrix = new float[9];
+    private final float[] remappedMatrix = new float[9];
     private final float[] orientationAngles = new float[3];
 
     private long lastEmitMs = 0L;
@@ -99,25 +103,23 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
         boolean updated = false;
         if (usingRotationVector && event.sensor.getType() == Sensor.TYPE_ROTATION_VECTOR) {
             SensorManager.getRotationMatrixFromVector(rotationMatrix, event.values);
-            SensorManager.getOrientation(rotationMatrix, orientationAngles);
             updated = true;
         } else if (event.sensor.getType() == Sensor.TYPE_ACCELEROMETER) {
             System.arraycopy(event.values, 0, gravity, 0, 3);
             hasGravity = true;
             if (hasMag) {
                 updated = SensorManager.getRotationMatrix(rotationMatrix, null, gravity, geomagnetic);
-                if (updated) SensorManager.getOrientation(rotationMatrix, orientationAngles);
             }
         } else if (event.sensor.getType() == Sensor.TYPE_MAGNETIC_FIELD) {
             System.arraycopy(event.values, 0, geomagnetic, 0, 3);
             hasMag = true;
             if (hasGravity) {
                 updated = SensorManager.getRotationMatrix(rotationMatrix, null, gravity, geomagnetic);
-                if (updated) SensorManager.getOrientation(rotationMatrix, orientationAngles);
             }
         }
 
         if (!updated) return;
+        orientationForScreen();
 
         long now = System.currentTimeMillis();
         if (now - lastEmitMs < 40L) return; // ~25 Hz smooth UI updates
@@ -140,6 +142,44 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
                     headingToSend + ",native:true}}));";
                 webView.evaluateJavascript(js, null);
             });
+        }
+    }
+
+    /**
+     * Heading must follow the top of the SCREEN, not the top of the device:
+     * remap the axes when the display is rotated to landscape or upside down.
+     * Note: this is MAGNETIC north; the web layer adds the local declination.
+     */
+    private void orientationForScreen() {
+        Display display = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+            ? getDisplay()
+            : getWindowManager().getDefaultDisplay();
+        int rotation = display != null ? display.getRotation() : Surface.ROTATION_0;
+        int axisX;
+        int axisY;
+        switch (rotation) {
+            case Surface.ROTATION_90:
+                axisX = SensorManager.AXIS_Y;
+                axisY = SensorManager.AXIS_MINUS_X;
+                break;
+            case Surface.ROTATION_180:
+                axisX = SensorManager.AXIS_MINUS_X;
+                axisY = SensorManager.AXIS_MINUS_Y;
+                break;
+            case Surface.ROTATION_270:
+                axisX = SensorManager.AXIS_MINUS_Y;
+                axisY = SensorManager.AXIS_X;
+                break;
+            default:
+                axisX = SensorManager.AXIS_X;
+                axisY = SensorManager.AXIS_Y;
+                break;
+        }
+        if (axisX == SensorManager.AXIS_X && axisY == SensorManager.AXIS_Y) {
+            SensorManager.getOrientation(rotationMatrix, orientationAngles);
+        } else {
+            SensorManager.remapCoordinateSystem(rotationMatrix, axisX, axisY, remappedMatrix);
+            SensorManager.getOrientation(remappedMatrix, orientationAngles);
         }
     }
 

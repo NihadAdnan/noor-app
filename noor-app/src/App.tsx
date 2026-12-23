@@ -20,9 +20,10 @@ import { QuranScreen } from './components/QuranScreen';
 import { TodayScreen } from './components/TodayScreen';
 import { PRESET_CITIES } from './data/islamicData';
 import { reverseGeocodeArea } from './lib/mosqueApi';
-import { computePrayerSchedule } from './lib/prayerUtils';
+import { requestAlertPermission, syncPrayerAlerts, type AlertStatus } from './lib/prayerAlerts';
+import { computePrayerSchedule, deviceTimeZone } from './lib/prayerUtils';
 import { getSurahAudioUrl } from './lib/quranApi';
-import type { AppSettings, CityLocation, TabId } from './types';
+import type { AppSettings, CityLocation, GpsPosition, TabId } from './types';
 
 const SETTINGS_KEY = 'noor_settings_v1';
 const BOOKMARKS_KEY = 'noor_bookmarks_v1';
@@ -32,6 +33,8 @@ const TASBIH_KEY = 'noor_tasbih_v1';
 const DEFAULT_SETTINGS: AppSettings = {
   theme: 'light',
   location: PRESET_CITIES[0], // Dhaka, Bangladesh
+  locationMode: 'gps',
+  hijriOffset: null,
   calcMethod: 'Karachi',
   madhab: 'Hanafi',
   translationLang: 'both',
@@ -65,6 +68,13 @@ export default function App() {
   const [settings, setSettings] = useState<AppSettings>(() => {
     const saved = loadJson<Partial<AppSettings>>(SETTINGS_KEY, {});
     const merged: AppSettings = { ...DEFAULT_SETTINGS, ...saved };
+    if (!saved.locationMode) {
+      // Older versions had no mode: a saved preset city means the user picked it by hand
+      merged.locationMode = saved.location && saved.location.country !== 'GPS' ? 'manual' : 'gps';
+    }
+    if (merged.locationMode === 'gps' && !merged.location.timeZone) {
+      merged.location = { ...merged.location, timeZone: deviceTimeZone() };
+    }
     if (!merged.location.timeZone) {
       const matched = PRESET_CITIES.find(
         c => c.name === merged.location.name && c.country === merged.location.country
@@ -90,6 +100,13 @@ export default function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [gpsStatus, setGpsStatus] = useState<'locating' | 'ready' | 'error'>('locating');
   const [gpsError, setGpsError] = useState<string | null>(null);
+  // The phone's real position (used for nearby mosques even when prayer times use a picked city)
+  const [gpsPosition, setGpsPosition] = useState<GpsPosition | null>(null);
+  const [alertStatus, setAlertStatus] = useState<AlertStatus | null>(null);
+  const settingsRef = useRef(settings);
+  useEffect(() => {
+    settingsRef.current = settings;
+  }, [settings]);
 
   // Audio player state
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -125,59 +142,97 @@ export default function App() {
     return () => clearInterval(timer);
   }, []);
 
-  // Always request a fresh high-accuracy GPS fix on every app open
-  const requestFreshGps = useCallback((): Promise<CityLocation | null> => {
-    return new Promise(resolve => {
-      if (!('geolocation' in navigator)) {
-        setGpsStatus('error');
-        setGpsError('Location/GPS is not supported on this device.');
-        resolve(null);
-        return;
-      }
-      setGpsStatus('locating');
-      setGpsError(null);
-      navigator.geolocation.getCurrentPosition(
-        pos => {
-          const lat = Number(pos.coords.latitude.toFixed(5));
-          const lng = Number(pos.coords.longitude.toFixed(5));
-          const city: CityLocation = {
-            name: 'Current Location',
-            country: 'GPS',
-            lat,
-            lng
-          };
-          setSettings(prev => ({ ...prev, location: city }));
-          setGpsStatus('ready');
-          setGpsError(null);
-          // Resolve human-readable neighborhood name (e.g. Mirpur, Dhaka) asynchronously
-          reverseGeocodeArea(lat, lng).then(label => {
-            if (!label) return;
-            setSettings(prev => {
-              if (Math.abs(prev.location.lat - lat) > 0.0002 || Math.abs(prev.location.lng - lng) > 0.0002) {
-                return prev;
-              }
-              return { ...prev, location: { ...prev.location, name: label, country: 'GPS' } };
-            });
-          });
-          resolve(city);
-        },
-        err => {
+  /**
+   * Gets a fresh GPS fix. The prayer location follows it only in 'gps' mode
+   * (or when applyToPrayerLocation is true); a city the user picked is left alone.
+   */
+  const requestFreshGps = useCallback(
+    (applyToPrayerLocation?: boolean): Promise<GpsPosition | null> => {
+      return new Promise(resolve => {
+        if (!('geolocation' in navigator)) {
           setGpsStatus('error');
-          setGpsError(
-            err.code === 1
-              ? 'Location permission denied. Enable Location permission for Noor to find mosques near you.'
-              : 'Could not get your exact GPS location. Turn on GPS/Location and try again.'
-          );
+          setGpsError('Location/GPS is not supported on this device.');
           resolve(null);
-        },
-        { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
-      );
-    });
-  }, []);
+          return;
+        }
+        setGpsStatus('locating');
+        setGpsError(null);
+        navigator.geolocation.getCurrentPosition(
+          pos => {
+            const lat = Number(pos.coords.latitude.toFixed(5));
+            const lng = Number(pos.coords.longitude.toFixed(5));
+            const position = { lat, lng };
+            setGpsPosition(position);
+            setGpsStatus('ready');
+            setGpsError(null);
+
+            const apply = applyToPrayerLocation ?? settingsRef.current.locationMode === 'gps';
+            if (apply) {
+              const city: CityLocation = {
+                name: 'Current Location',
+                country: 'GPS',
+                lat,
+                lng,
+                // GPS gives the phone's position, so the phone's time zone is the local one
+                timeZone: deviceTimeZone()
+              };
+              setSettings(prev => ({ ...prev, locationMode: 'gps', location: city }));
+              // Resolve a readable area name (e.g. Mirpur, Dhaka)
+              reverseGeocodeArea(lat, lng).then(label => {
+                if (!label) return;
+                setSettings(prev => {
+                  if (prev.locationMode !== 'gps' || prev.location.lat !== lat || prev.location.lng !== lng) {
+                    return prev;
+                  }
+                  return { ...prev, location: { ...prev.location, name: label } };
+                });
+              });
+            }
+            resolve(position);
+          },
+          err => {
+            setGpsStatus('error');
+            setGpsError(
+              err.code === 1
+                ? 'Location permission denied. Enable Location permission for Noor to find mosques near you.'
+                : 'Could not get your exact GPS location. Turn on GPS/Location and try again.'
+            );
+            resolve(null);
+          },
+          { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 }
+        );
+      });
+    },
+    []
+  );
 
   useEffect(() => {
     requestFreshGps();
   }, [requestFreshGps]);
+
+  // Keep scheduled prayer alerts in step with the settings, and roll the 7-day window
+  // forward whenever the app comes back to the foreground.
+  const { location, calcMethod, madhab, prayerAlerts } = settings;
+  useEffect(() => {
+    let cancelled = false;
+    const sync = () => {
+      syncPrayerAlerts({ location, calcMethod, madhab, prayerAlerts })
+        .then(status => {
+          if (!cancelled) setAlertStatus(status);
+        })
+        .catch(() => undefined);
+    };
+    const timer = window.setTimeout(sync, 600);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') sync();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [location, calcMethod, madhab, prayerAlerts]);
 
   const schedule = useMemo(
     () => computePrayerSchedule(settings.location, settings.calcMethod, settings.madhab, now),
@@ -195,18 +250,25 @@ export default function App() {
     setSettings(prev => ({ ...prev, ...partial }));
   };
 
-  const handleToggleAlert = (prayerId: string) => {
-    setSettings(prev => {
-      const nextVal = !prev.prayerAlerts[prayerId];
-      showToast(`${prayerId.charAt(0).toUpperCase() + prayerId.slice(1)} reminder ${nextVal ? 'enabled' : 'muted'}`);
-      return {
-        ...prev,
-        prayerAlerts: {
-          ...prev.prayerAlerts,
-          [prayerId]: nextVal
-        }
-      };
-    });
+  const handleToggleAlert = async (prayerId: string) => {
+    const label = prayerId.charAt(0).toUpperCase() + prayerId.slice(1);
+    const turningOn = !settings.prayerAlerts[prayerId];
+    if (turningOn) {
+      const permission = await requestAlertPermission();
+      if (permission === 'unsupported') {
+        showToast('This browser cannot show notifications. Install the Noor app for prayer alerts.');
+        return;
+      }
+      if (permission !== 'granted') {
+        showToast('Notifications are blocked for Noor. Allow them in your phone settings.');
+        return;
+      }
+    }
+    setSettings(prev => ({
+      ...prev,
+      prayerAlerts: { ...prev.prayerAlerts, [prayerId]: turningOn }
+    }));
+    showToast(`${label} reminder ${turningOn ? 'on' : 'off'}`);
   };
 
   const handleToggleBookmark = (surahNumber: number) => {
@@ -232,30 +294,15 @@ export default function App() {
   };
 
   const handleSelectCity = (city: CityLocation) => {
-    updateSettings({ location: city });
+    updateSettings({ location: city, locationMode: 'manual' });
     setLocationModalOpen(false);
     showToast(`Location set to ${city.name}`);
   };
 
-  const handleUseGps = () => {
-    if (!('geolocation' in navigator)) {
-      showToast('Geolocation not supported in this browser');
-      return;
-    }
-    navigator.geolocation.getCurrentPosition(
-      pos => {
-        const city: CityLocation = {
-          name: 'Current Location',
-          country: 'GPS',
-          lat: Number(pos.coords.latitude.toFixed(4)),
-          lng: Number(pos.coords.longitude.toFixed(4))
-        };
-        handleSelectCity(city);
-      },
-      () => {
-        showToast('Could not access GPS — pick a city below');
-      }
-    );
+  const handleUseGps = async () => {
+    setLocationModalOpen(false);
+    const position = await requestFreshGps(true);
+    showToast(position ? 'Prayer times now follow your GPS location' : 'Could not access GPS — pick a city instead');
   };
 
   // Audio Playback Handlers
@@ -382,11 +429,11 @@ export default function App() {
         <main className="main-container">
           {showMosques ? (
             <MosquesScreen
-              settings={settings}
+              gpsPosition={gpsPosition}
               gpsStatus={gpsStatus}
               gpsError={gpsError}
               onBack={() => setShowMosques(false)}
-              onRequestFreshGps={requestFreshGps}
+              onRequestFreshGps={() => requestFreshGps()}
             />
           ) : (
             <>
@@ -395,6 +442,7 @@ export default function App() {
                   settings={settings}
                   gpsStatus={gpsStatus}
                   gpsError={gpsError}
+                  gpsPosition={gpsPosition}
                   prayers={schedule.prayers}
                   nextPrayer={schedule.nextPrayer}
                   countdownSeconds={schedule.countdownSeconds}
@@ -402,7 +450,7 @@ export default function App() {
                   onNavigate={handleNavigate}
                   onOpenMosques={() => setShowMosques(true)}
                   onOpenLocationModal={() => setLocationModalOpen(true)}
-                  onRetryGps={requestFreshGps}
+                  onRetryGps={() => requestFreshGps()}
                 />
               )}
               {tab === 'quran' && (
@@ -435,6 +483,9 @@ export default function App() {
               {tab === 'more' && (
                 <MoreScreen
                   settings={settings}
+                  alertStatus={alertStatus}
+                  onAlertStatusChange={setAlertStatus}
+                  onToast={showToast}
                   onUpdateSettings={updateSettings}
                   onOpenLocationModal={() => setLocationModalOpen(true)}
                 />
@@ -506,12 +557,20 @@ export default function App() {
                 <X size={18} />
               </button>
             </div>
-            <button className="btn btn-soft" style={{ width: '100%' }} onClick={handleUseGps}>
-              <LocateFixed size={15} /> Use Current GPS Location
+            <button
+              className={`btn ${settings.locationMode === 'gps' ? 'btn-primary' : 'btn-soft'}`}
+              style={{ width: '100%' }}
+              onClick={handleUseGps}
+            >
+              <LocateFixed size={15} />{' '}
+              {settings.locationMode === 'gps' ? 'Following your GPS location' : 'Use Current GPS Location'}
             </button>
             <div className="stack-sm">
               {PRESET_CITIES.map(city => {
-                const active = settings.location.name === city.name && settings.location.country === city.country;
+                const active =
+                  settings.locationMode === 'manual' &&
+                  settings.location.name === city.name &&
+                  settings.location.country === city.country;
                 return (
                   <button
                     key={`${city.name}-${city.country}`}

@@ -2,14 +2,15 @@ import { useEffect, useState } from 'react';
 import { Bell, BellOff, BookOpen, Compass, Coins, Footprints, HeartHandshake, MapPin, Sparkles } from 'lucide-react';
 import { DAILY_HADITHS, DAILY_VERSES } from '../data/islamicData';
 import { fetchNearbyMosques, formatDistance, formatWalkingLabel } from '../lib/mosqueApi';
-import { formatCountdown, formatGregorianDate, formatHijriDate } from '../lib/prayerUtils';
-import type { AppSettings, MosqueItem, PrayerItem, TabId } from '../types';
+import { effectiveHijriOffset, formatCountdown, formatGregorianDate, formatHijriDate } from '../lib/prayerUtils';
+import type { AppSettings, GpsPosition, MosqueItem, PrayerItem, TabId } from '../types';
 import { MosqueArtwork } from './MosqueArtwork';
 
 interface TodayScreenProps {
   settings: AppSettings;
   gpsStatus: 'locating' | 'ready' | 'error';
   gpsError: string | null;
+  gpsPosition: GpsPosition | null;
   prayers: PrayerItem[];
   nextPrayer: PrayerItem;
   countdownSeconds: number;
@@ -24,6 +25,7 @@ export function TodayScreen({
   settings,
   gpsStatus,
   gpsError,
+  gpsPosition,
   prayers,
   nextPrayer,
   countdownSeconds,
@@ -42,14 +44,15 @@ export function TodayScreen({
   const [mosquesLoading, setMosquesLoading] = useState(true);
 
   useEffect(() => {
-    if (gpsStatus !== 'ready') {
+    if (gpsStatus !== 'ready' || !gpsPosition) {
       setNearbyMosques([]);
       setMosquesLoading(gpsStatus === 'locating');
       return;
     }
     let active = true;
     setMosquesLoading(true);
-    fetchNearbyMosques(settings.location.lat, settings.location.lng, 5000, 5)
+    // Same request (and cache entry) as the Mosques screen, so opening it costs nothing extra
+    fetchNearbyMosques(gpsPosition.lat, gpsPosition.lng, 5)
       .then(({ mosques }) => {
         if (active) setNearbyMosques(mosques.slice(0, 3));
       })
@@ -62,7 +65,7 @@ export function TodayScreen({
     return () => {
       active = false;
     };
-  }, [gpsStatus, settings.location.lat, settings.location.lng]);
+  }, [gpsStatus, gpsPosition]);
 
   return (
     <div className="stack-lg">
@@ -70,12 +73,19 @@ export function TodayScreen({
       <div className="page-header" style={{ marginBottom: 4 }}>
         <div>
           <div className="text-xs muted fw-600" style={{ marginBottom: 2 }}>As-salamu alaykum</div>
-          <h1 className="page-title">{formatHijriDate(now)}</h1>
-          <p className="page-subtitle">{formatGregorianDate(now)}</p>
+          <h1 className="page-title">
+            {formatHijriDate(now, effectiveHijriOffset(settings.hijriOffset, settings.location), settings.location.timeZone)}
+          </h1>
+          <p className="page-subtitle">{formatGregorianDate(now, settings.location.timeZone)}</p>
         </div>
         <button className="pill" onClick={onOpenLocationModal} aria-label="Change location">
           <MapPin size={14} />
-          <span>{settings.location.name}, {settings.location.country === 'Bangladesh' ? 'BD' : settings.location.country}</span>
+          <span>
+            {settings.location.name}
+            {settings.location.country === 'GPS'
+              ? ''
+              : `, ${settings.location.country === 'Bangladesh' ? 'BD' : settings.location.country}`}
+          </span>
         </button>
       </div>
 
