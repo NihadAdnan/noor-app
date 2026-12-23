@@ -1,109 +1,80 @@
 import { OFFLINE_SURAH_DETAILS, OFFLINE_SURAH_INDEX } from '../data/islamicData';
+import SURAH_INDEX from '../data/surahIndex.json';
 import type { SurahDetail, SurahSummary } from '../types';
 
-const INDEX_CACHE_KEY = 'noor_surah_index_v1';
-const SURAH_CACHE_PREFIX = 'noor_surah_detail_v1_';
+/*
+ * The whole Quran ships inside the app: public/quran/<n>.json holds one surah as
+ *   { a: Arabic (Tanzil Uthmani) [], e: Sahih International [], b: Muhiuddin Khan (Bangla) [] }
+ * so opening a surah is a local file read: instant, and it works offline.
+ * The online API is only a fallback in case a bundled file cannot be read.
+ */
+
+const LIST: SurahSummary[] = SURAH_INDEX as SurahSummary[];
 
 export async function fetchSurahIndex(): Promise<{ list: SurahSummary[]; offline: boolean }> {
-  try {
-    const cached = localStorage.getItem(INDEX_CACHE_KEY);
-    if (cached) {
-      const parsed = JSON.parse(cached) as SurahSummary[];
-      if (Array.isArray(parsed) && parsed.length === 114) {
-        return { list: parsed, offline: false };
-      }
-    }
-  } catch {
-    // ignore storage errors
-  }
-
-  try {
-    const res = await fetch('https://api.alquran.cloud/v1/surah');
-    if (!res.ok) throw new Error('Network error');
-    const json = await res.json();
-    const list: SurahSummary[] = json.data;
-    if (Array.isArray(list) && list.length > 0) {
-      try {
-        localStorage.setItem(INDEX_CACHE_KEY, JSON.stringify(list));
-      } catch {
-        // ignore quota errors
-      }
-      return { list, offline: false };
-    }
-    throw new Error('Invalid payload');
-  } catch {
-    return { list: OFFLINE_SURAH_INDEX, offline: true };
-  }
+  return { list: LIST.length === 114 ? LIST : OFFLINE_SURAH_INDEX, offline: false };
 }
 
-// Phone storage for the web view is small (~5 MB): keep only the most recently read surahs.
-const MAX_CACHED_SURAHS = 12;
-const SURAH_ORDER_KEY = 'noor_surah_cache_order_v1';
+export function surahMeta(n: number): SurahSummary | undefined {
+  return LIST[n - 1];
+}
 
-function saveSurahToCache(cacheKey: string, detail: SurahDetail) {
-  let order: string[] = [];
-  try {
-    order = (JSON.parse(localStorage.getItem(SURAH_ORDER_KEY) || '[]') as string[]).filter(k => k !== cacheKey);
-  } catch {
-    order = [];
-  }
-  order.push(cacheKey);
-  while (order.length > MAX_CACHED_SURAHS) {
-    const old = order.shift();
-    if (old) localStorage.removeItem(old);
-  }
-  // On a full storage, drop the oldest entries until it fits
-  for (let attempt = 0; attempt < 6; attempt++) {
-    try {
-      localStorage.setItem(cacheKey, JSON.stringify(detail));
-      localStorage.setItem(SURAH_ORDER_KEY, JSON.stringify(order));
-      return;
-    } catch {
-      const old = order.shift();
-      if (!old || old === cacheKey) return;
-      localStorage.removeItem(old);
-    }
-  }
+const memory = new Map<number, SurahDetail>();
+
+interface BundledSurah {
+  a: string[];
+  e: string[];
+  b: string[];
+}
+
+async function readBundled(n: number): Promise<SurahDetail> {
+  const res = await fetch(`./quran/${n}.json`);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const data = (await res.json()) as BundledSurah;
+  if (!Array.isArray(data.a) || data.a.length === 0) throw new Error('Bad surah file');
+  const meta = surahMeta(n) ?? OFFLINE_SURAH_INDEX[0];
+  return {
+    meta,
+    ayahs: data.a.map((arabic, i) => ({
+      numberInSurah: i + 1,
+      arabic,
+      english: data.e[i] ?? '',
+      bangla: data.b[i] ?? ''
+    })),
+    isOfflineFallback: false
+  };
+}
+
+async function readOnline(n: number): Promise<SurahDetail> {
+  const res = await fetch(`https://api.alquran.cloud/v1/surah/${n}/editions/quran-uthmani,en.sahih,bn.bengali`);
+  if (!res.ok) throw new Error('Failed to load surah');
+  const json = await res.json();
+  const [arData, enData, bnData] = json.data;
+  return {
+    meta: surahMeta(n) ?? {
+      number: arData.number,
+      name: arData.name,
+      englishName: arData.englishName,
+      englishNameTranslation: arData.englishNameTranslation,
+      numberOfAyahs: arData.numberOfAyahs,
+      revelationType: arData.revelationType
+    },
+    ayahs: arData.ayahs.map((a: { numberInSurah: number; text: string }, i: number) => ({
+      numberInSurah: a.numberInSurah,
+      arabic: a.text,
+      english: enData?.ayahs?.[i]?.text || '',
+      bangla: bnData?.ayahs?.[i]?.text || ''
+    })),
+    isOfflineFallback: false
+  };
 }
 
 export async function fetchSurahDetail(surahNumber: number, fallbackMeta?: SurahSummary): Promise<SurahDetail> {
-  const cacheKey = `${SURAH_CACHE_PREFIX}${surahNumber}`;
+  const hit = memory.get(surahNumber);
+  if (hit) return hit;
   try {
-    const cached = localStorage.getItem(cacheKey);
-    if (cached) {
-      return JSON.parse(cached) as SurahDetail;
-    }
-  } catch {
-    // ignore storage errors
-  }
-
-  try {
-    const res = await fetch(
-      `https://api.alquran.cloud/v1/surah/${surahNumber}/editions/quran-uthmani,en.sahih,bn.bengali`
-    );
-    if (!res.ok) throw new Error('Failed to load surah');
-    const json = await res.json();
-    const [arData, enData, bnData] = json.data;
-
-    const detail: SurahDetail = {
-      meta: {
-        number: arData.number,
-        name: arData.name,
-        englishName: arData.englishName,
-        englishNameTranslation: arData.englishNameTranslation,
-        numberOfAyahs: arData.numberOfAyahs,
-        revelationType: arData.revelationType
-      },
-      ayahs: arData.ayahs.map((a: { numberInSurah: number; text: string }, i: number) => ({
-        numberInSurah: a.numberInSurah,
-        arabic: a.text,
-        english: enData?.ayahs?.[i]?.text || '',
-        bangla: bnData?.ayahs?.[i]?.text || ''
-      })),
-      isOfflineFallback: false
-    };
-
-    saveSurahToCache(cacheKey, detail);
+    const detail = await readBundled(surahNumber).catch(() => readOnline(surahNumber));
+    memory.set(surahNumber, detail);
     return detail;
   } catch {
     if (OFFLINE_SURAH_DETAILS[surahNumber]) {
@@ -116,14 +87,63 @@ export async function fetchSurahDetail(surahNumber: number, fallbackMeta?: Surah
         {
           numberInSurah: 1,
           arabic: 'بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ',
-          english: 'Connect to the internet once to download this Surah for offline reading.',
-          bangla: 'অফলাইনে পড়ার জন্য একবার ইন্টারনেটে সংযুক্ত হয়ে এই সূরাটি লোড করুন।'
+          english: 'This surah could not be opened. Please try again.',
+          bangla: 'সূরাটি খোলা যায়নি। আবার চেষ্টা করুন।'
         }
       ]
     };
   }
 }
 
-export function getSurahAudioUrl(surahNumber: number): string {
-  return `https://cdn.islamic.network/quran/audio-surah/128/ar.alafasy/${surahNumber}.mp3`;
+/** Older versions kept downloaded surahs in localStorage; the text is bundled now, so free that space. */
+export function clearOldQuranCache() {
+  try {
+    const drop: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && (k.startsWith('noor_surah_detail_') || k === 'noor_surah_index_v1' || k === 'noor_surah_cache_order_v1')) {
+        drop.push(k);
+      }
+    }
+    drop.forEach(k => localStorage.removeItem(k));
+  } catch {
+    // ignore
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Reciters (whole-surah MP3s)
+// ---------------------------------------------------------------------------
+
+export interface Reciter {
+  id: string;
+  name: string;
+  style: string;
+  url: (surah: number) => string;
+}
+
+const islamicNetwork = (edition: string) => (n: number) =>
+  `https://cdn.islamic.network/quran/audio-surah/128/${edition}/${n}.mp3`;
+const quranicAudio = (folder: string) => (n: number) =>
+  `https://download.quranicaudio.com/quran/${folder}/${String(n).padStart(3, '0')}.mp3`;
+
+export const RECITERS: Reciter[] = [
+  { id: 'alafasy', name: 'Mishary Rashid Alafasy', style: 'Kuwait', url: islamicNetwork('ar.alafasy') },
+  { id: 'abdulbasit', name: 'Abdul Basit Abdus Samad', style: 'Egypt · murattal', url: islamicNetwork('ar.abdulbasitmurattal') },
+  { id: 'sudais', name: 'Abdur-Rahman As-Sudais', style: 'Imam, Masjid al-Haram', url: quranicAudio('abdurrahmaan_as-sudays') },
+  { id: 'maher', name: 'Maher Al-Muaiqly', style: 'Imam, Masjid al-Haram', url: quranicAudio('maher_almu3aiqly/year1440') },
+  { id: 'husary', name: 'Mahmoud Khalil Al-Husary', style: 'Egypt · murattal', url: quranicAudio('mahmood_khaleel_al-husaree') },
+  { id: 'minshawi', name: 'Muhammad Siddiq Al-Minshawi', style: 'Egypt · murattal', url: quranicAudio('muhammad_siddeeq_al-minshaawee') },
+  { id: 'ghamdi', name: "Sa'd Al-Ghamdi", style: 'Saudi Arabia', url: quranicAudio('sa3d_al-ghaamidi/complete') },
+  { id: 'dosari', name: 'Yasser Al-Dosari', style: 'Saudi Arabia', url: quranicAudio('yasser_ad-dussary') },
+  { id: 'ajamy', name: 'Ahmed Al-Ajmy', style: 'Saudi Arabia', url: quranicAudio('ahmed_ibn_3ali_al-3ajamy') },
+  { id: 'qatami', name: 'Nasser Al-Qatami', style: 'Saudi Arabia', url: quranicAudio('nasser_bin_ali_alqatami') }
+];
+
+export function getReciter(id: string | undefined): Reciter {
+  return RECITERS.find(r => r.id === id) ?? RECITERS[0];
+}
+
+export function getSurahAudioUrl(surahNumber: number, reciterId?: string): string {
+  return getReciter(reciterId).url(surahNumber);
 }

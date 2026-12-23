@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import { ISLAMIC_EVENTS, NAMES_OF_ALLAH } from '../data/islamicData';
 import { APP_VERSION } from '../lib/appInfo';
-import { openExactAlarmSettings, requestAlertPermission, type AlertStatus } from '../lib/prayerAlerts';
+import { DAYS_AHEAD, openExactAlarmSettings, requestAlertPermission, sendTestAlert, type AlertStatus } from '../lib/prayerAlerts';
 import { effectiveHijriOffset, formatHijriDate, getHijriParts, getUpcomingIslamicEvents } from '../lib/prayerUtils';
 import type { AppSettings, CalcMethodId } from '../types';
 
@@ -101,6 +101,21 @@ function MoreHome({
     onToast(exact ? 'Alerts will arrive on the exact minute' : 'Alerts may arrive a few minutes late');
   };
 
+  const testAlert = async () => {
+    try {
+      const permission = await sendTestAlert(5);
+      onToast(
+        permission === 'granted'
+          ? 'Test alert in 5 seconds — lock your phone to see it'
+          : permission === 'unsupported'
+            ? 'This browser cannot show notifications'
+            : 'Allow notifications first'
+      );
+    } catch {
+      onToast('Could not schedule the test alert');
+    }
+  };
+
   const alertSummary = !alertStatus
     ? 'Checking…'
     : alertStatus.permission === 'unsupported'
@@ -111,7 +126,7 @@ function MoreHome({
           ? 'All muted • tap a bell on Today'
           : alertStatus.native
             ? alertStatus.exact
-              ? `On • ${alertStatus.scheduled} set for the next 7 days`
+              ? `On • ${alertStatus.scheduled} set for the next ${DAYS_AHEAD} days`
               : 'On • may arrive a few minutes late'
             : 'On while this page is open';
 
@@ -162,6 +177,9 @@ function MoreHome({
             )}
             {alertStatus?.native && alertStatus.permission === 'granted' && !alertStatus.exact && alertsOn && (
               <button className="btn btn-primary btn-sm" onClick={allowExactAlarms}>Fix timing</button>
+            )}
+            {alertStatus?.permission === 'granted' && (
+              <button className="btn btn-outline btn-sm" onClick={testAlert}>Test</button>
             )}
           </SettingRow>
           <SettingRow icon={<Timer size={16} />} title="Calculation method" detail="Karachi is standard for Bangladesh" stacked>

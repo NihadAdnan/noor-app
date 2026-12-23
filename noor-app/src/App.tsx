@@ -26,7 +26,7 @@ import { PRESET_CITIES } from './data/islamicData';
 import { reverseGeocodeArea } from './lib/mosqueApi';
 import { requestAlertPermission, syncPrayerAlerts, type AlertStatus } from './lib/prayerAlerts';
 import { computePrayerSchedule, deviceTimeZone } from './lib/prayerUtils';
-import { getSurahAudioUrl } from './lib/quranApi';
+import { clearOldQuranCache, getReciter, getSurahAudioUrl } from './lib/quranApi';
 import type { AppSettings, CityLocation, GpsPosition, TabId } from './types';
 
 const SETTINGS_KEY = 'noor_settings_v1';
@@ -42,6 +42,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   calcMethod: 'Karachi',
   madhab: 'Hanafi',
   translationLang: 'both',
+  reciter: 'alafasy',
   arabicFontSize: 28,
   showTransliteration: true,
   currency: 'BDT',
@@ -116,7 +117,12 @@ export default function App() {
 
   // Audio player state
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const [audioTrack, setAudioTrack] = useState<{ surahNumber: number; name: string } | null>(null);
+  const [audioTrack, setAudioTrack] = useState<{ surahNumber: number; name: string; reciter: string } | null>(null);
+
+  // Surah text is bundled now: free the space older versions used for downloaded surahs
+  useEffect(() => {
+    clearOldQuranCache();
+  }, []);
   const [audioPlaying, setAudioPlaying] = useState(false);
   const [audioProgress, setAudioProgress] = useState(0);
 
@@ -349,13 +355,13 @@ export default function App() {
   }, [locationModalOpen]);
 
   // Audio Playback Handlers
-  const handlePlaySurah = (surahNumber: number, surahName: string) => {
-    setAudioTrack({ surahNumber, name: surahName });
+  const handlePlaySurah = (surahNumber: number, surahName: string, reciterId: string = settings.reciter) => {
+    setAudioTrack({ surahNumber, name: surahName, reciter: reciterId });
     setAudioProgress(0);
     setAudioPlaying(true);
     const audio = audioRef.current;
     if (audio) {
-      audio.src = getSurahAudioUrl(surahNumber);
+      audio.src = getSurahAudioUrl(surahNumber, reciterId);
       audio.play().catch(() => {
         setAudioPlaying(false);
         showToast('Audio unavailable offline or blocked by browser');
@@ -534,6 +540,11 @@ export default function App() {
                   onUpdateLastRead={(surahNumber, name) => setLastRead({ surahNumber, name })}
                   onUpdateSettings={updateSettings}
                   onPlaySurah={handlePlaySurah}
+                  onChangeReciter={id => {
+                    updateSettings({ reciter: id });
+                    // Switch the recitation that is playing right now too
+                    if (audioTrack) handlePlaySurah(audioTrack.surahNumber, audioTrack.name, id);
+                  }}
                 />
               )}
               {tab === 'qibla' && (
@@ -589,7 +600,7 @@ export default function App() {
           </button>
           <div style={{ flex: 1, minWidth: 0 }}>
             <div className="fw-600 text-sm" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-              Surah {audioTrack.name} • Mishary Rashid Alafasy
+              Surah {audioTrack.name} • {getReciter(audioTrack.reciter).name}
             </div>
             <input
               type="range"

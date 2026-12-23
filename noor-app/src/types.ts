@@ -30,6 +30,8 @@ export interface AppSettings {
   madhab: MadhabId;
   translationLang: TranslationLang;
   arabicFontSize: number;
+  /** Quran reciter id, see RECITERS in lib/quranApi */
+  reciter: string;
   showTransliteration: boolean;
   currency: 'BDT' | 'USD' | 'GBP' | 'SAR';
   prayerAlerts: Record<string, boolean>;

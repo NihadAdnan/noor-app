@@ -3,9 +3,12 @@ import type { MosqueItem } from '../types';
 /*
  * Nearby mosques, kept light on the free OpenStreetMap services:
  *  1. A result younger than CACHE_TTL_MS for (almost) the same spot is reused with no network call.
- *  2. Otherwise ONE Overpass request (mosques are tagged in OSM, so no text search is needed);
- *     Photon text search is only a fallback if every Overpass server fails.
- *  3. ONE walking-route request (OSRM "table") for the whole shortlist.
+ *     An older result is still shown at once and refreshed quietly in the background.
+ *  2. Otherwise the Overpass servers are asked AT THE SAME TIME and the first answer wins
+ *     (mosques are tagged in OSM, so no text search is needed). If none has answered after
+ *     a couple of seconds, Photon text search joins the race as well.
+ *  3. The list is shown straight away with estimated walking times; ONE walking-route request
+ *     (OSRM "table") then replaces them with real street distances via onUpdate.
  * Concurrent callers for the same spot (Home preview + Mosques screen) share one request.
  */
 
@@ -40,9 +43,13 @@ export function formatWalkingLabel(mosque: MosqueItem): string {
   return `${mins} min walk`;
 }
 
-async function fetchJsonWithTimeout(url: string, options: RequestInit = {}, timeoutMs = 8000): Promise<unknown> {
+async function fetchJsonWithTimeout(url: string, options: RequestInit = {}, timeoutMs = 8000, outer?: AbortSignal): Promise<unknown> {
   const controller = new AbortController();
   const id = window.setTimeout(() => controller.abort(), timeoutMs);
+  if (outer) {
+    if (outer.aborted) controller.abort();
+    else outer.addEventListener('abort', () => controller.abort(), { once: true });
+  }
   try {
     const res = await fetch(url, { ...options, signal: controller.signal });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -61,18 +68,6 @@ const OVERPASS_ENDPOINTS = [
   'https://maps.mail.ru/osm/tools/overpass/api/interpreter'
 ];
 
-const OVERPASS_PREF_KEY = 'noor_overpass_endpoint';
-
-function readPreferredOverpass(): string {
-  try {
-    const saved = localStorage.getItem(OVERPASS_PREF_KEY);
-    if (saved && OVERPASS_ENDPOINTS.includes(saved)) return saved;
-  } catch {
-    // ignore
-  }
-  return OVERPASS_ENDPOINTS[0];
-}
-
 interface OverpassElement {
   type: string;
   id: number;
@@ -82,58 +77,55 @@ interface OverpassElement {
   tags?: Record<string, string>;
 }
 
-async function fetchFromOverpass(lat: number, lng: number, radiusM: number): Promise<MosqueItem[]> {
+async function queryOverpass(endpoint: string, lat: number, lng: number, radiusM: number, signal: AbortSignal): Promise<MosqueItem[]> {
   const query =
-    `[out:json][timeout:12];` +
+    `[out:json][timeout:8];` +
     `nwr["amenity"="place_of_worship"]["religion"="muslim"](around:${radiusM},${lat.toFixed(5)},${lng.toFixed(5)});` +
-    `out center tags 80;`;
-  let lastError: unknown = null;
-  // Try the server that worked last time first, so an outage doesn't cost a failed request every time
-  const preferred = readPreferredOverpass();
-  const order = [preferred, ...OVERPASS_ENDPOINTS.filter(e => e !== preferred)];
-  for (const endpoint of order) {
-    try {
-      const data = (await fetchJsonWithTimeout(
-        endpoint,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-          body: `data=${encodeURIComponent(query)}`
-        },
-        9000
-      )) as { elements?: OverpassElement[] };
-      const items: MosqueItem[] = [];
-      for (const el of data.elements ?? []) {
-        const elLat = el.lat ?? el.center?.lat;
-        const elLng = el.lon ?? el.center?.lon;
-        if (typeof elLat !== 'number' || typeof elLng !== 'number') continue;
-        const tags = el.tags ?? {};
-        const nameBn = tags['name:bn'];
-        const name = tags['name:en'] || tags.name || nameBn || 'Mosque';
-        const addrParts = [tags['addr:street'], tags['addr:suburb'] || tags['addr:city']].filter(Boolean);
-        items.push({
-          id: el.id,
-          name,
-          nameBn: nameBn && nameBn !== name ? nameBn : undefined,
-          lat: elLat,
-          lng: elLng,
-          distanceKm: haversineKm(lat, lng, elLat, elLng),
-          address: addrParts.length > 0 ? addrParts.join(', ') : undefined
-        });
-      }
-      if (endpoint !== preferred) {
-        try {
-          localStorage.setItem(OVERPASS_PREF_KEY, endpoint);
-        } catch {
-          // ignore
-        }
-      }
-      return items;
-    } catch (err) {
-      lastError = err;
-    }
+    `out center tags 150;`;
+  const data = (await fetchJsonWithTimeout(
+    endpoint,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: `data=${encodeURIComponent(query)}`
+    },
+    10000,
+    signal
+  )) as { elements?: OverpassElement[] };
+  if (!Array.isArray(data.elements)) throw new Error('Bad Overpass reply');
+  const items: MosqueItem[] = [];
+  for (const el of data.elements) {
+    const elLat = el.lat ?? el.center?.lat;
+    const elLng = el.lon ?? el.center?.lon;
+    if (typeof elLat !== 'number' || typeof elLng !== 'number') continue;
+    const tags = el.tags ?? {};
+    const nameBn = tags['name:bn'];
+    const name = tags['name:en'] || tags.name || nameBn || 'Mosque';
+    const addrParts = [tags['addr:street'], tags['addr:suburb'] || tags['addr:city']].filter(Boolean);
+    items.push({
+      id: el.id,
+      name,
+      nameBn: nameBn && nameBn !== name ? nameBn : undefined,
+      lat: elLat,
+      lng: elLng,
+      distanceKm: haversineKm(lat, lng, elLat, elLng),
+      address: addrParts.length > 0 ? addrParts.join(', ') : undefined
+    });
   }
-  throw lastError ?? new Error('Overpass unavailable');
+  return items;
+}
+
+/** Every Overpass server at once; the first good answer wins and the others are cancelled. */
+async function fetchFromOverpass(lat: number, lng: number, radiusM: number, signal: AbortSignal): Promise<MosqueItem[]> {
+  const race = new AbortController();
+  const stop = () => race.abort();
+  signal.addEventListener('abort', stop, { once: true });
+  try {
+    return await Promise.any(OVERPASS_ENDPOINTS.map(e => queryOverpass(e, lat, lng, radiusM, race.signal)));
+  } finally {
+    race.abort();
+    signal.removeEventListener('abort', stop);
+  }
 }
 
 const EXCLUDE_KEYS = new Set(['highway', 'landuse', 'boundary', 'waterway', 'railway', 'shop']);
@@ -148,12 +140,12 @@ function isGenuineMosque(name: string, osmKey?: string, osmValue?: string): bool
 }
 
 /** Fallback only: text search for "mosque"/"masjid"/"মসজিদ" inside a ~5 km box. */
-async function fetchFromPhoton(lat: number, lng: number): Promise<MosqueItem[]> {
+async function fetchFromPhoton(lat: number, lng: number, signal?: AbortSignal): Promise<MosqueItem[]> {
   const delta = 0.045;
   const bbox = [lng - delta, lat - delta, lng + delta, lat + delta].map(n => n.toFixed(5)).join(',');
   const results = await Promise.allSettled(
     ['mosque', 'masjid', 'মসজিদ'].map(q =>
-      fetchJsonWithTimeout(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&bbox=${bbox}&limit=20`, {}, 7000)
+      fetchJsonWithTimeout(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&bbox=${bbox}&limit=20`, {}, 7000, signal)
     )
   );
   const items: MosqueItem[] = [];
@@ -219,7 +211,7 @@ async function addWalkingDistances(lat: number, lng: number, mosques: MosqueItem
     const data = (await fetchJsonWithTimeout(
       `https://routing.openstreetmap.de/routed-foot/table/v1/driving/${coords}?sources=0&annotations=distance,duration`,
       {},
-      7000
+      6000
     )) as { code?: string; distances?: Array<Array<number | null>> };
     const row = data.code === 'Ok' ? data.distances?.[0] : undefined;
     if (!row) return mosques.map(withEstimatedWalk);
@@ -243,7 +235,7 @@ async function addWalkingDistances(lat: number, lng: number, mosques: MosqueItem
 // Cache + public API
 // ---------------------------------------------------------------------------
 
-const CACHE_PREFIX = 'noor_mosques_v5_';
+const CACHE_PREFIX = 'noor_mosques_v6_';
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_CACHE_ENTRIES = 12;
 
@@ -285,48 +277,126 @@ function writeCache(key: string, mosques: MosqueItem[]) {
   }
 }
 
-const inFlight = new Map<string, Promise<MosqueItem[]>>();
+const PHOTON_HEDGE_MS = 2500;
 
-async function loadFromNetwork(lat: number, lng: number, limit: number): Promise<MosqueItem[]> {
-  let found: MosqueItem[] = [];
+function sortByWalk(list: MosqueItem[]): MosqueItem[] {
+  return [...list].sort((a, b) => (a.walkingDistanceKm ?? a.distanceKm) - (b.walkingDistanceKm ?? b.distanceKm));
+}
+
+/** Overpass (all servers in parallel), with Photon joining the race if Overpass is slow. */
+async function findMosques(lat: number, lng: number, limit: number): Promise<MosqueItem[]> {
+  const abort = new AbortController();
+  let hedge = 0;
   try {
-    found = dedupeAndSort(await fetchFromOverpass(lat, lng, 2000));
-    if (found.length < limit) {
-      found = dedupeAndSort(await fetchFromOverpass(lat, lng, 5000));
-    }
-  } catch {
-    found = dedupeAndSort(await fetchFromPhoton(lat, lng));
+    const overpass = (async () => {
+      let found = dedupeAndSort(await fetchFromOverpass(lat, lng, 2000, abort.signal));
+      if (found.length < limit) {
+        // Sparse area: widen the circle (still a single, parallel request)
+        found = dedupeAndSort(await fetchFromOverpass(lat, lng, 5000, abort.signal));
+      }
+      return found;
+    })();
+    const photon = new Promise<MosqueItem[]>((resolve, reject) => {
+      const go = () => {
+        fetchFromPhoton(lat, lng, abort.signal)
+          .then(items => {
+            const list = dedupeAndSort(items);
+            if (list.length > 0) resolve(list);
+            else reject(new Error('Photon found nothing'));
+          })
+          .catch(reject);
+      };
+      hedge = window.setTimeout(go, PHOTON_HEDGE_MS);
+      // Overpass failed outright: don't wait for the hedge timer
+      overpass.catch(() => {
+        window.clearTimeout(hedge);
+        go();
+      });
+    });
+    return await Promise.any([overpass, photon]);
+  } finally {
+    window.clearTimeout(hedge);
+    abort.abort();
   }
+}
+
+interface NetworkResult {
+  quick: MosqueItem[];
+  refined: Promise<MosqueItem[]>;
+}
+
+const inFlight = new Map<string, Promise<NetworkResult>>();
+
+async function loadFromNetwork(lat: number, lng: number, limit: number, cacheKey: string): Promise<NetworkResult> {
+  const found = await findMosques(lat, lng, limit);
   const shortlist = found.slice(0, Math.max(limit * 2, 8));
-  const withWalk = await addWalkingDistances(lat, lng, shortlist);
-  withWalk.sort((a, b) => (a.walkingDistanceKm ?? a.distanceKm) - (b.walkingDistanceKm ?? b.distanceKm));
-  return withWalk.slice(0, limit);
+  const quick = sortByWalk(shortlist.map(withEstimatedWalk)).slice(0, limit);
+  if (quick.length > 0) writeCache(cacheKey, quick);
+  const refined = addWalkingDistances(lat, lng, shortlist).then(list => {
+    const out = sortByWalk(list).slice(0, limit);
+    if (out.length > 0 && out.some(m => !m.isEstimatedWalk)) writeCache(cacheKey, out);
+    return out;
+  });
+  return { quick, refined };
+}
+
+export interface MosqueFetchOptions {
+  force?: boolean;
+  /** Called later with a better list: real walking distances, or a background refresh of an old cache. */
+  onUpdate?: (mosques: MosqueItem[]) => void;
+}
+
+function startRequest(lat: number, lng: number, limit: number, cacheKey: string): Promise<NetworkResult> {
+  let request = inFlight.get(cacheKey);
+  if (!request) {
+    request = loadFromNetwork(lat, lng, limit, cacheKey).finally(() => inFlight.delete(cacheKey));
+    inFlight.set(cacheKey, request);
+  }
+  return request;
 }
 
 export async function fetchNearbyMosques(
   lat: number,
   lng: number,
   limit: number = 5,
-  options: { force?: boolean } = {}
+  options: MosqueFetchOptions = {}
 ): Promise<{ mosques: MosqueItem[]; fromCache: boolean }> {
   // ~110 m grid: moving a few steps reuses the same result
   const cacheKey = `${CACHE_PREFIX}${lat.toFixed(3)}_${lng.toFixed(3)}_${limit}`;
   const cached = readCache(cacheKey);
-  if (!options.force && cached && Date.now() - cached.ts < CACHE_TTL_MS) {
+  const { onUpdate } = options;
+
+  if (!options.force && cached) {
+    const fresh = Date.now() - cached.ts < CACHE_TTL_MS;
+    const unrefined = cached.mosques.some(m => m.isEstimatedWalk);
+    if (!fresh) {
+      // Show what we have now, refresh it quietly
+      startRequest(lat, lng, limit, cacheKey)
+        .then(r => {
+          onUpdate?.(r.quick);
+          return r.refined;
+        })
+        .then(list => onUpdate?.(list))
+        .catch(() => undefined);
+    } else if (unrefined && onUpdate) {
+      // Walking routes failed last time: retry just that step
+      addWalkingDistances(lat, lng, cached.mosques)
+        .then(list => {
+          if (!list.some(m => !m.isEstimatedWalk)) return;
+          const out = sortByWalk(list).slice(0, limit);
+          writeCache(cacheKey, out);
+          onUpdate(out);
+        })
+        .catch(() => undefined);
+    }
     return { mosques: cached.mosques.slice(0, limit), fromCache: false };
   }
 
-  let request = inFlight.get(cacheKey);
-  if (!request) {
-    request = loadFromNetwork(lat, lng, limit).finally(() => inFlight.delete(cacheKey));
-    inFlight.set(cacheKey, request);
-  }
-
   try {
-    const mosques = await request;
-    if (mosques.length > 0) {
-      writeCache(cacheKey, mosques);
-      return { mosques, fromCache: false };
+    const result = await startRequest(lat, lng, limit, cacheKey);
+    if (result.quick.length > 0) {
+      result.refined.then(list => onUpdate?.(list)).catch(() => undefined);
+      return { mosques: result.quick, fromCache: false };
     }
   } catch {
     // fall through to stale cache

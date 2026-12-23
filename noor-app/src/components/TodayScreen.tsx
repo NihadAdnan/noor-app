@@ -5,6 +5,7 @@ import { fetchNearbyMosques, formatDistance, formatWalkingLabel } from '../lib/m
 import { effectiveHijriOffset, formatCountdown, formatGregorianDate, formatHijriDate } from '../lib/prayerUtils';
 import type { AppSettings, GpsPosition, MosqueItem, PrayerItem, TabId } from '../types';
 import { MosqueArtwork } from './MosqueArtwork';
+import { RestrictedTimes } from './RestrictedTimes';
 import { ShopStrip } from './Shop';
 
 /** Ticks once a second on its own, so the rest of the app doesn't re-render every second. */
@@ -20,7 +21,7 @@ function Countdown({ target, onDone }: { target: Date; onDone: () => void }) {
     const t = window.setTimeout(onDone, Math.max(0, target.getTime() - Date.now() + 500));
     return () => window.clearTimeout(t);
   }, [target, onDone]);
-  return <>−{formatCountdown(secs)}</>;
+  return <>in {formatCountdown(secs)}</>;
 }
 
 interface TodayScreenProps {
@@ -72,7 +73,11 @@ export function TodayScreen({
     let active = true;
     setMosquesLoading(true);
     // Same request (and cache entry) as the Mosques screen, so opening it costs nothing extra
-    fetchNearbyMosques(gpsPosition.lat, gpsPosition.lng, 5)
+    fetchNearbyMosques(gpsPosition.lat, gpsPosition.lng, 5, {
+      onUpdate: list => {
+        if (active) setNearbyMosques(list.slice(0, 3));
+      }
+    })
       .then(({ mosques }) => {
         if (active) setNearbyMosques(mosques.slice(0, 3));
       })
@@ -147,6 +152,9 @@ export function TodayScreen({
           </div>
         </div>
       </div>
+
+      {/* Forbidden & makruh prayer times */}
+      <RestrictedTimes settings={settings} />
 
       {/* Quick Actions */}
       <div className="quick-actions">

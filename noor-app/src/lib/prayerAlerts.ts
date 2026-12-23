@@ -15,7 +15,10 @@ import { prayerTimesForDay } from './prayerUtils';
 const CHANNEL_ID = 'prayer-times';
 const ID_MIN = 1000; // ids 1000-1999 belong to prayer alerts
 const ID_MAX = 1999;
-const DAYS_AHEAD = 7;
+// 30 days x 6 times stays far below Android's 500-alarm limit, and keeps alerts coming
+// even if the app is not opened for weeks.
+export const DAYS_AHEAD = 30;
+const TEST_ID = 2001;
 
 export type AlertPermission = 'granted' | 'denied' | 'prompt' | 'unsupported';
 
@@ -154,4 +157,29 @@ export function syncPrayerAlerts(settings: AlertSettings): Promise<AlertStatus> 
   const next = queue.then(run, run);
   queue = next.catch(() => undefined);
   return next;
+}
+
+/**
+ * Schedules one sample alert a few seconds from now through exactly the same path as the real
+ * ones (channel, exact-alarm flag), so the user can check sound/vibration on their own phone.
+ * Lock the phone after tapping to see it arrive like a real prayer alert.
+ */
+export async function sendTestAlert(seconds = 5): Promise<AlertPermission> {
+  const permission = await checkAlertPermission();
+  if (permission !== 'granted') return permission;
+  const exact = await hasExactAlarms();
+  await ensureChannel();
+  await LocalNotifications.schedule({
+    notifications: [
+      {
+        id: TEST_ID,
+        title: 'Test alert • Noor',
+        body: 'Prayer alerts are working. You will get one like this at each prayer time you switched on.',
+        schedule: { at: new Date(Date.now() + seconds * 1000), allowWhileIdle: true },
+        channelId: CHANNEL_ID,
+        isExactNotification: exact
+      }
+    ]
+  });
+  return permission;
 }

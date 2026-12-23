@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Bookmark, BookmarkCheck, Minus, Play, Plus, Search } from 'lucide-react';
-import { fetchSurahDetail, fetchSurahIndex } from '../lib/quranApi';
+import { fetchSurahDetail, fetchSurahIndex, RECITERS } from '../lib/quranApi';
 import type { AppSettings, SurahDetail, SurahSummary, TranslationLang } from '../types';
 import { ShopPromo } from './Shop';
 
@@ -12,6 +12,7 @@ interface QuranScreenProps {
   onUpdateLastRead: (surahNumber: number, name: string) => void;
   onUpdateSettings: (partial: Partial<AppSettings>) => void;
   onPlaySurah: (surahNumber: number, surahName: string) => void;
+  onChangeReciter: (reciterId: string) => void;
 }
 
 export function QuranScreen({
@@ -21,7 +22,8 @@ export function QuranScreen({
   onToggleBookmark,
   onUpdateLastRead,
   onUpdateSettings,
-  onPlaySurah
+  onPlaySurah,
+  onChangeReciter
 }: QuranScreenProps) {
   const [surahs, setSurahs] = useState<SurahSummary[]>([]);
   const [loadingIndex, setLoadingIndex] = useState(true);
@@ -107,6 +109,22 @@ export function QuranScreen({
 
         {/* Reader Controls */}
         <div className="card row-between" style={{ padding: '12px 16px', flexWrap: 'wrap', gap: 12 }}>
+          <label className="row" style={{ gap: 8, width: '100%' }}>
+            <span className="text-xs muted fw-600">Reciter:</span>
+            <select
+              className="input-field"
+              style={{ flex: 1, padding: '6px 10px', fontSize: 13 }}
+              value={settings.reciter}
+              onChange={e => onChangeReciter(e.target.value)}
+              aria-label="Reciter"
+            >
+              {RECITERS.map(r => (
+                <option key={r.id} value={r.id}>
+                  {r.name} — {r.style}
+                </option>
+              ))}
+            </select>
+          </label>
           <div className="row" style={{ gap: 6 }}>
             <span className="text-xs muted fw-600">Translation:</span>
             {(['en', 'bn', 'both'] as TranslationLang[]).map(lang => (

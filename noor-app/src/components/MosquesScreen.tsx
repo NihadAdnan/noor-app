@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ExternalLink, Footprints, RefreshCw } from 'lucide-react';
 import { fetchNearbyMosques, formatDistance, formatWalkingLabel } from '../lib/mosqueApi';
 import type { GpsPosition, MosqueItem } from '../types';
@@ -27,43 +27,60 @@ export function MosquesScreen({
   const [fromCache, setFromCache] = useState(false);
   const [activeCoords, setActiveCoords] = useState<{ lat: number; lng: number } | null>(null);
 
+  const requestId = useRef(0);
+  const shownFor = useRef<{ lat: number; lng: number } | null>(null);
+
   const loadForCoords = useCallback(async (lat: number, lng: number, force = false) => {
+    const id = ++requestId.current;
     setLoading(true);
     setError(null);
     setActiveCoords({ lat, lng });
     try {
-      const res = await fetchNearbyMosques(lat, lng, MAX_MOSQUES, { force });
+      const res = await fetchNearbyMosques(lat, lng, MAX_MOSQUES, {
+        force,
+        // Real walking distances (or a refreshed old list) arrive a moment later
+        onUpdate: list => {
+          if (requestId.current === id && list.length > 0) setMosques(list.slice(0, MAX_MOSQUES));
+        }
+      });
+      if (requestId.current !== id) return;
       setMosques(res.mosques.slice(0, MAX_MOSQUES));
       setFromCache(res.fromCache);
+      shownFor.current = { lat, lng };
     } catch (err) {
+      if (requestId.current !== id) return;
       setError(err instanceof Error ? err.message : 'Unable to fetch nearby mosques.');
     } finally {
-      setLoading(false);
+      if (requestId.current === id) setLoading(false);
     }
   }, []);
 
   const refreshWithFreshGps = useCallback(
     async (force: boolean) => {
-      setLoading(true);
       setError(null);
       const fresh = await onRequestFreshGps();
       if (!fresh) {
-        setMosques([]);
-        setLoading(false);
+        if (!shownFor.current) setMosques([]);
         return;
       }
+      const prev = shownFor.current;
+      // Same ~100 m spot and nothing forced: the list on screen is already right
+      if (!force && prev && Math.abs(prev.lat - fresh.lat) < 0.001 && Math.abs(prev.lng - fresh.lng) < 0.001) return;
       await loadForCoords(fresh.lat, fresh.lng, force);
     },
     [onRequestFreshGps, loadForCoords]
   );
 
-  // Fresh GPS fix on open; the mosque list itself comes from the 24 h cache when we're in the same spot.
+  // Show mosques for the position we already know right away (usually from the cache), while a
+  // fresh GPS fix is taken in the background; the list only reloads if the phone has moved.
   // The Refresh button skips the cache.
   useEffect(() => {
+    if (gpsPosition) loadForCoords(gpsPosition.lat, gpsPosition.lng);
     refreshWithFreshGps(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const hasList = mosques.length > 0;
   const isBusy = loading || gpsStatus === 'locating';
   const displayCoords = activeCoords ?? gpsPosition;
   const googleMapsSearchUrl = displayCoords
@@ -71,7 +88,7 @@ export function MosquesScreen({
     : 'https://www.google.com/maps/search/mosque/';
 
   const subtitle =
-    gpsStatus === 'locating'
+    gpsStatus === 'locating' && !hasList
       ? 'Finding your exact GPS location…'
       : gpsStatus === 'error'
         ? 'Waiting for GPS location'
@@ -115,7 +132,7 @@ export function MosquesScreen({
         </div>
       )}
 
-      {isBusy ? (
+      {isBusy && !hasList ? (
         <div className="card" style={{ padding: 36, textAlign: 'center' }}>
           <div className="muted text-sm">
             {gpsStatus === 'locating'
@@ -123,7 +140,7 @@ export function MosquesScreen({
               : 'Finding the 5 nearest mosques to you…'}
           </div>
         </div>
-      ) : gpsStatus === 'error' ? (
+      ) : gpsStatus === 'error' && !hasList ? (
         <div className="card stack-sm" style={{ padding: 28, textAlign: 'center', alignItems: 'center' }}>
           <div className="text-sm" style={{ color: 'var(--danger)' }}>
             {gpsError || 'Could not get your exact GPS location. Turn on Location/GPS and try again.'}
@@ -143,7 +160,7 @@ export function MosquesScreen({
             </a>
           </div>
         </div>
-      ) : error ? (
+      ) : error && !hasList ? (
         <div className="card stack-sm" style={{ padding: 28, textAlign: 'center', alignItems: 'center' }}>
           <div className="text-sm" style={{ color: 'var(--danger)' }}>{error}</div>
           <div className="row" style={{ gap: 10, flexWrap: 'wrap', justifyContent: 'center', marginTop: 6 }}>
