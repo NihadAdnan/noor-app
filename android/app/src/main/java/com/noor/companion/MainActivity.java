@@ -1,20 +1,42 @@
 package com.noor.companion;
 
+import android.content.Context;
 import android.graphics.Color;
+import android.hardware.Sensor;
+import android.hardware.SensorEvent;
+import android.hardware.SensorEventListener;
+import android.hardware.SensorManager;
 import android.os.Bundle;
 import android.view.View;
+import android.webkit.WebView;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import com.getcapacitor.BridgeActivity;
 
-public class MainActivity extends BridgeActivity {
+public class MainActivity extends BridgeActivity implements SensorEventListener {
+    private SensorManager sensorManager;
+    private Sensor rotationSensor;
+    private Sensor accelSensor;
+    private Sensor magSensor;
+    private boolean usingRotationVector = false;
+
+    private final float[] gravity = new float[3];
+    private final float[] geomagnetic = new float[3];
+    private boolean hasGravity = false;
+    private boolean hasMag = false;
+    private final float[] rotationMatrix = new float[9];
+    private final float[] orientationAngles = new float[3];
+
+    private long lastEmitMs = 0L;
+    private float smoothedHeading = Float.NaN;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        // Ensure content stays clear of status bar, camera cutout, and navigation bar on Android 15/16+
+        // Keep content clear of status bar, camera cutout, and navigation bar on Android 15/16+
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
         getWindow().setStatusBarColor(Color.parseColor("#0F5C4D"));
         getWindow().setNavigationBarColor(Color.parseColor("#0D1715"));
@@ -31,5 +53,98 @@ public class MainActivity extends BridgeActivity {
             });
             ViewCompat.requestApplyInsets(rootView);
         }
+
+        // Initialize native Android hardware compass sensors
+        sensorManager = (SensorManager) getSystemService(Context.SENSOR_SERVICE);
+        if (sensorManager != null) {
+            rotationSensor = sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR);
+            if (rotationSensor != null) {
+                usingRotationVector = true;
+            } else {
+                accelSensor = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
+                magSensor = sensorManager.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD);
+            }
+        }
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        if (sensorManager != null) {
+            if (usingRotationVector && rotationSensor != null) {
+                sensorManager.registerListener(this, rotationSensor, SensorManager.SENSOR_DELAY_UI);
+            } else {
+                if (accelSensor != null) {
+                    sensorManager.registerListener(this, accelSensor, SensorManager.SENSOR_DELAY_UI);
+                }
+                if (magSensor != null) {
+                    sensorManager.registerListener(this, magSensor, SensorManager.SENSOR_DELAY_UI);
+                }
+            }
+        }
+    }
+
+    @Override
+    public void onPause() {
+        super.onPause();
+        if (sensorManager != null) {
+            sensorManager.unregisterListener(this);
+        }
+    }
+
+    @Override
+    public void onSensorChanged(SensorEvent event) {
+        if (event == null || event.sensor == null) return;
+
+        boolean updated = false;
+        if (usingRotationVector && event.sensor.getType() == Sensor.TYPE_ROTATION_VECTOR) {
+            SensorManager.getRotationMatrixFromVector(rotationMatrix, event.values);
+            SensorManager.getOrientation(rotationMatrix, orientationAngles);
+            updated = true;
+        } else if (event.sensor.getType() == Sensor.TYPE_ACCELEROMETER) {
+            System.arraycopy(event.values, 0, gravity, 0, 3);
+            hasGravity = true;
+            if (hasMag) {
+                updated = SensorManager.getRotationMatrix(rotationMatrix, null, gravity, geomagnetic);
+                if (updated) SensorManager.getOrientation(rotationMatrix, orientationAngles);
+            }
+        } else if (event.sensor.getType() == Sensor.TYPE_MAGNETIC_FIELD) {
+            System.arraycopy(event.values, 0, geomagnetic, 0, 3);
+            hasMag = true;
+            if (hasGravity) {
+                updated = SensorManager.getRotationMatrix(rotationMatrix, null, gravity, geomagnetic);
+                if (updated) SensorManager.getOrientation(rotationMatrix, orientationAngles);
+            }
+        }
+
+        if (!updated) return;
+
+        long now = System.currentTimeMillis();
+        if (now - lastEmitMs < 40L) return; // ~25 Hz smooth UI updates
+        lastEmitMs = now;
+
+        float rawDeg = (float) ((Math.toDegrees(orientationAngles[0]) + 360.0) % 360.0);
+        if (Float.isNaN(smoothedHeading)) {
+            smoothedHeading = rawDeg;
+        } else {
+            float delta = ((rawDeg - smoothedHeading + 540f) % 360f) - 180f;
+            smoothedHeading = (smoothedHeading + delta * 0.25f + 360f) % 360f;
+        }
+
+        final float headingToSend = smoothedHeading;
+        final WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+        if (webView != null) {
+            webView.post(() -> {
+                String js = "window.__NOOR_NATIVE_COMPASS__=true;" +
+                    "window.dispatchEvent(new CustomEvent('noor-compass',{detail:{heading:" +
+                    headingToSend + ",native:true}}));";
+                webView.evaluateJavascript(js, null);
+            });
+        }
+    }
+
+    @Override
+    public void onAccuracyChanged(Sensor sensor, int accuracy) {
+        // No action required
     }
 }

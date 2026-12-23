@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Compass, MapPin, Navigation } from 'lucide-react';
 import { getBearingLabel, getDistanceToMakkahKm, getQiblaBearing } from '../lib/prayerUtils';
 import type { AppSettings } from '../types';
@@ -11,61 +11,138 @@ interface QiblaScreenProps {
 export function QiblaScreen({ settings, onOpenLocationModal }: QiblaScreenProps) {
   const targetBearing = getQiblaBearing(settings.location);
   const distanceKm = getDistanceToMakkahKm(settings.location);
-  const [heading, setHeading] = useState(Math.round(targetBearing) - 24 < 0 ? 0 : Math.round(targetBearing) - 24);
-  const [sensorActive, setSensorActive] = useState(false);
-  const [sensorStatus, setSensorStatus] = useState<string>('');
+
+  const [heading, setHeading] = useState<number>(0);
+  const [sensorSource, setSensorSource] = useState<'native' | 'web' | 'needs-permission' | 'waiting'>('waiting');
+  const smoothedRef = useRef<number | null>(null);
+  const wasAlignedRef = useRef<boolean>(false);
+
+  const applyHeading = (rawDeg: number, source: 'native' | 'web') => {
+    const normalized = ((rawDeg % 360) + 360) % 360;
+    if (smoothedRef.current === null) {
+      smoothedRef.current = normalized;
+    } else {
+      const delta = ((normalized - smoothedRef.current + 540) % 360) - 180;
+      // Shorter smoothing factor for native (already smoothed in Java) vs web
+      const factor = source === 'native' ? 0.45 : 0.22;
+      smoothedRef.current = (smoothedRef.current + delta * factor + 360) % 360;
+    }
+    setHeading(smoothedRef.current);
+    setSensorSource(source);
+  };
 
   useEffect(() => {
-    if (!sensorActive) return;
+    // 1. Native Android hardware compass bridge (MainActivity SensorManager)
+    const onNativeCompass = (e: Event) => {
+      const detail = (e as CustomEvent<{ heading?: number }>).detail;
+      if (typeof detail?.heading === 'number' && !Number.isNaN(detail.heading)) {
+        applyHeading(detail.heading, 'native');
+      }
+    };
+    window.addEventListener('noor-compass', onNativeCompass);
 
-    const handleOrientation = (event: DeviceOrientationEvent) => {
+    // If native bridge already fired before mounting, mark active immediately
+    if ((window as Window & { __NOOR_NATIVE_COMPASS__?: boolean }).__NOOR_NATIVE_COMPASS__) {
+      setSensorSource('native');
+    }
+
+    // 2. Fallback to browser absolute/standard DeviceOrientation events
+    const onDeviceOrientation = (event: DeviceOrientationEvent) => {
+      if ((window as Window & { __NOOR_NATIVE_COMPASS__?: boolean }).__NOOR_NATIVE_COMPASS__) return;
       const webkitHeading = (event as DeviceOrientationEvent & { webkitCompassHeading?: number }).webkitCompassHeading;
-      if (typeof webkitHeading === 'number') {
-        setHeading(Math.round(webkitHeading));
-      } else if (typeof event.alpha === 'number') {
-        setHeading(Math.round((360 - event.alpha) % 360));
+      if (typeof webkitHeading === 'number' && !Number.isNaN(webkitHeading)) {
+        applyHeading(webkitHeading, 'web');
+      } else if (typeof event.alpha === 'number' && !Number.isNaN(event.alpha)) {
+        applyHeading((360 - event.alpha) % 360, 'web');
       }
     };
 
-    window.addEventListener('deviceorientation', handleOrientation, true);
-    return () => window.removeEventListener('deviceorientation', handleOrientation, true);
-  }, [sensorActive]);
+    const devOri = typeof DeviceOrientationEvent !== 'undefined'
+      ? (DeviceOrientationEvent as unknown as { requestPermission?: () => Promise<'granted' | 'denied'> })
+      : null;
 
-  const enableCompassSensor = async () => {
+    if (
+      typeof devOri?.requestPermission === 'function' &&
+      !(window as Window & { __NOOR_NATIVE_COMPASS__?: boolean }).__NOOR_NATIVE_COMPASS__
+    ) {
+      setSensorSource('needs-permission');
+    } else if (typeof window !== 'undefined' && 'DeviceOrientationEvent' in window) {
+      window.addEventListener('deviceorientationabsolute' as keyof WindowEventMap, onDeviceOrientation as EventListener, true);
+      window.addEventListener('deviceorientation', onDeviceOrientation, true);
+    }
+
+    return () => {
+      window.removeEventListener('noor-compass', onNativeCompass);
+      window.removeEventListener('deviceorientationabsolute' as keyof WindowEventMap, onDeviceOrientation as EventListener, true);
+      window.removeEventListener('deviceorientation', onDeviceOrientation, true);
+    };
+  }, []);
+
+  const requestIosPermission = async () => {
     const devOri = DeviceOrientationEvent as unknown as {
       requestPermission?: () => Promise<'granted' | 'denied'>;
     };
-    if (typeof devOri?.requestPermission === 'function') {
-      try {
-        const res = await devOri.requestPermission();
-        if (res === 'granted') {
-          setSensorActive(true);
-          setSensorStatus('Live compass sensor active');
-        } else {
-          setSensorStatus('Permission denied — use slider below.');
-        }
-      } catch {
-        setSensorStatus('Compass sensor unavailable on this device.');
+    if (typeof devOri?.requestPermission !== 'function') return;
+    try {
+      const res = await devOri.requestPermission();
+      if (res === 'granted') {
+        const handler = (event: DeviceOrientationEvent) => {
+          const webkitHeading = (event as DeviceOrientationEvent & { webkitCompassHeading?: number }).webkitCompassHeading;
+          if (typeof webkitHeading === 'number') {
+            applyHeading(webkitHeading, 'web');
+          } else if (typeof event.alpha === 'number') {
+            applyHeading((360 - event.alpha) % 360, 'web');
+          }
+        };
+        window.addEventListener('deviceorientation', handler, true);
+        setSensorSource('web');
       }
-    } else if ('DeviceOrientationEvent' in window) {
-      setSensorActive(true);
-      setSensorStatus('Listening for device compass (use slider on desktop).');
-    } else {
-      setSensorStatus('Compass sensor not supported on this browser.');
+    } catch {
+      setSensorSource('waiting');
     }
   };
 
   const diff = ((targetBearing - heading + 540) % 360) - 180;
-  const aligned = Math.abs(diff) <= 5;
+  const aligned = Math.abs(diff) <= 5 && sensorSource !== 'waiting' && sensorSource !== 'needs-permission';
   const needleRotation = targetBearing - heading;
+
+  // Gentle haptic click once when user rotates into Qibla alignment
+  useEffect(() => {
+    if (aligned && !wasAlignedRef.current) {
+      if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+        navigator.vibrate(25);
+      }
+    }
+    wasAlignedRef.current = aligned;
+  }, [aligned]);
+
+  // Precompute compass dial tick marks (every 5°, major every 30°)
+  const ticks = useMemo(() => {
+    const arr: Array<{ angle: number; major: boolean }> = [];
+    for (let a = 0; a < 360; a += 5) {
+      arr.push({ angle: a, major: a % 30 === 0 });
+    }
+    return arr;
+  }, []);
+
+  const statusText =
+    sensorSource === 'needs-permission'
+      ? 'Tap below to enable compass'
+      : sensorSource === 'waiting'
+        ? 'Starting live compass sensor…'
+        : aligned
+          ? 'Aligned with the Qibla'
+          : diff > 0
+            ? `Turn ${Math.abs(Math.round(diff))}° right`
+            : `Turn ${Math.abs(Math.round(diff))}° left`;
 
   return (
     <div className="stack-lg">
       <div className="page-header" style={{ marginBottom: 0 }}>
         <div>
-          <h1 className="page-title">Qibla Direction</h1>
+          <h1 className="page-title">Qibla Compass</h1>
           <p className="page-subtitle">
-            From {settings.location.name} to the Kaaba in Makkah
+            {settings.location.name} → Kaaba, Makkah
           </p>
         </div>
         <button className="pill" onClick={onOpenLocationModal}>
@@ -73,130 +150,150 @@ export function QiblaScreen({ settings, onOpenLocationModal }: QiblaScreenProps)
         </button>
       </div>
 
-      {/* Alignment Status Pill */}
+      {/* Live Alignment Status Pill */}
       <div style={{ display: 'flex', justifyContent: 'center' }}>
         <div
           className="pill"
           style={{
-            padding: '8px 16px',
+            padding: '9px 18px',
             fontSize: 13,
             fontWeight: 700,
+            transition: 'background 0.2s ease, color 0.2s ease',
             background: aligned ? 'var(--primary)' : 'var(--gold-soft)',
             color: aligned ? 'var(--primary-text)' : 'var(--gold)',
             borderColor: aligned ? 'var(--primary)' : 'transparent'
           }}
         >
           <Navigation size={14} />
-          <span>
-            {aligned
-              ? 'Aligned with the Qibla'
-              : diff > 0
-                ? `Turn ${Math.abs(Math.round(diff))}° to the right`
-                : `Turn ${Math.abs(Math.round(diff))}° to the left`}
-          </span>
+          <span>{statusText}</span>
         </div>
       </div>
 
-      {/* Compass Dial */}
-      <div style={{ display: 'flex', justifyContent: 'center' }}>
+      {sensorSource === 'needs-permission' && (
+        <div style={{ display: 'flex', justifyContent: 'center' }}>
+          <button className="btn btn-primary" onClick={requestIosPermission}>
+            <Compass size={16} /> Enable Compass
+          </button>
+        </div>
+      )}
+
+      {/* Real-time Hardware Compass Dial */}
+      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
+        {/* Fixed top notch showing where the phone is pointing */}
+        <div
+          aria-hidden="true"
+          style={{
+            width: 0,
+            height: 0,
+            borderLeft: '8px solid transparent',
+            borderRight: '8px solid transparent',
+            borderTop: `12px solid ${aligned ? 'var(--primary)' : 'var(--gold)'}`,
+            marginBottom: -4,
+            transition: 'border-top-color 0.2s ease'
+          }}
+        />
+
         <div
           className="card"
           style={{
-            width: 286,
-            height: 286,
+            width: 300,
+            height: 300,
             borderRadius: '50%',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            borderWidth: 2,
+            borderWidth: 2.5,
             borderColor: aligned ? 'var(--primary)' : 'var(--border)',
-            boxShadow: 'var(--shadow-md)'
+            boxShadow: aligned
+              ? '0 0 0 6px var(--primary-soft), var(--shadow-md)'
+              : 'var(--shadow-md)',
+            transition: 'border-color 0.2s ease, box-shadow 0.25s ease'
           }}
         >
-          <svg viewBox="0 0 260 260" style={{ width: '100%', height: '100%' }}>
-            <circle cx="130" cy="130" r="114" fill="none" stroke="currentColor" strokeOpacity="0.12" strokeWidth="1" />
-            <circle cx="130" cy="130" r="88" fill="none" stroke="currentColor" strokeOpacity="0.1" strokeWidth="1" strokeDasharray="3 5" />
+          <svg viewBox="0 0 280 280" style={{ width: '100%', height: '100%' }}>
+            <circle cx="140" cy="140" r="126" fill="none" stroke="currentColor" strokeOpacity="0.1" strokeWidth="1" />
+            <circle cx="140" cy="140" r="96" fill="none" stroke="currentColor" strokeOpacity="0.08" strokeWidth="1" strokeDasharray="3 5" />
 
-            {/* Cardinal Rose */}
-            <g transform={`rotate(${-heading}, 130, 130)`}>
-              <text x="130" y="34" textAnchor="middle" fontSize="14" fontWeight="700" fill="currentColor" opacity="0.8">N</text>
-              <text x="228" y="135" textAnchor="middle" fontSize="13" fontWeight="600" fill="currentColor" opacity="0.45">E</text>
-              <text x="130" y="236" textAnchor="middle" fontSize="13" fontWeight="600" fill="currentColor" opacity="0.45">S</text>
-              <text x="32" y="135" textAnchor="middle" fontSize="13" fontWeight="600" fill="currentColor" opacity="0.45">W</text>
+            {/* Rotating Compass Rose (North + Degree Ticks) */}
+            <g transform={`rotate(${-heading}, 140, 140)`}>
+              {ticks.map(t => (
+                <line
+                  key={t.angle}
+                  x1="140"
+                  y1={t.major ? '18' : '22'}
+                  x2="140"
+                  y2={t.major ? '30' : '27'}
+                  stroke="currentColor"
+                  strokeOpacity={t.angle === 0 ? 0.95 : t.major ? 0.55 : 0.22}
+                  strokeWidth={t.angle === 0 ? 2.5 : t.major ? 1.8 : 1}
+                  transform={`rotate(${t.angle}, 140, 140)`}
+                />
+              ))}
+
+              <text x="140" y="48" textAnchor="middle" fontSize="15" fontWeight="700" fill="#D9534F">N</text>
+              <text x="234" y="145" textAnchor="middle" fontSize="13" fontWeight="600" fill="currentColor" opacity="0.55">E</text>
+              <text x="140" y="242" textAnchor="middle" fontSize="13" fontWeight="600" fill="currentColor" opacity="0.55">S</text>
+              <text x="46" y="145" textAnchor="middle" fontSize="13" fontWeight="600" fill="currentColor" opacity="0.55">W</text>
             </g>
 
-            {/* Qibla Pointer */}
-            <g transform={`rotate(${needleRotation}, 130, 130)`}>
+            {/* Qibla Pointer Needle + Kaaba Badge */}
+            <g transform={`rotate(${needleRotation}, 140, 140)`}>
               <line
-                x1="130"
-                y1="130"
-                x2="130"
-                y2="52"
+                x1="140"
+                y1="140"
+                x2="140"
+                y2="58"
                 stroke={aligned ? 'var(--primary)' : 'var(--gold)'}
                 strokeWidth="4.5"
                 strokeLinecap="round"
               />
               <polygon
-                points="130,30 120,52 140,52"
+                points="140,34 130,58 150,58"
                 fill={aligned ? 'var(--primary)' : 'var(--gold)'}
               />
-              <rect x="120" y="58" width="20" height="20" rx="3" fill="#161D1B" stroke="#D4B26A" strokeWidth="1.5" />
-              <line x1="121" y1="64" x2="139" y2="64" stroke="#D4B26A" strokeWidth="1.5" />
+              {/* Kaaba icon */}
+              <rect x="129" y="64" width="22" height="22" rx="3.5" fill="#161D1B" stroke="#E8C97F" strokeWidth="1.8" />
+              <line x1="130" y1="71" x2="150" y2="71" stroke="#E8C97F" strokeWidth="2" />
             </g>
 
-            <circle cx="130" cy="130" r="8" fill="var(--surface)" stroke={aligned ? 'var(--primary)' : 'var(--gold)'} strokeWidth="3" />
+            {/* Center Pivot */}
+            <circle cx="140" cy="140" r="9" fill="var(--surface)" stroke={aligned ? 'var(--primary)' : 'var(--gold)'} strokeWidth="3.2" />
           </svg>
         </div>
+
+        <p className="text-xs faint" style={{ margin: '4px 0 0', textAlign: 'center' }}>
+          Hold phone flat • Move in a figure-8 to calibrate if compass feels off
+        </p>
       </div>
 
-      {/* Metrics & Controls */}
-      <div className="grid-2">
-        <div className="card stack-sm" style={{ padding: 18 }}>
-          <div className="row-between">
-            <span className="text-sm fw-600">Heading Simulator</span>
-            <span className="tabular-nums fw-700" style={{ color: 'var(--primary)' }}>{heading}°</span>
+      {/* Clean Compass Metrics */}
+      <div
+        className="card"
+        style={{
+          padding: 16,
+          display: 'grid',
+          gridTemplateColumns: 'repeat(3, 1fr)',
+          gap: 10
+        }}
+      >
+        <div style={{ textAlign: 'center', padding: '10px 6px', borderRadius: 12, background: 'var(--bg)' }}>
+          <div className="text-xs muted">Heading</div>
+          <div className="tabular-nums fw-700" style={{ fontSize: 18, marginTop: 4 }}>
+            {sensorSource === 'waiting' || sensorSource === 'needs-permission'
+              ? '—'
+              : `${Math.round(heading)}° ${getBearingLabel(heading)}`}
           </div>
-          <input
-            type="range"
-            min={0}
-            max={359}
-            value={heading}
-            onChange={e => {
-              setSensorActive(false);
-              setHeading(Number(e.target.value));
-            }}
-            style={{ width: '100%', accentColor: 'var(--primary)' }}
-          />
-          <div className="row-between" style={{ gap: 8, flexWrap: 'wrap' }}>
-            <button className="btn btn-soft" onClick={enableCompassSensor} style={{ fontSize: 12, padding: '7px 12px' }}>
-              <Compass size={14} /> {sensorActive ? 'Sensor On' : 'Use Phone Compass'}
-            </button>
-            <button
-              className="btn btn-outline"
-              onClick={() => {
-                setSensorActive(false);
-                setHeading(Math.round(targetBearing));
-              }}
-              style={{ fontSize: 12, padding: '7px 12px' }}
-            >
-              Auto-align ({Math.round(targetBearing)}°)
-            </button>
-          </div>
-          {sensorStatus && <p className="text-xs muted" style={{ margin: 0 }}>{sensorStatus}</p>}
         </div>
-
-        <div className="card" style={{ padding: 18, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, alignContent: 'center' }}>
-          <div style={{ textAlign: 'center', padding: 10, borderRadius: 12, background: 'var(--bg)' }}>
-            <div className="text-xs muted">Qibla Bearing</div>
-            <div className="tabular-nums fw-700" style={{ fontSize: 20, marginTop: 4 }}>
-              {Math.round(targetBearing)}° {getBearingLabel(targetBearing)}
-            </div>
+        <div style={{ textAlign: 'center', padding: '10px 6px', borderRadius: 12, background: 'var(--bg)' }}>
+          <div className="text-xs muted">Qibla</div>
+          <div className="tabular-nums fw-700" style={{ fontSize: 18, marginTop: 4, color: 'var(--primary)' }}>
+            {Math.round(targetBearing)}° {getBearingLabel(targetBearing)}
           </div>
-          <div style={{ textAlign: 'center', padding: 10, borderRadius: 12, background: 'var(--bg)' }}>
-            <div className="text-xs muted">Distance to Makkah</div>
-            <div className="tabular-nums fw-700" style={{ fontSize: 20, marginTop: 4 }}>
-              {distanceKm.toLocaleString()} km
-            </div>
+        </div>
+        <div style={{ textAlign: 'center', padding: '10px 6px', borderRadius: 12, background: 'var(--bg)' }}>
+          <div className="text-xs muted">Distance</div>
+          <div className="tabular-nums fw-700" style={{ fontSize: 18, marginTop: 4 }}>
+            {distanceKm.toLocaleString()} km
           </div>
         </div>
       </div>
