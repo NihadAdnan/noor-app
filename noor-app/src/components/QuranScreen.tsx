@@ -1,8 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Bookmark, BookmarkCheck, Minus, Play, Plus, Search } from 'lucide-react';
 import { fetchSurahDetail, fetchSurahIndex, RECITERS } from '../lib/quranApi';
+import { useListPageSize } from '../lib/useListPageSize';
 import type { AppSettings, SurahDetail, SurahSummary, TranslationLang } from '../types';
+import { Pager } from './Pager';
 import { ShopPromo } from './Shop';
+
+type SurahFilter = 'all' | 'meccan' | 'medinan' | 'bookmarks';
 
 interface QuranScreenProps {
   settings: AppSettings;
@@ -28,8 +32,13 @@ export function QuranScreen({
   const [surahs, setSurahs] = useState<SurahSummary[]>([]);
   const [loadingIndex, setLoadingIndex] = useState(true);
   const [isOffline, setIsOffline] = useState(false);
-  const [subTab, setSubTab] = useState<'all' | 'bookmarks'>('all');
+  const [subTab, setSubTab] = useState<SurahFilter>('all');
   const [search, setSearch] = useState('');
+  // Until a page is chosen, the list opens where the last read surah is
+  const [page, setPage] = useState<number | null>(null);
+  const pageSize = useListPageSize();
+  const topRef = useRef<HTMLDivElement>(null);
+  const cameFrom = useRef<number | null>(null);
 
   const [activeSurah, setActiveSurah] = useState<SurahSummary | null>(null);
   const [surahDetail, setSurahDetail] = useState<SurahDetail | null>(null);
@@ -49,10 +58,21 @@ export function QuranScreen({
     };
   }, []);
 
+  // Back from a surah: show the list where the reader left it
+  useEffect(() => {
+    if (activeSurah || cameFrom.current === null) return;
+    const card = document.getElementById(`surah-${cameFrom.current}`);
+    if (card) card.scrollIntoView({ block: 'center' });
+    else window.scrollTo({ top: 0 });
+    cameFrom.current = null;
+  }, [activeSurah]);
+
   const openSurah = async (surah: SurahSummary) => {
     // Only the latest tap may fill the reader (a slow earlier request must not overwrite it)
     const request = ++openRequest.current;
     setActiveSurah(surah);
+    setPage(null);
+    cameFrom.current = surah.number;
     setLoadingDetail(true);
     setSurahDetail(null);
     onUpdateLastRead(surah.number, surah.englishName);
@@ -242,7 +262,7 @@ export function QuranScreen({
 
   const query = search.trim().toLowerCase();
   const filtered = surahs.filter(s => {
-    const matchTab = subTab === 'all' || bookmarks.includes(s.number);
+    const matchTab = subTab === 'all' || (subTab === 'bookmarks' ? bookmarks.includes(s.number) : s.revelationType.toLowerCase() === subTab);
     const matchSearch =
       !query ||
       s.englishName.toLowerCase().includes(query) ||
@@ -250,6 +270,12 @@ export function QuranScreen({
       String(s.number) === query;
     return matchTab && matchSearch;
   });
+
+  // Search results are shown together; everything else is paged
+  const lastReadAt = lastRead ? filtered.findIndex(s => s.number === lastRead.surahNumber) : 0;
+  const lastPage = Math.max(0, Math.ceil(filtered.length / pageSize) - 1);
+  const current = Math.min(page ?? Math.floor(Math.max(0, lastReadAt) / pageSize), lastPage);
+  const shown = query ? filtered : filtered.slice(current * pageSize, (current + 1) * pageSize);
 
   const lastReadMeta = lastRead ? surahs.find(s => s.number === lastRead.surahNumber) : surahs[0];
 
@@ -299,13 +325,20 @@ export function QuranScreen({
         />
       </div>
 
-      <div className="segmented">
-        <button className={subTab === 'all' ? 'active' : ''} onClick={() => setSubTab('all')}>
-          All Surahs ({surahs.length})
-        </button>
-        <button className={subTab === 'bookmarks' ? 'active' : ''} onClick={() => setSubTab('bookmarks')}>
-          Bookmarks ({bookmarks.length})
-        </button>
+      <div className="segmented list-top" ref={topRef}>
+        {([['all', 'All'], ['meccan', 'Meccan'], ['medinan', 'Medinan'], ['bookmarks', bookmarks.length ? `Saved ${bookmarks.length}` : 'Saved']] as Array<[SurahFilter, string]>).map(([id, label]) => (
+          <button
+            key={id}
+            className={subTab === id ? 'active' : ''}
+            aria-pressed={subTab === id}
+            onClick={() => {
+              setSubTab(id);
+              setPage(0);
+            }}
+          >
+            {label}
+          </button>
+        ))}
       </div>
 
       {loadingIndex ? (
@@ -314,16 +347,17 @@ export function QuranScreen({
         </div>
       ) : filtered.length === 0 ? (
         <div className="card" style={{ padding: 32, textAlign: 'center' }}>
-          <div className="muted text-sm">No matching Surahs found.</div>
+          <div className="muted text-sm">{subTab === 'bookmarks' && !query ? 'Open a surah and tap Save to keep it here.' : 'No matching Surahs found.'}</div>
         </div>
       ) : (
         <div className="grid-2">
-          {filtered.map(s => {
+          {shown.map(s => {
             const isBm = bookmarks.includes(s.number);
             return (
               <button
                 type="button"
                 key={s.number}
+                id={`surah-${s.number}`}
                 className="card row-between"
                 style={{ padding: '14px 16px', cursor: 'pointer', width: '100%', textAlign: 'left', color: 'var(--text)' }}
                 onClick={() => openSurah(s)}
@@ -365,6 +399,10 @@ export function QuranScreen({
             );
           })}
         </div>
+      )}
+
+      {!query && (
+        <Pager page={current} pageSize={pageSize} total={filtered.length} label="Pages of surahs" top={topRef} onPage={setPage} />
       )}
     </div>
   );

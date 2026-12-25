@@ -214,7 +214,7 @@ export function MosquesScreen({
                         borderRadius: 999,
                         fontSize: 11,
                         fontWeight: 700,
-                        background: idx === 0 ? 'rgba(15, 92, 77, 0.92)' : 'rgba(13, 23, 21, 0.72)',
+                        background: idx === 0 ? 'rgba(65, 78, 158, 0.94)' : 'rgba(14, 17, 32, 0.72)',
                         color: '#FFFFFF',
                         border: '1px solid rgba(255,255,255,0.22)'
                       }}

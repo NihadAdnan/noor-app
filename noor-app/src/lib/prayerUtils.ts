@@ -93,6 +93,23 @@ export function prayerTimesForDay(
   }));
 }
 
+/**
+ * Start of the last third of the night that ends with Fajr of the given day: the best time for
+ * Tahajjud (Sahih al-Bukhari 1145). The night runs from Maghrib to Fajr.
+ */
+export function tahajjudTime(
+  location: CityLocation,
+  method: CalcMethodId,
+  madhab: MadhabId,
+  from: Date,
+  dayOffset = 0
+): Date {
+  const at = (id: PrayerItem['id'], offset: number) =>
+    prayerTimesForDay(location, method, madhab, from, offset).find(p => p.id === id)!.time.getTime();
+  const fajr = at('fajr', dayOffset);
+  return new Date(fajr - (fajr - at('maghrib', dayOffset - 1)) / 3);
+}
+
 export function computePrayerSchedule(
   location: CityLocation,
   method: CalcMethodId,
@@ -242,6 +259,9 @@ export interface IslamicEventDef {
   name: string;
   month: number; // 1-12
   day: number;
+  /** Observed at night, which begins at Maghrib the evening before */
+  night?: boolean;
+  note?: string;
 }
 
 export interface UpcomingIslamicEvent {
@@ -249,6 +269,10 @@ export interface UpcomingIslamicEvent {
   hijri: string;
   date: Date;
   daysAway: number;
+  night?: boolean;
+  /** When it begins: the evening before for nights, otherwise the same as date / daysAway */
+  starts: Date;
+  startsIn: number;
 }
 
 /** Next occurrence of each event, worked out from the Hijri calendar (no hard-coded years). */
@@ -269,10 +293,56 @@ export function getUpcomingIslamicEvents(
           name: ev.name,
           hijri: `${ev.day} ${HIJRI_MONTHS[ev.month - 1]} ${h.year}`,
           date,
-          daysAway: i
+          daysAway: i,
+          night: ev.night,
+          starts: ev.night ? new Date(date.getTime() - DAY_MS) : date,
+          startsIn: ev.night ? i - 1 : i
         });
       }
     }
   }
   return [...found.values()].sort((a, b) => a.daysAway - b.daysAway);
+}
+
+/** The calendar day of `date` in `timeZone`, as noon UTC: safe for day arithmetic (no DST jumps). */
+export function civilDay(date: Date, timeZone?: string): Date {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    day: 'numeric',
+    month: 'numeric',
+    year: 'numeric',
+    ...(timeZone ? { timeZone } : {})
+  }).formatToParts(date);
+  const get = (type: string) => Number(parts.find(p => p.type === type)?.value);
+  return new Date(Date.UTC(get('year'), get('month') - 1, get('day'), 12));
+}
+
+export interface HijriMonthDay {
+  date: Date;
+  day: number;
+  month: number;
+  year: number;
+}
+
+/** All days of the Hijri month `index` months from the one containing `today` (a civilDay). */
+export function getHijriMonth(today: Date, index: number, offsetDays = 0): HijriMonthDay[] {
+  const at = (time: number) => getHijriParts(new Date(time), offsetDays, 'UTC');
+  const current = at(today.getTime());
+  if (!current) return [];
+  let start = today.getTime() - (current.day - 1) * DAY_MS;
+  for (let i = 0; i < Math.abs(index); i++) {
+    if (index > 0) {
+      // Months have 29 or 30 days
+      start += (at(start + 29 * DAY_MS)?.day === 1 ? 29 : 30) * DAY_MS;
+    } else {
+      start -= (at(start - DAY_MS)?.day ?? 30) * DAY_MS;
+    }
+  }
+  const days: HijriMonthDay[] = [];
+  const month = at(start)?.month;
+  for (let time = start; days.length < 30; time += DAY_MS) {
+    const h = at(time);
+    if (!h || h.month !== month) break;
+    days.push({ date: new Date(time), ...h });
+  }
+  return days;
 }

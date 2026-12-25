@@ -1,12 +1,19 @@
-import { useEffect, useState } from 'react';
-import { BookOpen, Compass, Coins, Footprints, HeartHandshake, MapPin, Sparkles } from 'lucide-react';
+import { lazy, Suspense, useEffect, useState } from 'react';
+import { Library, BookOpen, Footprints, MapPin } from 'lucide-react';
 import { DAILY_HADITHS, DAILY_VERSES } from '../data/islamicData';
 import { fetchNearbyMosques, formatDistance, formatWalkingLabel } from '../lib/mosqueApi';
 import { effectiveHijriOffset, formatCountdown, formatGregorianDate, formatHijriDate } from '../lib/prayerUtils';
-import type { AppSettings, GpsPosition, MosqueItem, PrayerItem, TabId } from '../types';
+import type { Tasbih } from '../lib/useTasbih';
+import type { AlertId, AppSettings, GpsPosition, MosqueItem, PrayerItem, TabId } from '../types';
 import { MosqueArtwork } from './MosqueArtwork';
 import { PrayerDay } from './PrayerDay';
 import { ShopStrip } from './Shop';
+import { TasbihCard } from './TasbihCard';
+
+// TEST ONLY, remove before the public release (with NotificationTester.tsx). Public builds leave it out
+// unless they are made with VITE_TEST_TOOLS=1, for a test APK.
+const NotificationTester =
+  import.meta.env.DEV || import.meta.env.VITE_TEST_TOOLS === '1' ? lazy(() => import('./NotificationTester')) : null;
 
 /** Ticks once a second on its own, so the rest of the app doesn't re-render every second. */
 function Countdown({ target, onDone }: { target: Date; onDone: () => void }) {
@@ -25,6 +32,7 @@ function Countdown({ target, onDone }: { target: Date; onDone: () => void }) {
 }
 
 interface TodayScreenProps {
+  tasbih: Tasbih;
   settings: AppSettings;
   gpsStatus: 'locating' | 'ready' | 'error';
   gpsError: string | null;
@@ -32,7 +40,7 @@ interface TodayScreenProps {
   prayers: PrayerItem[];
   nextPrayer: PrayerItem;
   now: Date;
-  onToggleAlert: (prayerId: string) => void;
+  onToggleAlert: (prayerId: AlertId) => void;
   onNavigate: (tab: TabId, sub?: string) => void;
   onOpenMosques: () => void;
   onOpenShop: () => void;
@@ -42,6 +50,7 @@ interface TodayScreenProps {
 }
 
 export function TodayScreen({
+  tasbih,
   settings,
   gpsStatus,
   gpsError,
@@ -114,6 +123,12 @@ export function TodayScreen({
         </button>
       </div>
 
+      {NotificationTester && (
+        <Suspense fallback={null}>
+          <NotificationTester settings={settings} />
+        </Suspense>
+      )}
+
       {/* Hero Next Prayer Card */}
       <div className="hero-card">
         <div className="hero-content row-between" style={{ flexWrap: 'wrap', gap: 16 }}>
@@ -153,36 +168,10 @@ export function TodayScreen({
         </div>
       </div>
 
+      <TasbihCard tasbih={tasbih} prayers={prayers} now={now} onOpen={() => onNavigate('dhikr', 'tasbih')} />
+
       {/* Today's prayer times, with forbidden & makruh windows woven in */}
       <PrayerDay settings={settings} prayers={prayers} onToggleAlert={onToggleAlert} />
-
-      {/* Quick Actions */}
-      <div className="quick-actions">
-        <button className="quick-action-btn" onClick={() => onNavigate('qibla')}>
-          <span className="quick-action-icon">
-            <Compass size={19} />
-          </span>
-          <span>Qibla</span>
-        </button>
-        <button className="quick-action-btn" onClick={() => onNavigate('dhikr', 'tasbih')}>
-          <span className="quick-action-icon">
-            <Sparkles size={19} />
-          </span>
-          <span>Tasbih</span>
-        </button>
-        <button className="quick-action-btn" onClick={() => onNavigate('dhikr', 'duas')}>
-          <span className="quick-action-icon">
-            <HeartHandshake size={19} />
-          </span>
-          <span>Duas</span>
-        </button>
-        <button className="quick-action-btn" onClick={() => onNavigate('more', 'zakat')}>
-          <span className="quick-action-icon" style={{ background: 'var(--gold-soft)', color: 'var(--gold)' }}>
-            <Coins size={19} />
-          </span>
-          <span>Zakat</span>
-        </button>
-      </div>
 
       {/* Products from the Barakah store */}
       <ShopStrip onOpenShop={onOpenShop} />
@@ -226,6 +215,11 @@ export function TodayScreen({
           <p className="text-sm" style={{ margin: 0, lineHeight: 1.65 }}>
             “{dailyHadith.text}”
           </p>
+          <div style={{ marginTop: 12 }}>
+            <button className="btn btn-soft" onClick={() => onNavigate('hadith')} style={{ padding: '7px 12px', fontSize: 12 }}>
+              <Library size={14} /> Open Hadith books
+            </button>
+          </div>
         </section>
       </div>
 

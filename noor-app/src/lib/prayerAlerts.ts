@@ -1,21 +1,50 @@
-import { Capacitor } from '@capacitor/core';
-import { LocalNotifications, type LocalNotificationSchema } from '@capacitor/local-notifications';
-import type { AppSettings } from '../types';
-import { prayerTimesForDay } from './prayerUtils';
+import { Capacitor, registerPlugin } from '@capacitor/core';
+import { LocalNotifications } from '@capacitor/local-notifications';
+import { SALAH_REMINDERS, type SalahReminder } from '../data/salahReminders';
+import type { AlertId, AppSettings } from '../types';
+import { formatPrayerTime, prayerTimesForDay, tahajjudTime } from './prayerUtils';
+import { restrictedWindowsForDay } from './restrictedTimes';
 
 /**
- * Prayer alerts are real scheduled notifications:
- * - Android app: system alarms that fire even when Noor is closed (and survive reboots).
- * - Web/PWA: browser notifications that fire only while the page is open.
+ * Prayer alerts are real scheduled notifications. Each one carries a random verse or hadith about
+ * salah and a random picture that suits the time of day.
+ * - Android app: system alarms that fire even when Noor is closed (and survive reboots). Our own
+ *   plugin (android/.../NoorAlertsPlugin.java) shows them, because LocalNotifications can't show pictures.
+ *   LocalNotifications still handles the permissions and the channel.
+ * - Web/PWA: plain browser notifications that fire only while the page is open.
  *
  * We schedule the next DAYS_AHEAD days and re-sync whenever the app is opened,
  * so the window keeps rolling forward.
  */
 
+export interface NativeAlert {
+  id: number;
+  /** ms */
+  at: number;
+  /** ms: the notification removes itself then */
+  until?: number;
+  channelId: string;
+  title: string;
+  /** Line under the title */
+  text: string;
+  /** Line under the title once expanded */
+  summary: string;
+  /** Written on the picture, with its reference */
+  quote: string;
+  ref: string;
+  /** Drawable name */
+  image: string;
+}
+
+const NoorAlerts = registerPlugin<{
+  replaceAll(options: { alerts: NativeAlert[] }): Promise<void>;
+  show(options: { alert: NativeAlert }): Promise<void>;
+}>('NoorAlerts');
+
 const CHANNEL_ID = 'prayer-times';
 const ID_MIN = 1000; // ids 1000-1999 belong to prayer alerts
 const ID_MAX = 1999;
-// 30 days x 6 times stays far below Android's 500-alarm limit, and keeps alerts coming
+// 30 days x 9 times stays far below Android's 500-alarm limit, and keeps alerts coming
 // even if the app is not opened for weeks.
 export const DAYS_AHEAD = 30;
 const TEST_ID = 2001;
@@ -84,7 +113,7 @@ async function ensureChannel() {
   await LocalNotifications.createChannel({
     id: CHANNEL_ID,
     name: 'Prayer times',
-    description: 'A reminder when each prayer time begins',
+    description: 'Reminders for prayer times, forbidden times and Tahajjud',
     importance: 5,
     visibility: 1,
     vibration: true,
@@ -93,6 +122,7 @@ async function ensureChannel() {
   channelReady = true;
 }
 
+/** Browser alerts, and on Android the ones that older versions set through LocalNotifications. */
 async function cancelOurAlerts() {
   const pending = await LocalNotifications.getPending();
   const ours = pending.notifications.filter(n => n.id >= ID_MIN && n.id <= ID_MAX);
@@ -101,31 +131,134 @@ async function cancelOurAlerts() {
   }
 }
 
-type AlertSettings = Pick<AppSettings, 'location' | 'calcMethod' | 'madhab' | 'prayerAlerts'>;
+export type AlertSettings = Pick<AppSettings, 'location' | 'calcMethod' | 'madhab' | 'prayerAlerts' | 'translationLang'>;
 
-function buildAlerts(settings: AlertSettings, exact: boolean, now: Date): LocalNotificationSchema[] {
-  const out: LocalNotificationSchema[] = [];
-  const place = settings.location.name;
-  for (let day = 0; day < DAYS_AHEAD; day++) {
-    const prayers = prayerTimesForDay(settings.location, settings.calcMethod, settings.madhab, now, day);
-    prayers.forEach((p, idx) => {
-      if (!settings.prayerAlerts[p.id]) return;
-      if (p.time.getTime() <= now.getTime() + 30_000) return;
-      const isSunrise = p.id === 'sunrise';
-      out.push({
-        id: ID_MIN + day * 10 + idx,
-        title: isSunrise ? `Sunrise • ${p.formatted}` : `${p.name} • ${p.formatted}`,
-        body: isSunrise
-          ? `The time for Fajr has ended (${place}).`
-          : `It's time for ${p.name} prayer (${place}).`,
-        schedule: { at: p.time, allowWhileIdle: true },
-        channelId: CHANNEL_ID,
-        isExactNotification: exact,
-        extra: { prayerId: p.id }
-      });
-    });
+interface AlertTime {
+  id: AlertId;
+  at: Date;
+  title: string;
+  /** What to know about this time */
+  info: string;
+  /** Forbidden times only: when it is over */
+  until?: Date;
+}
+
+/** The day's reminders. The order fixes each notification id, so only add new ones at the end. */
+function alertsForDay({ location, calcMethod, madhab }: AlertSettings, now: Date, day: number): AlertTime[] {
+  const time = (d: Date) => formatPrayerTime(d, location.timeZone);
+  const windows = restrictedWindowsForDay(location, calcMethod, madhab, now, day);
+  const prayers = prayerTimesForDay(location, calcMethod, madhab, now, day);
+  const fajrNext = prayerTimesForDay(location, calcMethod, madhab, now, day + 1)[0].time;
+  const forbidden = (id: 'sunrise' | 'zawal' | 'sunset', name: string, info: (end: string) => string): AlertTime => {
+    const w = windows.find(x => x.id === id)!;
+    return { id, at: w.start, until: w.end, title: `No salah until ${time(w.end)} • ${name}`, info: info(time(w.end)) };
+  };
+  const tahajjud = tahajjudTime(location, calcMethod, madhab, now, day);
+  return [
+    ...prayers.map((p, i) =>
+      p.id === 'sunrise'
+        ? forbidden('sunrise', 'Sunrise', () => 'The time for Fajr has ended.')
+        : {
+            id: p.id,
+            at: p.time,
+            title: `${p.name} • ${p.formatted}`,
+            info: `Time for ${p.name} until ${time(prayers[i + 1]?.time ?? fajrNext)}`
+          }
+    ),
+    forbidden('zawal', 'Zawal', end => `Dhuhr begins at ${end}.`),
+    forbidden('sunset', 'Sunset', end =>
+      madhab === 'Hanafi' ? "Today's Asr is still valid if you missed it." : `Maghrib begins at ${end}.`
+    ),
+    {
+      id: 'tahajjud',
+      at: tahajjud,
+      title: `Tahajjud • ${time(tahajjud)}`,
+      info: `Last third of the night, until ${time(prayers[0].time)}`
+    }
+  ];
+}
+
+function shuffled<T>(list: T[]): T[] {
+  const out = [...list];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
   }
   return out;
+}
+
+/** Deals the list out in random order, and shuffles again only when every item has been used. */
+function dealer<T>(list: T[]): () => T {
+  let deck: T[] = [];
+  return () => {
+    if (deck.length === 0) deck = shuffled(list);
+    return deck.pop()!;
+  };
+}
+
+/** Picks a verse or hadith for an alert: half of the time one about that very prayer, if there is any. */
+function reminderPicker(): (key: string) => SalahReminder {
+  const general = dealer(SALAH_REMINDERS.filter(r => !r.when));
+  const special = new Map<string, () => SalahReminder>();
+  let last: SalahReminder | undefined;
+  return key => {
+    if (!special.has(key)) {
+      const fitting = SALAH_REMINDERS.filter(r => r.when?.some(w => w === key));
+      special.set(key, fitting.length > 0 ? dealer(fitting) : general);
+    }
+    // Tahajjud is voluntary and Jumu'ah has its own verse: those always get their own texts
+    const always = key === 'tahajjud' || key === 'friday';
+    const next = () => (always || Math.random() < 0.5 ? special.get(key)!() : general());
+    let reminder = next();
+    if (reminder === last) reminder = next();
+    last = reminder;
+    return reminder;
+  };
+}
+
+const IMAGES_PER_TIME = 3;
+
+function toNativeAlert(a: AlertTime, id: number, reminder: SalahReminder, lang: AppSettings['translationLang']): NativeAlert {
+  const quote = lang === 'en' ? reminder.en : reminder.bn;
+  // With both languages on, the picture is in Bangla and the line above it in English
+  const text = lang === 'both' ? reminder.en : quote;
+  return {
+    id,
+    at: a.at.getTime(),
+    until: a.until?.getTime(),
+    channelId: CHANNEL_ID,
+    title: a.title,
+    text,
+    summary: a.info,
+    quote,
+    ref: reminder.ref,
+    image: `alert_${a.id}_${1 + Math.floor(Math.random() * IMAGES_PER_TIME)}`
+  };
+}
+
+function buildAlerts(settings: AlertSettings, now: Date): NativeAlert[] {
+  const out: NativeAlert[] = [];
+  const pick = reminderPicker();
+  for (let day = 0; day < DAYS_AHEAD; day++) {
+    // In order of time, so that no two alerts in a row get the same text
+    const today = alertsForDay(settings, now, day)
+      .map((a, idx) => ({ a, id: ID_MIN + day * 10 + idx }))
+      .sort((x, y) => x.a.at.getTime() - y.a.at.getTime());
+    for (const { a, id } of today) {
+      if (!settings.prayerAlerts[a.id]) continue;
+      if (a.at.getTime() <= now.getTime() + 30_000) continue;
+      const friday =
+        a.id === 'dhuhr' &&
+        a.at.toLocaleDateString('en-US', { weekday: 'short', timeZone: settings.location.timeZone }) === 'Fri';
+      out.push(toNativeAlert(a, id, pick(friday ? 'friday' : a.id), settings.translationLang));
+    }
+  }
+  return out;
+}
+
+/** Browser version of an alert: text only. */
+function toWebNotification(a: NativeAlert) {
+  return { id: a.id, title: a.title, body: `${a.text}\n${a.ref}`, schedule: { at: new Date(a.at) } };
 }
 
 let queue: Promise<unknown> = Promise.resolve();
@@ -147,12 +280,14 @@ export function syncPrayerAlerts(settings: AlertSettings): Promise<AlertStatus> 
     if (permission !== 'granted') return { permission, exact: false, scheduled: 0, native };
 
     const exact = await hasExactAlarms();
-    const notifications = buildAlerts(settings, exact, new Date());
-    if (notifications.length > 0) {
+    const alerts = buildAlerts(settings, new Date());
+    if (native) {
       await ensureChannel();
-      await LocalNotifications.schedule({ notifications });
+      await NoorAlerts.replaceAll({ alerts });
+    } else if (alerts.length > 0) {
+      await LocalNotifications.schedule({ notifications: alerts.map(toWebNotification) });
     }
-    return { permission, exact, scheduled: notifications.length, native };
+    return { permission, exact, scheduled: alerts.length, native };
   };
   const next = queue.then(run, run);
   queue = next.catch(() => undefined);
@@ -161,25 +296,33 @@ export function syncPrayerAlerts(settings: AlertSettings): Promise<AlertStatus> 
 
 /**
  * Schedules one sample alert a few seconds from now through exactly the same path as the real
- * ones (channel, exact-alarm flag), so the user can check sound/vibration on their own phone.
+ * ones, so the user can check the look, sound and vibration on their own phone.
  * Lock the phone after tapping to see it arrive like a real prayer alert.
  */
-export async function sendTestAlert(seconds = 5): Promise<AlertPermission> {
+export async function sendTestAlert(settings: AlertSettings, seconds = 5): Promise<AlertPermission> {
   const permission = await checkAlertPermission();
   if (permission !== 'granted') return permission;
-  const exact = await hasExactAlarms();
-  await ensureChannel();
-  await LocalNotifications.schedule({
-    notifications: [
-      {
-        id: TEST_ID,
-        title: 'Test alert • Noor',
-        body: 'Prayer alerts are working. You will get one like this at each prayer time you switched on.',
-        schedule: { at: new Date(Date.now() + seconds * 1000), allowWhileIdle: true },
-        channelId: CHANNEL_ID,
-        isExactNotification: exact
-      }
-    ]
-  });
+  await showAlert(sampleAlert(settings), seconds);
   return permission;
+}
+
+/** An alert as it will really look: for the given time, or else for the next prayer. */
+export function sampleAlert(settings: AlertSettings, id?: AlertId): NativeAlert {
+  const now = new Date();
+  const coming = [0, 1]
+    .flatMap(day => alertsForDay(settings, now, day))
+    .filter(a => a.at > now && (id ? a.id === id : !a.until && a.id !== 'tahajjud'))
+    .sort((a, b) => a.at.getTime() - b.at.getTime())[0];
+  return toNativeAlert({ ...coming, until: undefined }, TEST_ID, reminderPicker()(coming.id), settings.translationLang);
+}
+
+/** Shows one alert after a few seconds, without touching the scheduled ones. */
+export async function showAlert(sample: NativeAlert, seconds: number): Promise<void> {
+  const alert = { ...sample, at: Date.now() + seconds * 1000, title: `Test • ${sample.title}` };
+  if (isNative()) {
+    await ensureChannel();
+    await NoorAlerts.show({ alert });
+  } else {
+    await LocalNotifications.schedule({ notifications: [toWebNotification(alert)] });
+  }
 }

@@ -8,10 +8,10 @@ interface MosqueArtworkProps {
 }
 
 const PALETTES = [
-  { bgA: '#0C4D40', bgB: '#1D7C68', dome: '#F2EFE6', accent: '#E8C97F', hill: '#08362D' },
-  { bgA: '#133C4A', bgB: '#216375', dome: '#EEF4F2', accent: '#E0BE74', hill: '#0B2831' },
-  { bgA: '#2D4838', bgB: '#4A7358', dome: '#F4F1E8', accent: '#E5C57B', hill: '#1B2E23' },
-  { bgA: '#1E3A34', bgB: '#336156', dome: '#F5EFE2', accent: '#D8B467', hill: '#122521' },
+  { bgA: '#262F6B', bgB: '#4C5BB0', dome: '#F2EFE6', accent: '#E8C97F', hill: '#1A2150' },
+  { bgA: '#173A5E', bgB: '#2F6A9A', dome: '#EEF2F8', accent: '#E0BE74', hill: '#0F2740' },
+  { bgA: '#43305F', bgB: '#7A5C9A', dome: '#F4F1E8', accent: '#E5C57B', hill: '#2C1F42' },
+  { bgA: '#2B3350', bgB: '#566289', dome: '#F5EFE2', accent: '#D8B467', hill: '#1B2136' },
   { bgA: '#293D4D', bgB: '#3D5F78', dome: '#EFF3F6', accent: '#E7C87E', hill: '#1A2833' }
 ];
 

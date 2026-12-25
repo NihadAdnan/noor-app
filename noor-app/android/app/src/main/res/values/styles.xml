@@ -18,8 +18,8 @@
 
     <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
         <item name="android:background">@drawable/splash</item>
-        <!-- Android 12+ system splash: Noor logo on the brand green. -->
-        <item name="windowSplashScreenBackground">#0B4A3C</item>
+        <!-- Android 12+ system splash: Noor logo on the brand indigo. -->
+        <item name="windowSplashScreenBackground">#262F6B</item>
         <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
         <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
     </style>

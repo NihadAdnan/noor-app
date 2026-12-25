@@ -4,6 +4,7 @@ import {
   Compass,
   Grid2x2,
   Home,
+  Library,
   LocateFixed,
   Moon,
   Pause,
@@ -16,6 +17,8 @@ import {
 import { App as CapApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 import { DhikrScreen } from './components/DhikrScreen';
+import type { DuaView } from './components/DuasPanel';
+import { HadithScreen } from './components/HadithScreen';
 import { MoreScreen, type MoreView } from './components/MoreScreen';
 import { MosquesScreen } from './components/MosquesScreen';
 import { QiblaScreen } from './components/QiblaScreen';
@@ -23,16 +26,19 @@ import { QuranScreen } from './components/QuranScreen';
 import { ShopScreen } from './components/Shop';
 import { TodayScreen } from './components/TodayScreen';
 import { PRESET_CITIES } from './data/islamicData';
+import type { HadithView, SavedHadith } from './lib/hadithApi';
 import { reverseGeocodeArea } from './lib/mosqueApi';
 import { requestAlertPermission, syncPrayerAlerts, type AlertStatus } from './lib/prayerAlerts';
 import { computePrayerSchedule, deviceTimeZone } from './lib/prayerUtils';
 import { clearOldQuranCache, getReciter, getSurahAudioUrl } from './lib/quranApi';
-import type { AppSettings, CityLocation, GpsPosition, TabId } from './types';
+import { useTasbih } from './lib/useTasbih';
+import type { AlertId, AppSettings, CityLocation, GpsPosition, TabId } from './types';
 
 const SETTINGS_KEY = 'noor_settings_v1';
 const BOOKMARKS_KEY = 'noor_bookmarks_v1';
 const LAST_READ_KEY = 'noor_last_read_v1';
-const TASBIH_KEY = 'noor_tasbih_v1';
+const HADITH_SAVED_KEY = 'noor_hadith_saved_v1';
+const HADITH_LAST_KEY = 'noor_hadith_last_v1';
 
 const DEFAULT_SETTINGS: AppSettings = {
   theme: 'light',
@@ -48,11 +54,14 @@ const DEFAULT_SETTINGS: AppSettings = {
   currency: 'BDT',
   prayerAlerts: {
     fajr: true,
-    sunrise: false,
+    sunrise: true,
     dhuhr: true,
     asr: true,
     maghrib: true,
-    isha: true
+    isha: true,
+    zawal: true,
+    sunset: true,
+    tahajjud: false
   }
 };
 
@@ -67,7 +76,8 @@ function loadJson<T>(key: string, fallback: T): T {
 
 export default function App() {
   const [tab, setTab] = useState<TabId>('today');
-  const [dhikrSubTab, setDhikrSubTab] = useState<'tasbih' | 'duas'>('tasbih');
+  const [dhikrSubTab, setDhikrSubTab] = useState<'tasbih' | 'duas'>('duas');
+  const [duaView, setDuaView] = useState<DuaView | null>(null);
   const [showMosques, setShowMosques] = useState(false);
   const [showShop, setShowShop] = useState(false);
   const [moreView, setMoreView] = useState<MoreView | null>(null);
@@ -75,6 +85,11 @@ export default function App() {
   const [settings, setSettings] = useState<AppSettings>(() => {
     const saved = loadJson<Partial<AppSettings>>(SETTINGS_KEY, {});
     const merged: AppSettings = { ...DEFAULT_SETTINGS, ...saved };
+    if (saved.prayerAlerts && saved.prayerAlerts.zawal === undefined) {
+      // Older versions had no forbidden-time alerts: switch them on once, unless all alerts were off
+      const on = Object.values(saved.prayerAlerts).some(Boolean);
+      merged.prayerAlerts = { ...saved.prayerAlerts, sunrise: on, zawal: on, sunset: on, tahajjud: false };
+    }
     if (!saved.locationMode) {
       // Older versions had no mode: a saved preset city means the user picked it by hand
       merged.locationMode = saved.location && saved.location.country !== 'GPS' ? 'manual' : 'gps';
@@ -98,9 +113,9 @@ export default function App() {
   const [lastRead, setLastRead] = useState<{ surahNumber: number; name: string } | null>(() =>
     loadJson<{ surahNumber: number; name: string } | null>(LAST_READ_KEY, null)
   );
-  const [tasbihState, setTasbihState] = useState<{ count: number; total: number }>(() =>
-    loadJson<{ count: number; total: number }>(TASBIH_KEY, { count: 0, total: 0 })
-  );
+  const [hadithView, setHadithView] = useState<HadithView | null>(null);
+  const [savedHadiths, setSavedHadiths] = useState<SavedHadith[]>(() => loadJson<SavedHadith[]>(HADITH_SAVED_KEY, []));
+  const [lastHadith, setLastHadith] = useState<HadithView | null>(() => loadJson<HadithView | null>(HADITH_LAST_KEY, null));
 
   const [now, setNow] = useState(() => new Date());
   const [locationModalOpen, setLocationModalOpen] = useState(false);
@@ -145,8 +160,12 @@ export default function App() {
   }, [lastRead]);
 
   useEffect(() => {
-    try { localStorage.setItem(TASBIH_KEY, JSON.stringify(tasbihState)); } catch { /* ignore */ }
-  }, [tasbihState]);
+    try { localStorage.setItem(HADITH_SAVED_KEY, JSON.stringify(savedHadiths)); } catch { /* ignore */ }
+  }, [savedHadiths]);
+
+  useEffect(() => {
+    try { localStorage.setItem(HADITH_LAST_KEY, JSON.stringify(lastHadith)); } catch { /* ignore */ }
+  }, [lastHadith]);
 
   // Prayer status only needs a coarse clock: the countdown component ticks every second by itself
   // and calls refreshNow() when a prayer time arrives.
@@ -233,11 +252,11 @@ export default function App() {
 
   // Keep scheduled prayer alerts in step with the settings, and roll the 7-day window
   // forward whenever the app comes back to the foreground.
-  const { location, calcMethod, madhab, prayerAlerts } = settings;
+  const { location, calcMethod, madhab, prayerAlerts, translationLang } = settings;
   useEffect(() => {
     let cancelled = false;
     const sync = () => {
-      syncPrayerAlerts({ location, calcMethod, madhab, prayerAlerts })
+      syncPrayerAlerts({ location, calcMethod, madhab, prayerAlerts, translationLang })
         .then(status => {
           if (!cancelled) setAlertStatus(status);
         })
@@ -253,7 +272,7 @@ export default function App() {
       window.clearTimeout(timer);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [location, calcMethod, madhab, prayerAlerts]);
+  }, [location, calcMethod, madhab, prayerAlerts, translationLang]);
 
   const schedule = useMemo(
     () => computePrayerSchedule(settings.location, settings.calcMethod, settings.madhab, now),
@@ -268,11 +287,13 @@ export default function App() {
   };
   useEffect(() => () => window.clearTimeout(toastTimer.current), []);
 
+  const tasbih = useTasbih(showToast);
+
   const updateSettings = (partial: Partial<AppSettings>) => {
     setSettings(prev => ({ ...prev, ...partial }));
   };
 
-  const handleToggleAlert = async (prayerId: string) => {
+  const handleToggleAlert = async (prayerId: AlertId) => {
     const label = prayerId.charAt(0).toUpperCase() + prayerId.slice(1);
     const turningOn = !settings.prayerAlerts[prayerId];
     if (turningOn) {
@@ -301,15 +322,30 @@ export default function App() {
     });
   };
 
+  const openHadithView = (view: HadithView | null) => {
+    setHadithView(view);
+    if (view?.chapter !== undefined) setLastHadith({ book: view.book, chapter: view.chapter });
+    window.scrollTo({ top: 0 });
+  };
+
+  const handleToggleSavedHadith = (item: SavedHadith) => {
+    const isSame = (s: SavedHadith) => s.book === item.book && s.key === item.key;
+    const exists = savedHadiths.some(isSame);
+    setSavedHadiths(prev => (exists ? prev.filter(s => !isSame(s)) : [item, ...prev]));
+    showToast(exists ? 'Removed from saved hadiths' : 'Hadith saved');
+  };
+
   const handleNavigate = (nextTab: TabId, sub?: string) => {
     setShowMosques(false);
     setShowShop(false);
-    if (nextTab === 'dhikr' && (sub === 'tasbih' || sub === 'duas')) {
-      setDhikrSubTab(sub);
+    if (nextTab === 'dhikr') {
+      setDhikrSubTab(sub === 'tasbih' ? 'tasbih' : 'duas');
+      setDuaView(null);
     }
+    if (nextTab === 'hadith') setHadithView(null);
     setTab(nextTab);
     window.scrollTo({ top: 0, behavior: 'smooth' });
-    if (nextTab === 'more') setMoreView(sub === 'zakat' ? 'zakat' : null);
+    if (nextTab === 'more') setMoreView(null);
   };
 
   const handleSelectCity = (city: CityLocation) => {
@@ -324,10 +360,10 @@ export default function App() {
     showToast(position ? 'Prayer times now follow your GPS location' : 'Could not access GPS — pick a city instead');
   };
 
-  const backState = useRef({ locationModalOpen, showMosques, showShop, tab, moreView });
+  const backState = useRef({ locationModalOpen, showMosques, showShop, tab, moreView, hadithView, duaView });
   useEffect(() => {
-    backState.current = { locationModalOpen, showMosques, showShop, tab, moreView };
-  }, [locationModalOpen, showMosques, showShop, tab, moreView]);
+    backState.current = { locationModalOpen, showMosques, showShop, tab, moreView, hadithView, duaView };
+  }, [locationModalOpen, showMosques, showShop, tab, moreView, hadithView, duaView]);
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
     const sub = CapApp.addListener('backButton', () => {
@@ -336,6 +372,12 @@ export default function App() {
       else if (s.showShop) setShowShop(false);
       else if (s.showMosques) setShowMosques(false);
       else if (s.tab === 'more' && s.moreView) setMoreView(null);
+      else if (s.tab === 'hadith' && s.hadithView) {
+        // Chapter → its book → all books
+        setHadithView(s.hadithView.chapter !== undefined ? { book: s.hadithView.book } : null);
+        window.scrollTo({ top: 0 });
+      }
+      else if (s.tab === 'dhikr' && s.duaView) setDuaView(null);
       else if (s.tab !== 'today') setTab('today');
       else void CapApp.exitApp();
     });
@@ -396,6 +438,7 @@ export default function App() {
   const navItems: Array<{ id: TabId; label: string; icon: typeof Home }> = [
     { id: 'today', label: 'Today', icon: Home },
     { id: 'quran', label: 'Quran', icon: BookOpen },
+    { id: 'hadith', label: 'Hadith', icon: Library },
     { id: 'qibla', label: 'Qibla', icon: Compass },
     { id: 'dhikr', label: 'Duas', icon: Sparkles },
     { id: 'more', label: 'More', icon: Grid2x2 }
@@ -415,13 +458,13 @@ export default function App() {
 
       {/* Desktop Sidebar */}
       <aside className="sidebar">
-        <div className="brand">
+        <button type="button" className="brand" onClick={() => handleNavigate('today')} aria-label="Noor, go to the home page">
           <img className="brand-mark" src="./icon.svg" alt="" />
-          <div>
-            <div className="brand-title">Noor</div>
-            <div className="brand-sub">Islamic Companion</div>
-          </div>
-        </div>
+          <span>
+            <span className="brand-title">Noor</span>
+            <span className="brand-sub">Islamic Companion</span>
+          </span>
+        </button>
 
         <nav className="sidebar-nav" aria-label="Main navigation">
           {navItems.map(item => {
@@ -457,7 +500,7 @@ export default function App() {
             style={{ width: '100%', justifyContent: 'space-between' }}
             onClick={() => updateSettings({ theme: settings.theme === 'light' ? 'dark' : 'light' })}
           >
-            <span>{settings.theme === 'light' ? 'Night Emerald' : 'Warm Light'}</span>
+            <span>{settings.theme === 'light' ? 'Dark mode' : 'Light mode'}</span>
             {settings.theme === 'light' ? <Moon size={15} /> : <Sun size={15} />}
           </button>
           <div className="text-xs faint" style={{ padding: '0 4px' }}>
@@ -470,10 +513,10 @@ export default function App() {
       <div className="main-area">
         {/* Mobile Top Bar */}
         <header className="mobile-header">
-          <div className="row" style={{ gap: 10 }}>
-            <img className="brand-mark" src="./icon.svg" alt="" style={{ width: 34, height: 34, borderRadius: 10 }} />
-            <span className="brand-title" style={{ fontSize: 17 }}>Noor</span>
-          </div>
+          <button type="button" className="brand" onClick={() => handleNavigate('today')} aria-label="Noor, go to the home page">
+            <img className="brand-mark" src="./icon.svg" alt="" />
+            <span className="brand-title">Noor</span>
+          </button>
           <div className="row" style={{ gap: 4 }}>
             <button
               className="btn-icon"
@@ -512,6 +555,7 @@ export default function App() {
             <>
               {tab === 'today' && (
                 <TodayScreen
+                  tasbih={tasbih}
                   settings={settings}
                   gpsStatus={gpsStatus}
                   gpsError={gpsError}
@@ -547,6 +591,18 @@ export default function App() {
                   }}
                 />
               )}
+              {tab === 'hadith' && (
+                <HadithScreen
+                  settings={settings}
+                  view={hadithView}
+                  lastRead={lastHadith}
+                  saved={savedHadiths}
+                  onViewChange={openHadithView}
+                  onToggleSaved={handleToggleSavedHadith}
+                  onUpdateSettings={updateSettings}
+                  onToast={showToast}
+                />
+              )}
               {tab === 'qibla' && (
                 <QiblaScreen
                   settings={settings}
@@ -556,10 +612,19 @@ export default function App() {
               {tab === 'dhikr' && (
                 <DhikrScreen
                   key={dhikrSubTab}
+                  settings={settings}
+                  duaView={duaView}
+                  onDuaViewChange={view => {
+                    setDuaView(view);
+                    window.scrollTo({ top: 0 });
+                  }}
+                  onUpdateSettings={updateSettings}
+                  onOpenHadith={view => {
+                    setTab('hadith');
+                    openHadithView(view);
+                  }}
                   initialSubTab={dhikrSubTab}
-                  tasbihCount={tasbihState.count}
-                  tasbihTotal={tasbihState.total}
-                  onUpdateTasbih={(count, total) => setTasbihState({ count, total })}
+                  tasbih={tasbih}
                   onToast={showToast}
                 />
               )}

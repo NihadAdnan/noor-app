@@ -1,7 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Compass, MapPin, Navigation } from 'lucide-react';
-import { getBearingLabel, getDistanceToMakkahKm, getMagneticDeclination, getQiblaBearing } from '../lib/prayerUtils';
-import type { AppSettings } from '../types';
+import { Compass, MapPin, Navigation, Sun } from 'lucide-react';
+import {
+  formatPrayerTime,
+  getBearingLabel,
+  getDistanceToMakkahKm,
+  getMagneticDeclination,
+  getQiblaBearing,
+  zonedYmd
+} from '../lib/prayerUtils';
+import { fetchSurahDetail } from '../lib/quranApi';
+import { getSunPosition, nextSunAlignment } from '../lib/sun';
+import type { AppSettings, AyahDetail } from '../types';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { ShopPromo } from './Shop';
 
@@ -18,6 +27,12 @@ const ALIGN_ENTER = 3;
 const ALIGN_EXIT = 7;
 
 const wrap180 = (deg: number) => ((deg % 360) + 540) % 360 - 180;
+
+/** "turn 82° left", for a turn given clockwise in degrees */
+function turnText(clockwise: number) {
+  const turn = Math.round(wrap180(clockwise));
+  return turn === 0 ? 'stay facing that way' : `turn ${Math.abs(turn)}° ${turn > 0 ? 'right' : 'left'}`;
+}
 
 function softHaptic() {
   if (Capacitor.getPlatform() === 'android') {
@@ -193,7 +208,8 @@ export function QiblaScreen({ settings, onOpenLocationModal }: QiblaScreenProps)
         }
         iosHandlerRef.current = handler;
         window.addEventListener('deviceorientation', handler, true);
-        setSource('web');
+        // Shown as live only once a reading arrives: laptops allow this without having a compass
+        setSource('waiting');
       }
     } catch {
       setSource('waiting');
@@ -201,6 +217,37 @@ export function QiblaScreen({ settings, onOpenLocationModal }: QiblaScreenProps)
   };
 
   const diff = wrap180(targetBearing - heading);
+  const live = sensorSource === 'native' || sensorSource === 'web';
+
+  // Laptops and some phones have no compass, so nothing ever arrives
+  const [waited, setWaited] = useState(false);
+  useEffect(() => {
+    if (sensorSource !== 'waiting') return;
+    const timer = window.setTimeout(() => setWaited(true), 3000);
+    return () => window.clearTimeout(timer);
+  }, [sensorSource]);
+
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const { lat, lng, timeZone: zone } = settings.location;
+  const sun = getSunPosition(now, lat, lng);
+  const sunTurn = wrap180(targetBearing - sun.azimuth);
+  const alignment = useMemo(() => nextSunAlignment(now, lat, lng, targetBearing), [now, lat, lng, targetBearing]);
+  const alignmentDay = alignment && zonedYmd(alignment.time, zone).d === zonedYmd(now, zone).d ? 'today' : 'tomorrow';
+
+  const [verse, setVerse] = useState<AyahDetail | null>(null);
+  useEffect(() => {
+    let mounted = true;
+    fetchSurahDetail(2).then(detail => {
+      if (mounted && !detail.isOfflineFallback) setVerse(detail.ayahs.find(a => a.numberInSurah === 144) ?? null);
+    });
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   // Precompute compass dial tick marks (every 5°, major every 30°)
   const ticks = useMemo(() => {
@@ -215,7 +262,7 @@ export function QiblaScreen({ settings, onOpenLocationModal }: QiblaScreenProps)
     sensorSource === 'needs-permission'
       ? 'Tap below to enable compass'
       : sensorSource === 'waiting'
-        ? 'Starting live compass sensor…'
+        ? (waited ? 'No compass on this device' : 'Starting compass…')
         : aligned
           ? 'Aligned with the Qibla'
           : diff > 0
@@ -236,66 +283,50 @@ export function QiblaScreen({ settings, onOpenLocationModal }: QiblaScreenProps)
         </button>
       </div>
 
-      {/* Live Alignment Status Pill */}
-      <div style={{ display: 'flex', justifyContent: 'center' }}>
-        <div
-          className="pill"
-          style={{
-            padding: '9px 18px',
-            fontSize: 13,
-            fontWeight: 700,
-            transition: 'background 0.2s ease, color 0.2s ease',
-            background: aligned ? 'var(--primary)' : 'var(--gold-soft)',
-            color: aligned ? 'var(--primary-text)' : 'var(--gold)',
-            borderColor: aligned ? 'var(--primary)' : 'transparent'
-          }}
-        >
-          <Navigation size={14} />
-          <span>{statusText}</span>
-        </div>
-      </div>
+      <div className="qibla-layout">
+        <section className="card qibla-dial-card" aria-label="Compass">
+          <div
+            className="pill"
+            role="status"
+            style={{
+              padding: '9px 18px',
+              fontSize: 13,
+              fontWeight: 700,
+              transition: 'background 0.2s ease, color 0.2s ease',
+              background: aligned ? 'var(--primary)' : 'var(--gold-soft)',
+              color: aligned ? 'var(--primary-text)' : 'var(--gold)',
+              borderColor: aligned ? 'var(--primary)' : 'transparent'
+            }}
+          >
+            <Navigation size={14} />
+            <span>{statusText}</span>
+          </div>
 
-      {sensorSource === 'needs-permission' && (
-        <div style={{ display: 'flex', justifyContent: 'center' }}>
-          <button className="btn btn-primary" onClick={requestIosPermission}>
-            <Compass size={16} /> Enable Compass
-          </button>
-        </div>
-      )}
+          {sensorSource === 'needs-permission' && (
+            <button className="btn btn-primary" onClick={requestIosPermission}>
+              <Compass size={16} /> Enable Compass
+            </button>
+          )}
 
-      {/* Real-time Hardware Compass Dial */}
-      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
-        {/* Fixed top notch showing where the phone is pointing */}
-        <div
-          aria-hidden="true"
-          style={{
-            width: 0,
-            height: 0,
-            borderLeft: '8px solid transparent',
-            borderRight: '8px solid transparent',
-            borderTop: `12px solid ${aligned ? 'var(--primary)' : 'var(--gold)'}`,
-            marginBottom: -4,
-            transition: 'border-top-color 0.2s ease'
-          }}
-        />
-
-        <div
-          className="card"
-          style={{
-            width: 300,
-            height: 300,
-            borderRadius: '50%',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            borderWidth: 2.5,
-            borderColor: aligned ? 'var(--primary)' : 'var(--border)',
-            boxShadow: aligned
-              ? '0 0 0 6px var(--primary-soft), var(--shadow-md)'
-              : 'var(--shadow-md)',
-            transition: 'border-color 0.35s ease, box-shadow 0.45s ease'
-          }}
-        >
+          {/* Fixed top notch showing where the phone is pointing */}
+          <div
+            aria-hidden="true"
+            style={{
+              borderLeft: '8px solid transparent',
+              borderRight: '8px solid transparent',
+              borderTop: `12px solid ${aligned ? 'var(--primary)' : 'var(--gold)'}`,
+              marginBottom: -8,
+              transition: 'border-top-color 0.2s ease'
+            }}
+          />
+          <div
+            className="qibla-dial"
+            style={{
+              border: `2.5px solid ${aligned ? 'var(--primary)' : 'var(--border)'}`,
+              boxShadow: aligned ? '0 0 0 6px var(--primary-soft), var(--shadow-md)' : 'var(--shadow-md)',
+              transition: 'border-color 0.35s ease, box-shadow 0.45s ease'
+            }}
+          >
           <svg viewBox="0 0 280 280" style={{ width: '100%', height: '100%' }}>
             <circle cx="140" cy="140" r="126" fill="none" stroke="currentColor" strokeOpacity="0.1" strokeWidth="1" />
             <circle cx="140" cy="140" r="96" fill="none" stroke="currentColor" strokeOpacity="0.08" strokeWidth="1" strokeDasharray="3 5" />
@@ -320,6 +351,14 @@ export function QiblaScreen({ settings, onOpenLocationModal }: QiblaScreenProps)
               <text x="234" y="145" textAnchor="middle" fontSize="13" fontWeight="600" fill="currentColor" opacity="0.55">E</text>
               <text x="140" y="242" textAnchor="middle" fontSize="13" fontWeight="600" fill="currentColor" opacity="0.55">S</text>
               <text x="46" y="145" textAnchor="middle" fontSize="13" fontWeight="600" fill="currentColor" opacity="0.55">W</text>
+
+              {/* The sun, where it stands now */}
+              {sun.altitude > 0 && (
+                <g transform={`rotate(${sun.azimuth}, 140, 140)`}>
+                  <circle cx="140" cy="74" r="13" fill="#E8A33D" opacity="0.22" />
+                  <circle cx="140" cy="74" r="7.5" fill="#E8A33D" />
+                </g>
+              )}
             </g>
 
             {/* Qibla Pointer Needle + Kaaba Badge */}
@@ -338,44 +377,32 @@ export function QiblaScreen({ settings, onOpenLocationModal }: QiblaScreenProps)
                 fill={aligned ? 'var(--primary)' : 'var(--gold)'}
               />
               {/* Kaaba icon */}
-              <rect x="129" y="64" width="22" height="22" rx="3.5" fill="#161D1B" stroke="#E8C97F" strokeWidth="1.8" />
+              <rect x="129" y="64" width="22" height="22" rx="3.5" fill="#171C30" stroke="#E8C97F" strokeWidth="1.8" />
               <line x1="130" y1="71" x2="150" y2="71" stroke="#E8C97F" strokeWidth="2" />
             </g>
 
             {/* Center Pivot */}
             <circle cx="140" cy="140" r="9" fill="var(--surface)" stroke={aligned ? 'var(--primary)' : 'var(--gold)'} strokeWidth="3.2" />
           </svg>
-        </div>
+          </div>
 
-        <p className="text-xs faint" style={{ margin: '4px 0 0', textAlign: 'center' }}>
-          Hold phone flat • Move in a figure-8 to calibrate if compass feels off
-        </p>
-        <p className="text-xs faint" style={{ margin: 0, textAlign: 'center' }}>
-          True north • corrected for {Math.abs(declination).toFixed(1)}° magnetic declination {declination >= 0 ? 'E' : 'W'}
-        </p>
-      </div>
+          <p className="text-xs muted" style={{ margin: 0, textAlign: 'center', lineHeight: 1.6 }}>
+            {live
+              ? <>Hold the phone flat. Move it in a figure-8 if the compass feels off.<br />True north, corrected for {Math.abs(declination).toFixed(1)}° magnetic declination {declination >= 0 ? 'E' : 'W'}.</>
+              : 'North is at the top. The Kaaba marks the Qibla.'}
+            {sun.altitude > 0 && ' The orange dot is the sun now.'}
+          </p>
+        </section>
 
-      <ShopPromo
-        category="prayer-essentials"
-        title="Prayer mats & travel mats"
-        subtitle="Padded velvet, pocket mats with compass"
-        placement="qibla"
-      />
-
+        <div className="qibla-side">
       {/* Clean Compass Metrics */}
       <div
-        className="card"
-        style={{
-          padding: 16,
-          display: 'grid',
-          gridTemplateColumns: 'repeat(3, 1fr)',
-          gap: 10
-        }}
+        className="card qibla-metrics"
       >
         <div style={{ textAlign: 'center', padding: '10px 6px', borderRadius: 12, background: 'var(--bg)' }}>
           <div className="text-xs muted">Heading</div>
           <div className="tabular-nums fw-700" style={{ fontSize: 18, marginTop: 4 }}>
-            {sensorSource === 'waiting' || sensorSource === 'needs-permission'
+            {!live
               ? '—'
               : `${Math.round(heading)}° ${getBearingLabel(heading)}`}
           </div>
@@ -393,6 +420,56 @@ export function QiblaScreen({ settings, onOpenLocationModal }: QiblaScreenProps)
           </div>
         </div>
       </div>
+
+          <section className="card qibla-guide">
+            <h2 className="fw-700" style={{ margin: 0, fontSize: 16 }}>Find it without a compass</h2>
+            <div className="qibla-way">
+              <span className="qibla-way-icon"><Navigation size={17} /></span>
+              <div>
+                <div className="fw-600">From north</div>
+                <p className="muted">{`Face north, then ${turnText(targetBearing)}.`}</p>
+              </div>
+            </div>
+            <div className="qibla-way">
+              <span className="qibla-way-icon"><Sun size={17} /></span>
+              <div>
+                <div className="fw-600">From the sun</div>
+                <p className="muted">
+                  {sun.altitude <= 0
+                    ? 'The sun is down now.'
+                    : sun.altitude > 75
+                      ? 'The sun is almost overhead now, too high to show a direction.'
+                      : Math.abs(sunTurn) < 3
+                        ? 'The sun is in the direction of the Qibla right now.'
+                        : `The sun is in the ${getBearingLabel(sun.azimuth)} now. Face its side of the sky, then ${turnText(sunTurn)}.`}
+                </p>
+                {alignment && (
+                  <p className="muted">
+                    {`At ${formatPrayerTime(alignment.time, zone)} ${alignmentDay}, ${alignment.by === 'sun' ? 'the sun stands exactly towards the Qibla' : 'shadows point exactly to the Qibla'}.`}
+                  </p>
+                )}
+                <p className="text-xs faint" style={{ marginTop: 4 }}>Never look straight at the sun.</p>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+
+      {verse && (
+        <section className="card qibla-verse" aria-label="Quran 2:144">
+          <div className="text-xs fw-600" style={{ color: 'var(--gold)' }}>The Qibla in the Quran • Al-Baqarah 2:144</div>
+          <p className="ayah-arabic" lang="ar" style={{ fontSize: 22, margin: '10px 0 12px' }}>{verse.arabic}</p>
+          {settings.translationLang !== 'bn' && <p className="text-sm" style={{ margin: 0, lineHeight: 1.7 }}>{verse.english}</p>}
+          {settings.translationLang !== 'en' && verse.bangla && <p className="text-sm" lang="bn" style={{ margin: '8px 0 0', lineHeight: 1.7 }}>{verse.bangla}</p>}
+        </section>
+      )}
+
+      <ShopPromo
+        category="prayer-essentials"
+        title="Prayer mats & travel mats"
+        subtitle="Padded velvet, pocket mats with compass"
+        placement="qibla"
+      />
     </div>
   );
 }

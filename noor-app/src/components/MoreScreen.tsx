@@ -10,17 +10,19 @@ import {
   Moon,
   Palette,
   Scale,
-  Search,
   ShoppingBag,
   Sparkles,
   Sun,
   Timer
 } from 'lucide-react';
-import { ISLAMIC_EVENTS, NAMES_OF_ALLAH } from '../data/islamicData';
+import { ISLAMIC_EVENTS } from '../data/islamicData';
 import { APP_VERSION } from '../lib/appInfo';
 import { DAYS_AHEAD, openExactAlarmSettings, requestAlertPermission, sendTestAlert, type AlertStatus } from '../lib/prayerAlerts';
-import { effectiveHijriOffset, formatHijriDate, getHijriParts, getUpcomingIslamicEvents } from '../lib/prayerUtils';
+import { effectiveHijriOffset, formatHijriDate, getUpcomingIslamicEvents } from '../lib/prayerUtils';
 import type { AppSettings, CalcMethodId } from '../types';
+import { CalendarTool } from './CalendarTool';
+import { NamesTool } from './NamesTool';
+import { ZakatTool } from './ZakatTool';
 
 export type MoreView = 'calendar' | 'zakat' | 'names';
 
@@ -36,15 +38,6 @@ interface MoreScreenProps {
   onOpenShop: () => void;
 }
 
-const DAY_FORMAT: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' };
-
-const CURRENCY_SYMBOLS: Record<AppSettings['currency'], string> = {
-  BDT: '৳',
-  USD: '$',
-  GBP: '£',
-  SAR: 'SAR '
-};
-
 const CALC_METHODS: Array<{ id: CalcMethodId; label: string }> = [
   { id: 'Karachi', label: 'Karachi (Univ. of Islamic Sciences)' },
   { id: 'MWL', label: 'Muslim World League' },
@@ -58,7 +51,7 @@ export function MoreScreen(props: MoreScreenProps) {
   const back = () => onViewChange(null);
   if (view === 'calendar') return <SubPage title="Islamic Calendar" onBack={back}><CalendarTool {...props} /></SubPage>;
   if (view === 'zakat') return <SubPage title="Zakat Calculator" onBack={back}><ZakatTool {...props} /></SubPage>;
-  if (view === 'names') return <SubPage title="99 Names of Allah" onBack={back}><NamesTool /></SubPage>;
+  if (view === 'names') return <SubPage title="99 Names of Allah" onBack={back}><NamesTool {...props} /></SubPage>;
   return <MoreHome {...props} />;
 }
 
@@ -103,7 +96,7 @@ function MoreHome({
 
   const testAlert = async () => {
     try {
-      const permission = await sendTestAlert(5);
+      const permission = await sendTestAlert(settings);
       onToast(
         permission === 'granted'
           ? 'Test alert in 5 seconds — lock your phone to see it'
@@ -147,7 +140,7 @@ function MoreHome({
             title="Islamic Calendar"
             subtitle={
               nextEvent
-                ? `${nextEvent.name} • ${nextEvent.daysAway === 0 ? 'today' : nextEvent.daysAway === 1 ? 'tomorrow' : `in ${nextEvent.daysAway} days`}`
+                ? `${nextEvent.name} • ${nextEvent.startsIn <= 0 ? (nextEvent.night && nextEvent.startsIn === 0 ? 'tonight' : 'today') : nextEvent.startsIn === 1 ? 'tomorrow' : `in ${nextEvent.startsIn} days`}`
                 : 'Upcoming dates'
             }
             onClick={() => onViewChange('calendar')}
@@ -257,145 +250,6 @@ function MoreHome({
 }
 
 /* ---------------------------------------------------------------- tools */
-
-function CalendarTool({ settings }: MoreScreenProps) {
-  const tz = settings.location.timeZone;
-  const hijriOffset = effectiveHijriOffset(settings.hijriOffset, settings.location);
-  const [today] = useState(() => new Date());
-  const hijriYear = getHijriParts(today, hijriOffset, tz)?.year;
-  const events = useMemo(() => getUpcomingIslamicEvents(ISLAMIC_EVENTS, today, hijriOffset, tz), [today, hijriOffset, tz]);
-  return (
-    <section className="card" style={{ padding: 20 }}>
-      <div className="section-heading">
-        <h2>Today: {formatHijriDate(today, hijriOffset, tz)}</h2>
-        {hijriYear && <span className="pill pill-primary" style={{ fontSize: 11 }}>{hijriYear} AH</span>}
-      </div>
-      <div className="stack-sm">
-        {events.map(ev => (
-          <div key={ev.name} className="row-between" style={{ padding: '10px 12px', borderRadius: 12, background: 'var(--bg)' }}>
-            <div>
-              <div className="fw-600 text-sm">{ev.name}</div>
-              <div className="text-xs muted">{ev.hijri}</div>
-            </div>
-            <div style={{ textAlign: 'right' }}>
-              <div className="text-xs fw-600 tabular-nums" style={{ color: 'var(--gold)' }}>
-                ~{ev.date.toLocaleDateString('en-US', { ...DAY_FORMAT, ...(tz ? { timeZone: tz } : {}) })}
-              </div>
-              <div className="text-xs faint">
-                {ev.daysAway === 0 ? 'Today' : ev.daysAway === 1 ? 'Tomorrow' : `in ${ev.daysAway} days`}
-              </div>
-            </div>
-          </div>
-        ))}
-      </div>
-      <p className="text-xs faint" style={{ margin: '10px 0 0' }}>
-        Dates depend on moon sighting and may shift by a day. You can adjust the Hijri date in More → Calendar.
-      </p>
-    </section>
-  );
-}
-
-function ZakatTool({ settings, onUpdateSettings }: MoreScreenProps) {
-  const [savings, setSavings] = useState(250000);
-  const [debts, setDebts] = useState(0);
-  const [nisab, setNisab] = useState(0);
-  const netZakatable = Math.max(0, savings - debts);
-  const belowNisab = nisab > 0 && netZakatable < nisab;
-  const zakatDue = belowNisab ? 0 : Math.round(netZakatable * 0.025);
-  const sym = CURRENCY_SYMBOLS[settings.currency];
-
-  const field = (label: string, value: number, set: (n: number) => void, placeholder?: string) => (
-    <label className="stack-sm" style={{ gap: 6 }}>
-      <span className="text-xs muted fw-600">{label}</span>
-      <input
-        type="number"
-        inputMode="decimal"
-        min={0}
-        className="input-field tabular-nums"
-        value={placeholder ? value || '' : value}
-        placeholder={placeholder}
-        onChange={e => set(Math.max(0, Number(e.target.value) || 0))}
-      />
-    </label>
-  );
-
-  return (
-    <section className="card stack-md" style={{ padding: 20 }}>
-      <div className="section-heading" style={{ marginBottom: 0 }}>
-        <h2>2.5% of your net savings</h2>
-        <select
-          className="input-field"
-          style={{ width: 'auto', padding: '5px 10px', fontSize: 12 }}
-          value={settings.currency}
-          onChange={e => onUpdateSettings({ currency: e.target.value as AppSettings['currency'] })}
-          aria-label="Currency"
-        >
-          <option value="BDT">BDT (৳)</option>
-          <option value="USD">USD ($)</option>
-          <option value="GBP">GBP (£)</option>
-          <option value="SAR">SAR</option>
-        </select>
-      </div>
-      <div className="stack-sm">
-        {field(`Cash, savings, gold & investments (${sym.trim()})`, savings, setSavings)}
-        {field(`Immediate debts / liabilities (${sym.trim()})`, debts, setDebts)}
-        {field(`Nisab threshold today (${sym.trim()}, optional)`, nisab, setNisab, 'Value of 612.36 g silver or 87.48 g gold')}
-      </div>
-      <div className="row-between" style={{ padding: '14px 16px', borderRadius: 12, background: 'var(--primary-soft)' }}>
-        <div>
-          <div className="text-xs" style={{ color: 'var(--primary)' }}>Estimated Zakat due</div>
-          <div className="text-xs muted">
-            {belowNisab
-              ? 'Below nisab: no Zakat is due'
-              : `Net assets: ${sym}${netZakatable.toLocaleString()}${nisab ? '' : ' • add nisab to check'}`}
-          </div>
-        </div>
-        <div className="tabular-nums fw-700" style={{ fontSize: 22, color: 'var(--primary)' }}>
-          {sym}{zakatDue.toLocaleString()}
-        </div>
-      </div>
-      <p className="text-xs faint" style={{ margin: 0 }}>An estimate only. Ask a scholar about your own situation.</p>
-    </section>
-  );
-}
-
-function NamesTool() {
-  const [query, setQuery] = useState('');
-  const q = query.trim().toLowerCase();
-  const names = NAMES_OF_ALLAH.filter(
-    n => !q || n.transliteration.toLowerCase().includes(q) || n.meaning.toLowerCase().includes(q) || n.bangla.toLowerCase().includes(q)
-  );
-  return (
-    <div className="stack-md">
-      <div style={{ position: 'relative' }}>
-        <Search size={15} style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-faint)' }} />
-        <input
-          className="input-field"
-          style={{ paddingLeft: 36 }}
-          placeholder="Search by name or meaning…"
-          value={query}
-          onChange={e => setQuery(e.target.value)}
-          aria-label="Search names"
-        />
-      </div>
-      <p className="text-xs muted" style={{ margin: 0 }}>{NAMES_OF_ALLAH.length} of the 99 Names, with English & Bangla meanings</p>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 10 }}>
-        {names.map(n => (
-          <div
-            key={n.number}
-            style={{ padding: '14px 12px', borderRadius: 14, background: 'var(--surface)', border: '1px solid var(--border-subtle)', textAlign: 'center' }}
-          >
-            <div className="font-arabic" style={{ fontSize: 24, color: 'var(--primary)', lineHeight: 1.4 }}>{n.arabic}</div>
-            <div className="fw-700 text-sm" style={{ marginTop: 4 }}>{n.transliteration}</div>
-            <div className="text-xs muted" style={{ marginTop: 2 }}>{n.meaning}</div>
-            <div className="text-xs faint" style={{ marginTop: 2 }}>{n.bangla}</div>
-          </div>
-        ))}
-      </div>
-      {names.length === 0 && <p className="text-sm muted" style={{ margin: 0 }}>No names match “{query}”.</p>}
-    </div>
-  );
-}
 
 /* ---------------------------------------------------------------- building blocks */
 

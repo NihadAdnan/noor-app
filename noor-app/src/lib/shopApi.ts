@@ -122,7 +122,7 @@ export function withAppTracking(url: string, placement: ShopPlacement): string {
 export async function openInStore(pathOrUrl: string, placement: ShopPlacement) {
   const url = withAppTracking(pathOrUrl.startsWith('http') ? pathOrUrl : `${STORE_URL}${pathOrUrl}`, placement);
   if (Capacitor.isNativePlatform()) {
-    await Browser.open({ url, toolbarColor: '#0F5C4D', presentationStyle: 'popover' });
+    await Browser.open({ url, toolbarColor: '#262F6B', presentationStyle: 'popover' });
   } else {
     window.open(url, '_blank', 'noopener');
   }

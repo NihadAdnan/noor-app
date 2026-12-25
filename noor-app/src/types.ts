@@ -1,4 +1,4 @@
-export type TabId = 'today' | 'quran' | 'qibla' | 'dhikr' | 'more';
+export type TabId = 'today' | 'quran' | 'hadith' | 'qibla' | 'dhikr' | 'more';
 export type ThemeMode = 'light' | 'dark';
 export type CalcMethodId = 'Karachi' | 'MWL' | 'ISNA' | 'Egypt' | 'UmmAlQura';
 export type MadhabId = 'Hanafi' | 'Shafi';
@@ -34,8 +34,11 @@ export interface AppSettings {
   reciter: string;
   showTransliteration: boolean;
   currency: 'BDT' | 'USD' | 'GBP' | 'SAR';
-  prayerAlerts: Record<string, boolean>;
+  prayerAlerts: Partial<Record<AlertId, boolean>>;
 }
+
+/** Everything a reminder can be set for: the prayer times, the forbidden times and Tahajjud */
+export type AlertId = PrayerItem['id'] | 'zawal' | 'sunset' | 'tahajjud';
 
 export interface PrayerItem {
   id: 'fajr' | 'sunrise' | 'dhuhr' | 'asr' | 'maghrib' | 'isha';
@@ -68,15 +71,24 @@ export interface SurahDetail {
   isOfflineFallback?: boolean;
 }
 
+export type DuaCategory =
+  | 'morning' | 'sleep' | 'prayer' | 'daily' | 'travel' | 'hardship' | 'forgive' | 'family' | 'guidance';
+
 export interface DuaItem {
   id: string;
-  category: 'Morning & Evening' | 'Meals' | 'Sleep' | 'Travel' | 'Protection' | 'Guidance';
+  category: DuaCategory;
   title: string;
   arabic: string;
   transliteration: string;
   english: string;
   bangla: string;
   reference: string;
+  /** Grade of the hadith (not set for Quran duas) */
+  grade?: string;
+  /** When or how often to say it */
+  when?: string;
+  /** The hadith in the bundled library */
+  hadith?: { book: string; chapter: number; target: string };
 }
 
 export interface TasbihPreset {
@@ -86,6 +98,10 @@ export interface TasbihPreset {
   meaning: string;
   banglaMeaning: string;
   defaultGoal: number;
+  /** What an authentic hadith says about it */
+  virtue: string;
+  reference: string;
+  hadith: { book: string; chapter: number; target: string };
 }
 
 export interface NameOfAllah {
@@ -94,6 +110,8 @@ export interface NameOfAllah {
   transliteration: string;
   meaning: string;
   bangla: string;
+  /** Verse where the name itself describes Allah, e.g. '59:22' */
+  quran?: string;
 }
 
 export interface MosqueItem {

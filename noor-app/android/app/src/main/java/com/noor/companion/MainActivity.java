@@ -44,16 +44,18 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
     protected void onCreate(Bundle savedInstanceState) {
         // Local plugin the web app uses to switch the compass on/off (see NoorCompassPlugin)
         registerPlugin(NoorCompassPlugin.class);
+        // Prayer alerts with a picture (see NoorAlertsPlugin)
+        registerPlugin(NoorAlertsPlugin.class);
         super.onCreate(savedInstanceState);
 
         // Keep content clear of status bar, camera cutout, and navigation bar on Android 15/16+
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
-        getWindow().setStatusBarColor(Color.parseColor("#0F5C4D"));
-        getWindow().setNavigationBarColor(Color.parseColor("#0D1715"));
+        getWindow().setStatusBarColor(Color.parseColor("#262F6B"));
+        getWindow().setNavigationBarColor(Color.parseColor("#0E1120"));
 
         View rootView = findViewById(android.R.id.content);
         if (rootView != null) {
-            rootView.setBackgroundColor(Color.parseColor("#0F5C4D"));
+            rootView.setBackgroundColor(Color.parseColor("#262F6B"));
             ViewCompat.setOnApplyWindowInsetsListener(rootView, (view, windowInsets) -> {
                 Insets bars = windowInsets.getInsets(
                     WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()

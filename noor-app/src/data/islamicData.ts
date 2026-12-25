@@ -1,5 +1,5 @@
 import type { IslamicEventDef } from '../lib/prayerUtils';
-import type { CityLocation, DuaItem, NameOfAllah, SurahDetail, SurahSummary, TasbihPreset } from '../types';
+import type { CityLocation, SurahDetail, SurahSummary, TasbihPreset } from '../types';
 
 export const PRESET_CITIES: CityLocation[] = [
   { name: 'Dhaka', country: 'Bangladesh', lat: 23.8103, lng: 90.4125, timeZone: 'Asia/Dhaka' },
@@ -67,7 +67,10 @@ export const TASBIH_PRESETS: TasbihPreset[] = [
     arabic: 'سُبْحَانَ اللَّهِ',
     meaning: 'Glory be to Allah',
     banglaMeaning: 'আল্লাহ পবিত্র',
-    defaultGoal: 33
+    defaultGoal: 33,
+    virtue: 'The Prophet ﷺ said that the phrases dearest to Allah are four: SubhanAllah, Alhamdulillah, La ilaha illallah and Allahu Akbar.',
+    reference: 'Sahih Muslim 2137a',
+    hadith: { book: 'muslim', chapter: 38, target: '2137a' }
   },
   {
     id: 'alhamdulillah',
@@ -75,7 +78,10 @@ export const TASBIH_PRESETS: TasbihPreset[] = [
     arabic: 'الْحَمْدُ لِلَّهِ',
     meaning: 'All praise is due to Allah',
     banglaMeaning: 'সমস্ত প্রশংসা আল্লাহর জন্য',
-    defaultGoal: 33
+    defaultGoal: 33,
+    virtue: 'The Prophet ﷺ said that the phrases dearest to Allah are four: SubhanAllah, Alhamdulillah, La ilaha illallah and Allahu Akbar.',
+    reference: 'Sahih Muslim 2137a',
+    hadith: { book: 'muslim', chapter: 38, target: '2137a' }
   },
   {
     id: 'allahuakbar',
@@ -83,7 +89,10 @@ export const TASBIH_PRESETS: TasbihPreset[] = [
     arabic: 'اللَّهُ أَكْبَرُ',
     meaning: 'Allah is the Greatest',
     banglaMeaning: 'আল্লাহ সর্বশ্রেষ্ঠ',
-    defaultGoal: 34
+    defaultGoal: 34,
+    virtue: 'The Prophet ﷺ said that the phrases dearest to Allah are four: SubhanAllah, Alhamdulillah, La ilaha illallah and Allahu Akbar.',
+    reference: 'Sahih Muslim 2137a',
+    hadith: { book: 'muslim', chapter: 38, target: '2137a' }
   },
   {
     id: 'astaghfirullah',
@@ -91,145 +100,68 @@ export const TASBIH_PRESETS: TasbihPreset[] = [
     arabic: 'أَسْتَغْفِرُ اللَّهَ',
     meaning: 'I seek forgiveness from Allah',
     banglaMeaning: 'আমি আল্লাহর কাছে ক্ষমা প্রার্থনা করছি',
-    defaultGoal: 99
+    defaultGoal: 100,
+    virtue: 'The Prophet ﷺ told people to turn to Allah in repentance, and said that he himself did so a hundred times a day.',
+    reference: 'Sahih Muslim 2702b',
+    hadith: { book: 'muslim', chapter: 48, target: '2702b' }
   },
   {
     id: 'salawat',
     label: 'Durood / Salawat',
     arabic: 'اللَّهُمَّ صَلِّ عَلَىٰ مُحَمَّدٍ',
     meaning: 'O Allah, send blessings upon Muhammad',
-    banglaMeaning: 'হে আল্লাহ, মুহাম্মদ (সা.)-এর ওপর দরুদ ও শান্তি বর্ষণ করুন',
-    defaultGoal: 100
-  }
-];
-
-export const DUAS_DATA: DuaItem[] = [
-  {
-    id: 'dua-morning',
-    category: 'Morning & Evening',
-    title: 'Gratitude in the Morning',
-    arabic: 'الْحَمْدُ لِلَّهِ الَّذِي أَحْيَانَا بَعْدَ مَا أَمَاتَنَا وَإِلَيْهِ النُّشُورُ',
-    transliteration: 'Alhamdu lillahil-ladhi ahyana ba\'da ma amatana wa ilayhin-nushur',
-    english: 'All praise is for Allah who gave us life after having taken it from us and unto Him is the resurrection.',
-    bangla: 'সমস্ত প্রশংসা আল্লাহর জন্য যিনি আমাদেরকে মৃত্যুর পর পুনরায় জীবন দান করেছেন এবং তাঁরই দিকে আমাদের পুনরুত্থান।',
-    reference: 'Sahih al-Bukhari 6312'
+    banglaMeaning: 'হে আল্লাহ, মুহাম্মাদ (সা.)-এর ওপর রহমত বর্ষণ করুন',
+    defaultGoal: 100,
+    virtue: 'Whoever sends one blessing on the Prophet ﷺ, Allah blesses that person ten times.',
+    reference: 'Sahih Muslim 408',
+    hadith: { book: 'muslim', chapter: 4, target: '408' }
   },
   {
-    id: 'dua-eating',
-    category: 'Meals',
-    title: 'Before Eating',
-    arabic: 'بِسْمِ اللَّهِ',
-    transliteration: 'Bismillah',
-    english: 'In the name of Allah. (If forgotten at the start: Bismillahi awwalahu wa akhirahu.)',
-    bangla: 'আল্লাহর নামে শুরু করছি। (ভুলে গেলে: বিসমিল্লাহি আউয়ালাহু ওয়া আখিরাহু।)',
-    reference: 'Sunan Abi Dawud 3767'
+    id: 'bihamdihi',
+    label: 'SubhanAllahi wa bihamdihi',
+    arabic: 'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ',
+    meaning: 'Glory and praise be to Allah',
+    banglaMeaning: 'আল্লাহ পবিত্র এবং সমস্ত প্রশংসা তাঁরই',
+    defaultGoal: 100,
+    virtue: 'Whoever says it a hundred times in a day has their sins forgiven, even if they are as much as the foam of the sea.',
+    reference: 'Sahih al-Bukhari 6405',
+    hadith: { book: 'bukhari', chapter: 80, target: '6405' }
   },
   {
-    id: 'dua-after-eating',
-    category: 'Meals',
-    title: 'After Eating',
-    arabic: 'الْحَمْدُ لِلَّهِ الَّذِي أَطْعَمَنِي هَٰذَا وَرَزَقَنِيهِ مِنْ غَيْرِ حَوْلٍ مِنِّي وَلَا قُوَّةٍ',
-    transliteration: 'Alhamdu lillahil-ladhi at\'amani hadha wa razaqanihi min ghayri hawlin minni wa la quwwah',
-    english: 'All praise is due to Allah who has given me this food and sustained me with it without any effort or power on my part.',
-    bangla: 'সমস্ত প্রশংসা আল্লাহর জন্য যিনি আমাকে এই খাবার খাইয়েছেন এবং আমার কোনো শক্তি ও সামর্থ্য ছাড়াই আমাকে রিজিক দান করেছেন।',
-    reference: 'Jami` at-Tirmidhi 3458'
+    id: 'tahlil',
+    label: 'La ilaha illallah',
+    arabic: 'لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ',
+    meaning: 'There is no god but Allah alone, without partner. His is the dominion and the praise, and He has power over all things',
+    banglaMeaning: 'আল্লাহ ছাড়া কোনো ইলাহ নেই, তিনি একক, তাঁর কোনো শরিক নেই; রাজত্ব ও প্রশংসা তাঁরই এবং তিনি সবকিছুর ওপর ক্ষমতাবান',
+    defaultGoal: 100,
+    virtue: 'Saying it a hundred times in a day brings a reward like freeing ten slaves, a hundred good deeds written, a hundred bad deeds erased, and protection from Satan until evening.',
+    reference: 'Sahih al-Bukhari 6403',
+    hadith: { book: 'bukhari', chapter: 80, target: '6403' }
   },
   {
-    id: 'dua-sleep',
-    category: 'Sleep',
-    title: 'Before Sleeping',
-    arabic: 'بِاسْمِكَ اللَّهُمَّ أَمُوتُ وَأَحْيَا',
-    transliteration: 'Bismika Allahumma amutu wa ahya',
-    english: 'In Your name, O Allah, I die and I live.',
-    bangla: 'হে আল্লাহ, আপনারই নামে আমি মৃত্যুবরণ করি এবং জীবিত হই।',
-    reference: 'Sahih al-Bukhari 6312'
-  },
-  {
-    id: 'dua-leaving-home',
-    category: 'Travel',
-    title: 'Leaving the Home',
-    arabic: 'بِسْمِ اللَّهِ تَوَكَّلْتُ عَلَى اللَّهِ وَلَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِاللَّهِ',
-    transliteration: 'Bismillahi tawakkaltu \'alallah, wa la hawla wa la quwwata illa billah',
-    english: 'In the name of Allah, I place my trust in Allah, and there is no might nor power except with Allah.',
-    bangla: 'আল্লাহর নামে, আমি আল্লাহর ওপর ভরসা করলাম। আল্লাহর সাহায্য ছাড়া কোনো উপায় ও শক্তি নেই।',
-    reference: 'Sunan Abi Dawud 5095'
-  },
-  {
-    id: 'dua-knowledge',
-    category: 'Guidance',
-    title: 'Seeking Beneficial Knowledge',
-    arabic: 'رَبِّ زِدْنِي عِلْمًا',
-    transliteration: 'Rabbi zidni \'ilma',
-    english: 'My Lord, increase me in knowledge.',
-    bangla: 'হে আমার রব, আমার জ্ঞান বৃদ্ধি করে দিন।',
-    reference: 'Surah Ta-Ha 20:114'
-  },
-  {
-    id: 'dua-guidance',
-    category: 'Guidance',
-    title: 'Steadfastness of the Heart',
-    arabic: 'يَا مُقَلِّبَ الْقُلُوبِ ثَبِّتْ قَلْبِي عَلَىٰ دِينِكَ',
-    transliteration: 'Ya Muqallibal-qulub, thabbit qalbi \'ala dinik',
-    english: 'O Turner of the hearts, keep my heart firm upon Your religion.',
-    bangla: 'হে অন্তরসমূহের পরিবর্তনকারী, আমার অন্তরকে আপনার দ্বীনের ওপর অবিচল রাখুন।',
-    reference: 'Jami` at-Tirmidhi 2140'
-  },
-  {
-    id: 'dua-protection',
-    category: 'Protection',
-    title: 'Seeking Protection from Harm',
-    arabic: 'بِسْمِ اللَّهِ الَّذِي لَا يَضُرُّ مَعَ اسْمِهِ شَيْءٌ فِي الْأَرْضِ وَلَا فِي السَّمَاءِ وَهُوَ السَّمِيعُ الْعَلِيمُ',
-    transliteration: 'Bismillahil-ladhi la yadurru ma\'asmihi shay\'un fil-ardi wa la fis-sama\'i wa huwas-Sami\'ul-\'Alim',
-    english: 'In the name of Allah with whose name nothing can cause harm on earth nor in heaven, and He is the All-Hearing, the All-Knowing.',
-    bangla: 'আল্লাহর নামে, যাঁর নামের সাথে আসমান ও জমিনের কোনো কিছুই ক্ষতি করতে পারে না; তিনি সর্বশ্রোতা, সর্বজ্ঞ।',
-    reference: 'Sunan Abi Dawud 5088'
+    id: 'hawqala',
+    label: 'La hawla wa la quwwata',
+    arabic: 'لَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِاللَّهِ',
+    meaning: 'There is no might or power except with Allah',
+    banglaMeaning: 'আল্লাহর সাহায্য ছাড়া কোনো উপায় ও শক্তি নেই',
+    defaultGoal: 100,
+    virtue: 'The Prophet ﷺ called it one of the treasures of Paradise.',
+    reference: 'Sahih al-Bukhari 6384',
+    hadith: { book: 'bukhari', chapter: 80, target: '6384' }
   }
 ];
 
 // Hijri month (1-12) and day; the Gregorian dates are worked out at runtime.
 export const ISLAMIC_EVENTS: IslamicEventDef[] = [
   { name: 'Islamic New Year', month: 1, day: 1 },
-  { name: 'Ashura', month: 1, day: 10 },
-  { name: 'Laylat al-Miraj', month: 7, day: 27 },
-  { name: "Shab-e-Barat (15 Sha'ban)", month: 8, day: 15 },
+  { name: 'Ashura', month: 1, day: 10, note: 'Fasting today is recommended, along with the 9th (Muslim 1134a, 1162b).' },
+  { name: 'Laylat al-Miraj', month: 7, day: 27, night: true, note: 'The exact date of the Night Journey is not established in authentic hadith.' },
+  { name: "Shab-e-Barat (15 Sha'ban)", month: 8, day: 15, night: true, note: 'Scholars differ about special worship on this night.' },
   { name: 'Start of Ramadan', month: 9, day: 1 },
-  { name: 'Laylat al-Qadr (27th night)', month: 9, day: 27 },
+  { name: 'Laylat al-Qadr (27th night)', month: 9, day: 27, night: true, note: 'The exact night is not certain. Seek it in the odd nights of the last ten (Bukhari 2017).' },
   { name: 'Eid al-Fitr', month: 10, day: 1 },
-  { name: 'Day of Arafah', month: 12, day: 9 },
+  { name: 'Day of Arafah', month: 12, day: 9, note: 'Fasting today is recommended for those not on Hajj (Muslim 1162b).' },
   { name: 'Eid al-Adha', month: 12, day: 10 }
-];
-
-export const NAMES_OF_ALLAH: NameOfAllah[] = [
-  { number: 1, arabic: 'الرَّحْمَٰنُ', transliteration: 'Ar-Rahman', meaning: 'The Most Merciful', bangla: 'পরম করুণাময়' },
-  { number: 2, arabic: 'الرَّحِيمُ', transliteration: 'Ar-Rahim', meaning: 'The Bestower of Mercy', bangla: 'অতি দয়ালু' },
-  { number: 3, arabic: 'الْمَلِكُ', transliteration: 'Al-Malik', meaning: 'The King and Owner', bangla: 'সর্বময় অধিপতি' },
-  { number: 4, arabic: 'الْقُدُّوسُ', transliteration: 'Al-Quddus', meaning: 'The Most Pure', bangla: 'অতি পবিত্র' },
-  { number: 5, arabic: 'السَّلَامُ', transliteration: 'As-Salam', meaning: 'The Source of Peace', bangla: 'শান্তিদাতা' },
-  { number: 6, arabic: 'الْمُؤْمِنُ', transliteration: 'Al-Mu\'min', meaning: 'The Giver of Security', bangla: 'নিরাপত্তা দানকারী' },
-  { number: 7, arabic: 'الْمُهَيْمِنُ', transliteration: 'Al-Muhaymin', meaning: 'The Guardian', bangla: 'সংরক্ষক ও তত্ত্বাবধায়ক' },
-  { number: 8, arabic: 'الْعَزِيزُ', transliteration: 'Al-Aziz', meaning: 'The All-Mighty', bangla: 'পরাক্রমশালী' },
-  { number: 9, arabic: 'الْجَبَّارُ', transliteration: 'Al-Jabbar', meaning: 'The Compeller', bangla: 'মহাপ্রতাপশালী' },
-  { number: 10, arabic: 'الْمُتَكَبِّرُ', transliteration: 'Al-Mutakabbir', meaning: 'The Supreme', bangla: 'সর্বশ্রেষ্ঠ গৌরবময়' },
-  { number: 11, arabic: 'الْخَالِقُ', transliteration: 'Al-Khaliq', meaning: 'The Creator', bangla: 'সৃষ্টিকর্তা' },
-  { number: 12, arabic: 'الْبَارِئُ', transliteration: 'Al-Bari\'', meaning: 'The Evolver', bangla: 'সঠিক রূপদানকারী' },
-  { number: 13, arabic: 'الْمُصَوِّرُ', transliteration: 'Al-Musawwir', meaning: 'The Fashioner', bangla: 'আকৃতি দানকারী' },
-  { number: 14, arabic: 'الْغَفَّارُ', transliteration: 'Al-Ghaffar', meaning: 'The All-Forgiving', bangla: 'পরম ক্ষমাশীল' },
-  { number: 15, arabic: 'الْقَهَّارُ', transliteration: 'Al-Qahhar', meaning: 'The Subduer', bangla: 'সর্বজয়ী' },
-  { number: 16, arabic: 'الْوَهَّابُ', transliteration: 'Al-Wahhab', meaning: 'The Supreme Bestower', bangla: 'মহাদাতা' },
-  { number: 17, arabic: 'الرَّزَّاقُ', transliteration: 'Ar-Razzaq', meaning: 'The Provider', bangla: 'রিজিকদাতা' },
-  { number: 18, arabic: 'الْفَتَّاحُ', transliteration: 'Al-Fattah', meaning: 'The Opener', bangla: 'কল্যাণের দ্বার উন্মোচনকারী' },
-  { number: 19, arabic: 'الْعَلِيمُ', transliteration: 'Al-Alim', meaning: 'The All-Knowing', bangla: 'সর্বজ্ঞ' },
-  { number: 20, arabic: 'اللَّطِيفُ', transliteration: 'Al-Latif', meaning: 'The Subtle One', bangla: 'সূক্ষ্মদর্শী ও দয়ালু' },
-  { number: 21, arabic: 'الْخَبِيرُ', transliteration: 'Al-Khabir', meaning: 'The All-Aware', bangla: 'সর্ববিষয়ে অবহিত' },
-  { number: 22, arabic: 'الْحَلِيمُ', transliteration: 'Al-Halim', meaning: 'The Most Forbearing', bangla: 'অতি সহনশীল' },
-  { number: 23, arabic: 'الْغَفُورُ', transliteration: 'Al-Ghafur', meaning: 'The Great Forgiver', bangla: 'অতি ক্ষমাশীল' },
-  { number: 24, arabic: 'الشَّكُورُ', transliteration: 'Ash-Shakur', meaning: 'The Most Appreciative', bangla: 'গুণগ্রাহী' },
-  { number: 25, arabic: 'الْكَرِيمُ', transliteration: 'Al-Karim', meaning: 'The Most Generous', bangla: 'মহানুভব ও দানশীল' },
-  { number: 26, arabic: 'الْوَدُودُ', transliteration: 'Al-Wadud', meaning: 'The Most Loving', bangla: 'প্রেমময়' },
-  { number: 27, arabic: 'الْحَكِيمُ', transliteration: 'Al-Hakim', meaning: 'The All-Wise', bangla: 'প্রজ্ঞাময়' },
-  { number: 28, arabic: 'الْوَكِيلُ', transliteration: 'Al-Wakil', meaning: 'The Trustee', bangla: 'কর্মবিধায়ক' },
-  { number: 29, arabic: 'الْحَقُّ', transliteration: 'Al-Haqq', meaning: 'The Absolute Truth', bangla: 'চিরসত্য' },
-  { number: 30, arabic: 'النُّورُ', transliteration: 'An-Nur', meaning: 'The Light', bangla: 'জ্যোতির্ময়' }
 ];
 
 export const OFFLINE_SURAH_INDEX: SurahSummary[] = [
