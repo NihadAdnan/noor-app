@@ -2,12 +2,13 @@ import { lazy, Suspense } from 'react';
 import { ChevronRight, MapPin } from 'lucide-react';
 import { DAILY_HADITHS, DAILY_VERSES } from '../data/islamicData';
 import type { HadithView } from '../lib/hadithApi';
+import { reference, t, tr } from '../lib/i18n';
 import { hasLocation } from '../lib/location';
 import type { AlertPermission } from '../lib/prayerAlerts';
 import { effectiveHijriOffset, formatGregorianDate, formatHijriDate } from '../lib/prayerUtils';
 import type { SalahId, Tracker } from '../lib/tracker';
 import type { Tasbih } from '../lib/useTasbih';
-import type { AlertId, AppSettings, GpsPosition, PrayerItem, TabId } from '../types';
+import type { AlertId, AppSettings, GpsPosition, PrayerItem } from '../types';
 import { KhatamRule } from './Khatam';
 import { LocationSetup } from './LocationSetup';
 import { NearbyMosques } from './NearbyMosques';
@@ -36,7 +37,9 @@ interface TodayScreenProps {
   now: Date;
   onToggleAlert: (prayerId: AlertId) => void;
   onAllowAlerts: () => void;
-  onNavigate: (tab: TabId, sub?: string) => void;
+  onOpenSettings: () => void;
+  onOpenTasbih: () => void;
+  onOpenTracker: () => void;
   onOpenVerse: (surah: number, ayah: number) => void;
   onOpenHadith: (view: HadithView) => void;
   onOpenMosques: () => void;
@@ -59,7 +62,9 @@ export function TodayScreen({
   now,
   onToggleAlert,
   onAllowAlerts,
-  onNavigate,
+  onOpenSettings,
+  onOpenTasbih,
+  onOpenTracker,
   onOpenVerse,
   onOpenHadith,
   onOpenMosques,
@@ -79,16 +84,16 @@ export function TodayScreen({
   return (
     <div className="today">
       <header className="today-top">
-        <p>As-salamu alaykum</p>
+        <p>{t('As-salamu alaykum')}</p>
         <h1>{formatHijriDate(now, effectiveHijriOffset(settings.hijriOffset, location), location.timeZone)}</h1>
         <div>
           <p>{formatGregorianDate(now, location.timeZone)}</p>
           {located && (
-            <button type="button" className="today-place" onClick={onOpenLocationModal} aria-label={`Location: ${location.name}. Change it`}>
+            <button type="button" className="today-place" onClick={onOpenLocationModal} aria-label={t('Location: {name}. Change it', { name: tr(location.name) })}>
               <MapPin size={16} aria-hidden="true" />
               <span>
-                {location.name}
-                {location.country !== 'GPS' && `, ${location.country === 'Bangladesh' ? 'BD' : location.country}`}
+                {tr(location.name)}
+                {location.country !== 'GPS' && `, ${tr(location.country === 'Bangladesh' ? 'BD' : location.country)}`}
               </span>
             </button>
           )}
@@ -102,7 +107,7 @@ export function TodayScreen({
           gpsStatus={gpsStatus}
           onUseGps={onRetryGps}
           onChooseCity={onOpenLocationModal}
-          reason="Prayer times are different in every place. Noor uses your location to work out yours, and to find mosques near you."
+          reason={t('Prayer times are different in every place. Noor uses your location to work out yours, and to find mosques near you.')}
         />
       )}
 
@@ -114,35 +119,35 @@ export function TodayScreen({
             alertPermission={alertPermission}
             onToggleAlert={onToggleAlert}
             onAllowAlerts={onAllowAlerts}
-            onOpenSettings={() => onNavigate('more')}
+            onOpenSettings={onOpenSettings}
           />
         )}
 
-        <TasbihCard tasbih={tasbih} prayers={located ? prayers : []} now={now} onOpen={() => onNavigate('dhikr', 'tasbih')} />
+        <TasbihCard tasbih={tasbih} prayers={located ? prayers : []} now={now} onOpen={onOpenTasbih} />
 
         <div className="reading">
           <section aria-labelledby="verse-title">
-            <h2 id="verse-title" className="today-title">Verse of the day</h2>
+            <h2 id="verse-title" className="today-title">{t('Verse of the day')}</h2>
             <p className="reading-arabic" lang="ar" dir="rtl">{verse.arabic}</p>
             {english && <p>“{verse.english}”</p>}
             {bangla && <p lang="bn">“{verse.bangla}”</p>}
             <button type="button" className="today-link" onClick={() => onOpenVerse(verse.surah, verse.ayah)}>
-              {verse.reference} <ChevronRight size={16} />
+              {reference(verse.reference)} <ChevronRight size={16} />
             </button>
           </section>
           <KhatamRule />
           <section aria-labelledby="hadith-title">
-            <h2 id="hadith-title" className="today-title">Hadith of the day</h2>
+            <h2 id="hadith-title" className="today-title">{t('Hadith of the day')}</h2>
             <p className="reading-arabic is-hadith" lang="ar" dir="rtl">{hadith.arabic}</p>
             {english && <p>“{hadith.text}”</p>}
             {bangla && <p lang="bn">“{hadith.bangla}”</p>}
             <button type="button" className="today-link" onClick={() => onOpenHadith(hadith.view)}>
-              {hadith.source} <ChevronRight size={16} />
+              {reference(hadith.source)} <ChevronRight size={16} />
             </button>
           </section>
         </div>
 
-        <TrackerCard tracker={tracker} isAhead={isAhead} onOpen={() => onNavigate('tracker')} />
+        <TrackerCard tracker={tracker} isAhead={isAhead} onOpen={onOpenTracker} />
       </div>
 
       {located && (

@@ -2,6 +2,7 @@ import { Capacitor, registerPlugin } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { SALAH_REMINDERS, type SalahReminder } from '../data/salahReminders';
 import type { AlertId, AlertSound, AppSettings } from '../types';
+import { getLang, isBangla, reference, t, tr, type Lang, type TKey } from './i18n';
 import { formatPrayerTime, prayerTimesForDay, tahajjudTime } from './prayerUtils';
 import { restrictedWindowsForDay } from './restrictedTimes';
 
@@ -37,8 +38,8 @@ export interface NativeAlert {
 }
 
 const NoorAlerts = registerPlugin<{
-  replaceAll(options: { alerts: NativeAlert[]; sound: AlertSound }): Promise<void>;
-  show(options: { alert: NativeAlert; sound: AlertSound }): Promise<void>;
+  replaceAll(options: { alerts: NativeAlert[]; sound: AlertSound; lang: Lang }): Promise<void>;
+  show(options: { alert: NativeAlert; sound: AlertSound; lang: Lang }): Promise<void>;
   openSettings(): Promise<void>;
 }>('NoorAlerts');
 
@@ -152,31 +153,31 @@ function alertsForDay({ location, calcMethod, madhab }: AlertSettings, now: Date
   const windows = restrictedWindowsForDay(location, calcMethod, madhab, now, day);
   const prayers = prayerTimesForDay(location, calcMethod, madhab, now, day);
   const fajrNext = prayerTimesForDay(location, calcMethod, madhab, now, day + 1)[0].time;
-  const forbidden = (id: 'sunrise' | 'zawal' | 'sunset', name: string, info: (end: string) => string): AlertTime => {
+  const forbidden = (id: 'sunrise' | 'zawal' | 'sunset', name: TKey, info: (end: string) => string): AlertTime => {
     const w = windows.find(x => x.id === id)!;
-    return { id, at: w.start, until: w.end, title: `No salah until ${time(w.end)} • ${name}`, info: info(time(w.end)) };
+    return { id, at: w.start, until: w.end, title: `${t('No salah until {time}', { time: time(w.end) })} • ${t(name)}`, info: info(time(w.end)) };
   };
   const tahajjud = tahajjudTime(location, calcMethod, madhab, now, day);
   return [
     ...prayers.map((p, i) =>
       p.id === 'sunrise'
-        ? forbidden('sunrise', 'Sunrise', () => 'The time for Fajr has ended.')
+        ? forbidden('sunrise', 'Sunrise', () => t('The time for Fajr has ended.'))
         : {
             id: p.id,
             at: p.time,
-            title: `${p.name} • ${p.formatted}`,
-            info: `Time for ${p.name} until ${time(prayers[i + 1]?.time ?? fajrNext)}`
+            title: `${tr(p.name)} • ${p.formatted}`,
+            info: t('Time for {name} until {time}', { name: tr(p.name), time: time(prayers[i + 1]?.time ?? fajrNext) })
           }
     ),
-    forbidden('zawal', 'Zawal', end => `Dhuhr begins at ${end}.`),
+    forbidden('zawal', 'Zawal', end => t('Dhuhr begins at {time}.', { time: end })),
     forbidden('sunset', 'Sunset', end =>
-      madhab === 'Hanafi' ? "Today's Asr is still valid if you missed it." : `Maghrib begins at ${end}.`
+      madhab === 'Hanafi' ? t("Today's Asr is still valid if you missed it.") : t('Maghrib begins at {time}.', { time: end })
     ),
     {
       id: 'tahajjud',
       at: tahajjud,
-      title: `Tahajjud • ${time(tahajjud)}`,
-      info: `Last third of the night, until ${time(prayers[0].time)}`
+      title: `${t('Tahajjud')} • ${time(tahajjud)}`,
+      info: t('Last third of the night, until {time}', { time: time(prayers[0].time) })
     }
   ];
 }
@@ -223,8 +224,8 @@ const IMAGES_PER_TIME = 3;
 
 function toNativeAlert(a: AlertTime, id: number, reminder: SalahReminder, { translationLang: lang, alertSound }: AlertSettings): NativeAlert {
   const quote = lang === 'en' ? reminder.en : reminder.bn;
-  // With both languages on, the picture is in Bangla and the line above it in English
-  const text = lang === 'both' ? reminder.en : quote;
+  // With both languages on, the picture is in Bangla, and the line above it in the language of the app
+  const text = lang === 'both' && !isBangla() ? reminder.en : quote;
   return {
     id,
     at: a.at.getTime(),
@@ -234,7 +235,7 @@ function toNativeAlert(a: AlertTime, id: number, reminder: SalahReminder, { tran
     text,
     summary: a.info,
     quote,
-    ref: reminder.ref,
+    ref: reference(reminder.ref),
     image: `alert_${a.id}_${1 + Math.floor(Math.random() * IMAGES_PER_TIME)}`
   };
 }
@@ -285,7 +286,7 @@ export function syncPrayerAlerts(settings: AlertSettings): Promise<AlertStatus> 
     const exact = await hasExactAlarms();
     const alerts = buildAlerts(settings, new Date());
     if (native) {
-      await NoorAlerts.replaceAll({ alerts, sound: settings.alertSound });
+      await NoorAlerts.replaceAll({ alerts, sound: settings.alertSound, lang: getLang() });
     } else if (alerts.length > 0) {
       await LocalNotifications.schedule({ notifications: alerts.map(toWebNotification) });
     }
@@ -320,9 +321,9 @@ export function sampleAlert(settings: AlertSettings, id?: AlertId): NativeAlert 
 
 /** Shows one alert after a few seconds, without touching the scheduled ones. */
 export async function showAlert(sample: NativeAlert, sound: AlertSound, seconds: number): Promise<void> {
-  const alert = { ...sample, at: Date.now() + seconds * 1000, title: `Test • ${sample.title}` };
+  const alert = { ...sample, at: Date.now() + seconds * 1000, title: `${t('Test')} • ${sample.title}` };
   if (isNative()) {
-    await NoorAlerts.show({ alert, sound });
+    await NoorAlerts.show({ alert, sound, lang: getLang() });
   } else {
     await LocalNotifications.schedule({ notifications: [toWebNotification(alert)] });
   }

@@ -1,4 +1,5 @@
 import { LocateFixed, MapPin } from 'lucide-react';
+import { t } from '../lib/i18n';
 
 interface LocationSetupProps {
   gpsStatus: 'idle' | 'locating' | 'ready' | 'error';
@@ -14,21 +15,21 @@ export function LocationSetup({ gpsStatus, onUseGps, onChooseCity, reason }: Loc
   const failed = gpsStatus === 'error';
   const gps = (
     <button type="button" className={`btn ${failed ? 'btn-ghost' : 'btn-light'}`} onClick={onUseGps} disabled={locating}>
-      <LocateFixed size={17} /> {locating ? 'Finding your location…' : failed ? 'Try my location again' : 'Use my location'}
+      <LocateFixed size={17} /> {locating ? t('Finding your location…') : failed ? t('Try my location again') : t('Use my location')}
     </button>
   );
   const city = (
     <button type="button" className={`btn ${failed ? 'btn-light' : 'btn-ghost'}`} onClick={onChooseCity}>
-      <MapPin size={17} /> Choose a city
+      <MapPin size={17} /> {t('Choose a city')}
     </button>
   );
   return (
     <section className="hero-card location-setup" aria-labelledby="location-setup-title">
       <div className="hero-content">
-        <h2 id="location-setup-title">Where are you?</h2>
+        <h2 id="location-setup-title">{t('Where are you?')}</h2>
         <p role="status">
           {failed
-            ? 'Noor could not get your location. Choose your city, or allow location for Noor in your phone settings and try again.'
+            ? t('Noor could not get your location. Choose your city, or allow location for Noor in your phone settings and try again.')
             : reason}
         </p>
         <div className="location-setup-actions">

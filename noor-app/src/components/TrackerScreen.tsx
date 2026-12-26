@@ -5,11 +5,13 @@ import {
 import { TRACKERS, type TrackerDef } from '../data/trackers';
 import { DUAS } from '../data/duas';
 import { feedback } from '../lib/feedback';
+import { digits, formatDate, isBangla, latin, num, t, tr } from '../lib/i18n';
 import { deleteAccount, logOut, renameAccount, type Account } from '../lib/account';
 import { addDays, allTrackers, PRAYED, SALAH, salahName, weekday, type SalahId, type Tracker } from '../lib/tracker';
 import { LoginPanel } from './LoginPanel';
 import { ProgressRing } from './ProgressRing';
 import { CheckDraw, SalahBeads } from './SalahBeads';
+import { BackTitle } from './ui';
 
 export type TrackerView = 'customise' | 'account';
 
@@ -34,10 +36,14 @@ export function TrackerScreen(props: TrackerScreenProps) {
 }
 
 const dayName = (day: string, style: 'short' | 'long') =>
-  new Date(`${day}T12:00:00Z`).toLocaleDateString('en-US', { weekday: style, timeZone: 'UTC' });
+  formatDate(new Date(`${day}T12:00:00Z`), { weekday: style, timeZone: 'UTC' });
 const dateName = (day: string) =>
-  new Date(`${day}T12:00:00Z`).toLocaleDateString('en-US', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+  formatDate(new Date(`${day}T12:00:00Z`), { day: 'numeric', month: 'short', timeZone: 'UTC' });
 const percent = (score: number) => Math.floor(score * 100 + 1e-9);
+
+/** Heading of a column of days */
+const weekdayLetter = (day: string) =>
+  isBangla() ? ['র', 'সো', 'ম', 'বু', 'বৃ', 'শু', 'শ'][weekday(day)] : dayName(day, 'short')[0];
 
 /** Counts up to the new number instead of jumping */
 function useCountUp(target: number): number {
@@ -100,23 +106,23 @@ function Day({ account, tracker, onViewChange, isAhead, onOpenTasbih, onOpenDuas
 
   const left = SALAH.length - prayed;
   const message =
-    score >= 1 ? 'Everything done, alhamdulillah'
-    : excused ? 'Rest easy, dhikr and duas still count'
-    : prayed === 5 ? 'All five prayers, alhamdulillah'
-    : !isToday ? `${prayed} of 5 prayers marked`
-    : prayed === 0 && score === 0 ? 'Bismillah, let’s begin'
-    : `${left} ${left === 1 ? 'prayer' : 'prayers'} to go`;
+    score >= 1 ? t('Everything done, alhamdulillah')
+    : excused ? t('Rest easy, dhikr and duas still count')
+    : prayed === 5 ? t('All five prayers, alhamdulillah')
+    : !isToday ? t('{prayed} of 5 prayers marked', { prayed })
+    : prayed === 0 && score === 0 ? t('Bismillah, let’s begin')
+    : left === 1 ? t('{left} prayer to go', { left }) : t('{left} prayers to go', { left });
 
   return (
     <div className="stack-md tracker">
       <div className="row-between">
         <div>
-          <h1 className="page-title">{isToday ? 'My tracker' : dayName(day, 'long')}</h1>
+          <h1 className="page-title">{isToday ? t('My tracker') : dayName(day, 'long')}</h1>
           <p className="page-subtitle">
-            {isToday ? `${dayName(day, 'long')}, ${dateName(day)} • new page at Fajr` : dateName(day)}
+            {isToday ? t('{date} • new page at Fajr', { date: `${dayName(day, 'long')}, ${dateName(day)}` }) : dateName(day)}
           </p>
         </div>
-        <button type="button" className="tracker-avatar" onClick={() => onViewChange('account')} aria-label="My account">
+        <button type="button" className="tracker-avatar" onClick={() => onViewChange('account')} aria-label={t('My account')}>
           {account.user.name.trim() ? account.user.name.trim()[0].toUpperCase() : <UserRound size={18} />}
         </button>
       </div>
@@ -124,13 +130,13 @@ function Day({ account, tracker, onViewChange, isAhead, onOpenTasbih, onOpenDuas
       <section className="hero-card tracker-hero">
         <div className="hero-content tracker-hero-top">
           <ProgressRing progress={score} size={112} width={10} className="is-hero">
-            <span className="tracker-percent tabular-nums">{shownPercent}<small>%</small></span>
+            <span className="tracker-percent tabular-nums">{digits(shownPercent)}<small>%</small></span>
           </ProgressRing>
           <div style={{ minWidth: 0 }}>
             <div className="tracker-message" role="status">{message}</div>
             <div className="tracker-facts">
-              <span><Flame size={15} /> {streak} {streak === 1 ? 'day' : 'days'} with all five</span>
-              {deeds.length > 0 && <span><Star size={15} /> {deedsDone} of {deeds.length} good deeds</span>}
+              <span><Flame size={15} /> {streak === 1 ? t('{streak} day with all five', { streak }) : t('{streak} days with all five', { streak })}</span>
+              {deeds.length > 0 && <span><Star size={15} /> {t('{deedsDone} of {deeds} good deeds', { deedsDone, deeds: deeds.length })}</span>}
             </div>
           </div>
         </div>
@@ -144,12 +150,12 @@ function Day({ account, tracker, onViewChange, isAhead, onOpenTasbih, onOpenDuas
                 key={d}
                 className={d === day ? 'is-picked' : ''}
                 aria-pressed={d === day}
-                aria-label={`${ago === 0 ? 'Today' : `${dayName(d, 'long')}, ${dateName(d)}`}, ${percent(s)} percent`}
+                aria-label={ago === 0 ? t('Today, {percent} percent', { percent: percent(s) }) : t('{date}, {percent} percent', { date: `${dayName(d, 'long')}, ${dateName(d)}`, percent: percent(s) })}
                 onClick={() => pick(d)}
               >
                 <span>{dayName(d, 'short')}</span>
                 <ProgressRing progress={s} size={32} width={3.5} className="is-hero">
-                  <span className="tabular-nums" style={{ fontSize: 11, fontWeight: 600 }}>{Number(d.slice(8))}</span>
+                  <span className="tabular-nums" style={{ fontSize: 11, fontWeight: 600 }}>{digits(Number(d.slice(8)))}</span>
                 </ProgressRing>
               </button>
             );
@@ -158,23 +164,23 @@ function Day({ account, tracker, onViewChange, isAhead, onOpenTasbih, onOpenDuas
       </section>
 
       {!isToday && (
-        <button type="button" className="btn btn-soft" onClick={() => pick(today)}><ArrowLeft size={15} /> Back to today</button>
+        <button type="button" className="btn btn-soft" onClick={() => pick(today)}><ArrowLeft size={15} /> {t('Back to today')}</button>
       )}
 
       <section className="card tracker-salah">
         {burst > 0 && <Burst key={burst} />}
         <div className="row-between">
-          <h2 className="tracker-heading">Salah</h2>
-          <span className="text-xs muted tabular-nums">{excused ? 'Excused' : `${prayed} of 5`}</span>
+          <h2 className="tracker-heading">{t('Salah')}</h2>
+          <span className="text-xs muted tabular-nums">{excused ? t('Excused') : t('{prayed} of 5', { prayed })}</span>
         </div>
         {!excused && (
           <SalahBeads tracker={tracker} day={day} isAhead={id => isToday && isAhead(id)} selected={openSalah} onTap={tapBead} />
         )}
         {!excused && openSalah && tracker.get(day, `salah:${openSalah}`) > 0 && (
           <div className="salah-how" key={openSalah}>
-            <span className="text-xs muted fw-600">How did you pray {salahName(openSalah, day)}?</span>
+            <span className="text-xs muted fw-600">{t('How did you pray {salah}?', { salah: t(salahName(openSalah, day)) })}</span>
             <div className="salah-how-options">
-              {([['On time', PRAYED.onTime], ["In jama'ah", PRAYED.jamaah], ['Made up late', PRAYED.late]] as const).map(([label, value]) => {
+              {([[t('On time'), PRAYED.onTime], [t("In jama'ah"), PRAYED.jamaah], [t('Made up late'), PRAYED.late]] as const).map(([label, value]) => {
                 const on = tracker.get(day, `salah:${openSalah}`) === value;
                 return (
                   <button type="button" key={value} className={on ? 'is-on' : ''} aria-pressed={on} onClick={() => mark(openSalah, value)}>
@@ -190,37 +196,37 @@ function Day({ account, tracker, onViewChange, isAhead, onOpenTasbih, onOpenDuas
                   setOpenSalah(null);
                 }}
               >
-                Not prayed
+                {t('Not prayed')}
               </button>
             </div>
           </div>
         )}
         <button type="button" className="tracker-excuse" aria-pressed={excused} onClick={() => tracker.change(day, 'excused', v => (v > 0 ? 0 : 1))}>
-          {excused ? 'Track salah again' : 'Excused from salah this day? Your streak stays.'}
+          {excused ? t('Track salah again') : t('Excused from salah this day? Your streak stays.')}
         </button>
       </section>
 
       <section className="stack-sm">
         <div className="row-between">
-          <h2 className="tracker-heading">Good deeds</h2>
-          <button type="button" className="btn btn-outline btn-sm" onClick={() => onViewChange('customise')}><SlidersHorizontal size={14} /> Customise</button>
+          <h2 className="tracker-heading">{t('Good deeds')}</h2>
+          <button type="button" className="btn btn-outline btn-sm" onClick={() => onViewChange('customise')}><SlidersHorizontal size={14} /> {t('Customise')}</button>
         </div>
         {deeds.length > 0 ? (
           <div className="deeds">
-            {deeds.map((t, i) => (
+            {deeds.map((d, i) => (
               <Deed
-                key={t.id}
+                key={d.id}
                 index={i}
-                deed={t}
-                value={tracker.valueOf(day, t)}
-                onChange={next => tracker.change(day, t.id, next)}
-                onOpen={!isToday ? undefined : t.source === 'tasbih' ? onOpenTasbih : t.source === 'duas' ? onOpenDuas : undefined}
+                deed={d}
+                value={tracker.valueOf(day, d)}
+                onChange={next => tracker.change(day, d.id, next)}
+                onOpen={!isToday ? undefined : d.source === 'tasbih' ? onOpenTasbih : d.source === 'duas' ? onOpenDuas : undefined}
               />
             ))}
           </div>
         ) : (
           <button type="button" className="card tracker-empty" onClick={() => onViewChange('customise')}>
-            <Plus size={18} /> Choose what you want to track
+            <Plus size={18} /> {t('Choose what you want to track')}
           </button>
         )}
       </section>
@@ -232,7 +238,7 @@ function Day({ account, tracker, onViewChange, isAhead, onOpenTasbih, onOpenDuas
       }} />
 
       {tracker.sync === 'offline' && (
-        <p className="tracker-offline" role="status"><CloudOff size={15} /> Saved on this phone. It will sync when you are online.</p>
+        <p className="tracker-offline" role="status"><CloudOff size={15} /> {t('Saved on this phone. It will sync when you are online.')}</p>
       )}
     </div>
   );
@@ -269,23 +275,23 @@ function Deed({ deed, index, value, onChange, onOpen }: DeedProps) {
     <div className={`card deed ${done ? 'is-done' : ''}`} style={{ animationDelay: `${index * 45}ms` }}>
       <ProgressRing progress={value / goal} size={44} width={3.5}><Icon size={18} /></ProgressRing>
       <div className="deed-text">
-        <span className="fw-600">{deed.name}</span>
+        <span className="fw-600">{tr(deed.name)}</span>
         <span className="text-xs muted tabular-nums">
-          {isCheck ? (done ? 'Done, alhamdulillah' : deed.hint ?? 'Once today') : (
+          {isCheck ? (done ? t('Done, alhamdulillah') : deed.hint ? tr(deed.hint) : t('Once today')) : (
             <>
-              {deed.source === 'duas' ? value : (
+              {deed.source === 'duas' ? digits(value) : (
                 <input
                   className="deed-number"
                   type="text"
                   inputMode="numeric"
-                  aria-label={`${deed.name}: ${deed.unit ?? 'count'} today`}
+                  aria-label={t('{name}: {unit} today', { name: tr(deed.name), unit: tr(deed.unit ?? 'count') })}
                   style={{ width: `${Math.max(1, String(value).length) + 1.6}ch` }}
-                  value={value}
+                  value={digits(value)}
                   onFocus={e => e.target.select()}
-                  onChange={e => onChange(() => Number(e.target.value.replace(/\D/g, '').slice(0, 6)))}
+                  onChange={e => onChange(() => Number(latin(e.target.value).replace(/\D/g, '').slice(0, 6)))}
                 />
               )}{' '}
-              of {goal} {deed.unit}
+              {t('of {goal} {unit}', { goal, unit: tr(deed.unit ?? '') })}
             </>
           )}
         </span>
@@ -295,7 +301,7 @@ function Deed({ deed, index, value, onChange, onOpen }: DeedProps) {
           type="button"
           className={`deed-check ${done ? 'is-on' : ''}`}
           aria-pressed={done}
-          aria-label={deed.name}
+          aria-label={tr(deed.name)}
           onClick={() => press(value > 0 ? 0 : 1)}
         >
           {done && <CheckDraw />}
@@ -303,14 +309,14 @@ function Deed({ deed, index, value, onChange, onOpen }: DeedProps) {
       ) : deed.source ? (
         onOpen && (
           <button type="button" className="btn btn-soft btn-sm" onClick={onOpen}>
-            {deed.source === 'duas' ? 'Read' : 'Count'} <ChevronRight size={14} />
+            {deed.source === 'duas' ? t('Read') : t('Count')} <ChevronRight size={14} />
           </button>
         )
       ) : (
         <div className="deed-steps">
-          <button type="button" onClick={() => press(Math.max(0, value - step))} disabled={value === 0} aria-label={`${deed.name}: ${step} less`}><Minus size={16} /></button>
-          <button type="button" onClick={() => press(value + step)} aria-label={`${deed.name}: ${step} more`}>
-            {step > 1 ? <span className="tabular-nums">+{step}</span> : <Plus size={16} />}
+          <button type="button" onClick={() => press(Math.max(0, value - step))} disabled={value === 0} aria-label={t('{name}: {step} less', { name: tr(deed.name), step })}><Minus size={16} /></button>
+          <button type="button" onClick={() => press(value + step)} aria-label={t('{name}: {step} more', { name: tr(deed.name), step })}>
+            {step > 1 ? <span className="tabular-nums">+{digits(step)}</span> : <Plus size={16} />}
           </button>
         </div>
       )}
@@ -321,32 +327,33 @@ function Deed({ deed, index, value, onChange, onOpen }: DeedProps) {
 /* --------------------------------------------------------------- duas */
 
 function DuasRead({ tracker, day, onOpenDuas }: { tracker: Tracker; day: string; onOpenDuas: () => void }) {
-  const read = tracker.duasOn(day).map(d => ({ ...d, title: DUAS.find(x => x.id === d.id)?.title ?? 'Dua' }));
+  const read = tracker.duasOn(day).map(d => ({ ...d, title: DUAS.find(x => x.id === d.id)?.title ?? 'Dua' }))
+    .map(d => ({ ...d, title: tr(d.title) }));
   const total = read.reduce((sum, d) => sum + d.count, 0);
   const isToday = day === tracker.today;
   return (
     <section className="card tracker-duas">
       <div className="row-between">
-        <h2 className="tracker-heading">{isToday ? 'Duas read today' : 'Duas read'}</h2>
-        {total > 0 && <span className="text-xs muted tabular-nums">{total} {total === 1 ? 'time' : 'times'}</span>}
+        <h2 className="tracker-heading">{isToday ? t('Duas read today') : t('Duas read')}</h2>
+        {total > 0 && <span className="text-xs muted tabular-nums">{t(total === 1 ? '{count} time' : '{count} times', { count: total })}</span>}
       </div>
       {read.map(d => (
         <div className="tracker-dua" key={d.id}>
           <HandHeart size={16} color="var(--primary)" />
           <span className="text-sm fw-600" style={{ flex: 1, minWidth: 0 }}>{d.title}</span>
           <div className="deed-steps">
-            <button type="button" onClick={() => tracker.change(day, `dua:${d.id}`, v => v - 1)} aria-label={`${d.title}: one less`}><Minus size={15} /></button>
-            <span className="tabular-nums fw-700 text-sm" aria-label={`Read ${d.count} times`}>{d.count}</span>
-            <button type="button" onClick={() => tracker.change(day, `dua:${d.id}`, v => v + 1)} aria-label={`${d.title}: one more`}><Plus size={15} /></button>
+            <button type="button" onClick={() => tracker.change(day, `dua:${d.id}`, v => v - 1)} aria-label={t('{title}: one less', { title: d.title })}><Minus size={15} /></button>
+            <span className="tabular-nums fw-700 text-sm" aria-label={t('Read {count} times', { count: d.count })}>{digits(d.count)}</span>
+            <button type="button" onClick={() => tracker.change(day, `dua:${d.id}`, v => v + 1)} aria-label={t('{title}: one more', { title: d.title })}><Plus size={15} /></button>
           </div>
         </div>
       ))}
       {read.length === 0 && (
         <p className="text-sm muted" style={{ margin: 0 }}>
-          {isToday ? 'Tap “I read this” under any dua and it appears here.' : 'No duas were marked on this day.'}
+          {isToday ? t('Tap “I read this” under any dua and it appears here.') : t('No duas were marked on this day.')}
         </p>
       )}
-      {isToday && <button type="button" className="btn btn-soft" onClick={onOpenDuas}><HandHeart size={15} /> {read.length ? 'Read another dua' : 'Open the duas'}</button>}
+      {isToday && <button type="button" className="btn btn-soft" onClick={onOpenDuas}><HandHeart size={15} /> {read.length ? t('Read another dua') : t('Open the duas')}</button>}
     </section>
   );
 }
@@ -361,20 +368,20 @@ function Month({ tracker, day, onPick }: { tracker: Tracker; day: string; onPick
   const past = days.filter(d => d <= today);
   const sum = (count: (d: string) => number) => past.reduce((n, d) => n + count(d), 0);
   const stats: Array<[string, number]> = [
-    ['Prayers', sum(tracker.prayed)],
-    ["In jama'ah", sum(d => SALAH.filter(id => tracker.get(d, `salah:${id}`) === PRAYED.jamaah).length)],
-    ['Full days', sum(d => (tracker.prayed(d) === 5 ? 1 : 0))],
-    ['Duas read', sum(d => tracker.duasOn(d).reduce((n, x) => n + x.count, 0))]
+    [t('Prayers'), sum(tracker.prayed)],
+    [t("In jama'ah"), sum(d => SALAH.filter(id => tracker.get(d, `salah:${id}`) === PRAYED.jamaah).length)],
+    [t('Full days'), sum(d => (tracker.prayed(d) === 5 ? 1 : 0))],
+    [t('Duas read'), sum(d => tracker.duasOn(d).reduce((n, x) => n + x.count, 0))]
   ];
   return (
     <section className="card tracker-month">
       <div>
-        <h2 className="tracker-heading">Last five weeks</h2>
-        <p className="text-xs muted" style={{ margin: 0 }}>Tap a day to see or correct it</p>
+        <h2 className="tracker-heading">{t('Last five weeks')}</h2>
+        <p className="text-xs muted" style={{ margin: 0 }}>{t('Tap a day to see or correct it')}</p>
       </div>
       <div className="month-body">
         <div className="month-grid">
-          {days.slice(0, 7).map(d => <span key={d} className="month-weekday">{dayName(d, 'short')[0]}</span>)}
+          {days.slice(0, 7).map(d => <span key={d} className="month-weekday">{weekdayLetter(d)}</span>)}
           {days.map(d => {
             const s = tracker.score(d);
             return (
@@ -384,11 +391,11 @@ function Month({ tracker, day, onPick }: { tracker: Tracker; day: string; onPick
                 className={`month-day ${d === day ? 'is-picked' : ''}`}
                 data-level={s === 0 ? 0 : s >= 1 ? 4 : Math.ceil(s * 3)}
                 disabled={d > today}
-                title={`${dateName(d)}: ${percent(s)}%`}
-                aria-label={`${dateName(d)}, ${percent(s)} percent`}
+                title={`${dateName(d)}: ${digits(percent(s))}%`}
+                aria-label={t('{date}, {percent} percent', { date: dateName(d), percent: percent(s) })}
                 onClick={() => onPick(d)}
               >
-                {Number(d.slice(8))}
+                {digits(Number(d.slice(8)))}
               </button>
             );
           })}
@@ -396,11 +403,11 @@ function Month({ tracker, day, onPick }: { tracker: Tracker; day: string; onPick
         <div className="month-side">
           <div className="month-stats">
             {stats.map(([label, n]) => (
-              <div key={label}><strong className="tabular-nums">{n.toLocaleString('en-US')}</strong><span>{label}</span></div>
+              <div key={label}><strong className="tabular-nums">{num(n)}</strong><span>{label}</span></div>
             ))}
           </div>
           <div className="month-legend" aria-hidden="true">
-            Less {[0, 1, 2, 3, 4].map(l => <i key={l} className="month-day" data-level={l} />)} All done
+            {t('Less')} {[0, 1, 2, 3, 4].map(l => <i key={l} className="month-day" data-level={l} />)} {t('All done')}
           </div>
         </div>
       </div>
@@ -409,20 +416,6 @@ function Month({ tracker, day, onPick }: { tracker: Tracker; day: string; onPick
 }
 
 /* ---------------------------------------------------------- customise */
-
-function BackTitle({ title, sub, onBack }: { title: string; sub: string; onBack: () => void }) {
-  return (
-    <div className="row" style={{ gap: 12 }}>
-      <button type="button" className="btn btn-outline" style={{ padding: '7px 11px' }} onClick={onBack} aria-label="Back to my tracker">
-        <ArrowLeft size={18} />
-      </button>
-      <div>
-        <h1 className="page-title" style={{ margin: 0 }}>{title}</h1>
-        <p className="page-subtitle" style={{ margin: 0 }}>{sub}</p>
-      </div>
-    </div>
-  );
-}
 
 const MAX_CUSTOM = 20;
 
@@ -436,10 +429,10 @@ function Customise({ tracker, onBack }: { tracker: Tracker; onBack: () => void }
     const on = prefs.enabled.includes(id);
     setPrefs({ ...prefs, enabled: on ? prefs.enabled.filter(x => x !== id) : [...prefs.enabled, id] });
   };
-  const changeGoal = (t: TrackerDef, text: string) => {
+  const changeGoal = (d: TrackerDef, text: string) => {
     const n = Math.min(100_000, Math.max(1, Number(text.replace(/\D/g, '')) || 1));
-    if (t.custom) setPrefs({ ...prefs, custom: prefs.custom.map(c => (c.id === t.id ? { ...c, goal: n } : c)) });
-    else setPrefs({ ...prefs, goals: { ...prefs.goals, [t.id]: n } });
+    if (d.custom) setPrefs({ ...prefs, custom: prefs.custom.map(c => (c.id === d.id ? { ...c, goal: n } : c)) });
+    else setPrefs({ ...prefs, goals: { ...prefs.goals, [d.id]: n } });
   };
   const add = (e: FormEvent) => {
     e.preventDefault();
@@ -452,46 +445,46 @@ function Customise({ tracker, onBack }: { tracker: Tracker; onBack: () => void }
     setName('');
     setGoal('1');
   };
-  const remove = (t: TrackerDef) => {
-    if (!window.confirm(`Remove “${t.name}” from your tracker?`)) return;
-    setPrefs({ ...prefs, enabled: prefs.enabled.filter(x => x !== t.id), custom: prefs.custom.filter(c => c.id !== t.id) });
+  const remove = (d: TrackerDef) => {
+    if (!window.confirm(t('Remove “{name}” from your tracker?', { name: d.name }))) return;
+    setPrefs({ ...prefs, enabled: prefs.enabled.filter(x => x !== d.id), custom: prefs.custom.filter(c => c.id !== d.id) });
   };
 
   return (
     <div className="stack-md">
-      <BackTitle title="Customise" sub="Choose your good deeds and daily goals" onBack={onBack} />
+      <BackTitle title={t('Customise')} sub={t('Choose your good deeds and daily goals')} onBack={onBack} />
       <div className="deeds">
-        {list.map((t, i) => {
-          const on = prefs.enabled.includes(t.id);
+        {list.map((d, i) => {
+          const on = prefs.enabled.includes(d.id);
           // A simple check has no goal to change
-          const countable = t.custom || TRACKERS.find(x => x.id === t.id)!.goal > 1;
+          const countable = d.custom || TRACKERS.find(x => x.id === d.id)!.goal > 1;
           return (
-            <div className={`card deed ${on ? '' : 'is-off'}`} key={t.id} style={{ animationDelay: `${i * 25}ms` }}>
-              <span className="dua-tile-icon"><t.icon size={19} /></span>
+            <div className={`card deed ${on ? '' : 'is-off'}`} key={d.id} style={{ animationDelay: `${i * 25}ms` }}>
+              <span className="dua-tile-icon"><d.icon size={19} /></span>
               <div className="deed-text">
-                <span className="fw-600">{t.name}</span>
+                <span className="fw-600">{tr(d.name)}</span>
                 <span className="text-xs muted">
                   {countable && on ? (
-                    <GoalField key={t.goal} deed={t} onSave={text => changeGoal(t, text)} />
-                  ) : t.hint ?? (countable ? `${t.goal} ${t.unit ?? 'time'} a day` : 'Once a day')}
+                    <GoalField key={d.goal} deed={d} onSave={text => changeGoal(d, text)} />
+                  ) : d.hint ? tr(d.hint) : (countable ? t('{goal} {unit} a day', { goal: d.goal, unit: tr(d.unit ?? 'time') }) : t('Once a day'))}
                 </span>
               </div>
-              {t.custom && <button type="button" className="btn-icon" onClick={() => remove(t)} aria-label={`Remove ${t.name}`}><Trash2 size={16} /></button>}
-              <button type="button" role="switch" aria-checked={on} aria-label={`Track ${t.name}`} className="switch" onClick={() => toggle(t.id)}><span /></button>
+              {d.custom && <button type="button" className="btn-icon" onClick={() => remove(d)} aria-label={t('Remove {name}', { name: tr(d.name) })}><Trash2 size={16} /></button>}
+              <button type="button" role="switch" aria-checked={on} aria-label={t('Track {name}', { name: tr(d.name) })} className="switch" onClick={() => toggle(d.id)}><span /></button>
             </div>
           );
         })}
       </div>
       <form className="card tracker-add" onSubmit={add}>
-        <h2 className="tracker-heading">Add your own</h2>
+        <h2 className="tracker-heading">{t('Add your own')}</h2>
         <div className="tracker-add-fields">
-          <input className="input-field" placeholder="For example: Call my parents" aria-label="Name" maxLength={40} value={name} onChange={e => setName(e.target.value)} />
+          <input className="input-field" placeholder={t('For example: Call my parents')} aria-label={t('Name')} maxLength={40} value={name} onChange={e => setName(e.target.value)} />
           <label className="text-sm muted">
-            <input className="input-field" inputMode="numeric" aria-label="Times a day" value={goal} onChange={e => setGoal(e.target.value.replace(/\D/g, '').slice(0, 6))} /> times a day
+            <input className="input-field" inputMode="numeric" aria-label={t('Times a day')} value={digits(goal)} onChange={e => setGoal(latin(e.target.value).replace(/\D/g, '').slice(0, 6))} /> {t('times a day')}
           </label>
-          <button className="btn btn-primary" disabled={!name.trim() || prefs.custom.length >= MAX_CUSTOM}><Plus size={16} /> Add</button>
+          <button className="btn btn-primary" disabled={!name.trim() || prefs.custom.length >= MAX_CUSTOM}><Plus size={16} /> {t('Add')}</button>
         </div>
-        {prefs.custom.length >= MAX_CUSTOM && <p className="text-xs muted" style={{ margin: 0 }}>You can add up to {MAX_CUSTOM} of your own.</p>}
+        {prefs.custom.length >= MAX_CUSTOM && <p className="text-xs muted" style={{ margin: 0 }}>{t('You can add up to {count} of your own.', { count: MAX_CUSTOM })}</p>}
       </form>
     </div>
   );
@@ -502,22 +495,22 @@ function GoalField({ deed, onSave }: { deed: TrackerDef; onSave: (text: string) 
   const [text, setText] = useState(String(deed.goal));
   return (
     <>
-      Goal:{' '}
+      {t('Goal:')}{' '}
       <input
         className="deed-number"
         inputMode="numeric"
-        aria-label={`Daily goal for ${deed.name}`}
+        aria-label={t('Daily goal for {name}', { name: tr(deed.name) })}
         style={{ width: `${Math.max(2, text.length) + 1.6}ch` }}
-        value={text}
+        value={digits(text)}
         onFocus={e => e.target.select()}
-        onChange={e => setText(e.target.value.replace(/\D/g, '').slice(0, 6))}
+        onChange={e => setText(latin(e.target.value).replace(/\D/g, '').slice(0, 6))}
         onKeyDown={e => e.key === 'Enter' && e.currentTarget.blur()}
         onBlur={() => {
           if (!Number(text)) setText(String(deed.goal));
           else if (Number(text) !== deed.goal) onSave(text);
         }}
       />{' '}
-      {deed.unit ?? 'time'}
+      {tr(deed.unit ?? 'time')}
     </>
   );
 }
@@ -533,7 +526,7 @@ function AccountPage({ account, tracker, onViewChange, onToast }: TrackerScreenP
     setBusy('name');
     try {
       await renameAccount(name.trim());
-      onToast('Name saved');
+      onToast(t('Name saved'));
     } catch (err) {
       onToast((err as Error).message);
     }
@@ -542,23 +535,23 @@ function AccountPage({ account, tracker, onViewChange, onToast }: TrackerScreenP
   const leave = async () => {
     setBusy('out');
     // What was marked on this phone must reach the account first
-    if (!(await tracker.syncNow()) && !window.confirm('You are offline. Changes that are not saved to your account yet will be lost. Log out anyway?')) {
+    if (!(await tracker.syncNow()) && !window.confirm(t('You are offline. Changes that are not saved to your account yet will be lost. Log out anyway?'))) {
       setBusy(null);
       return;
     }
     await logOut();
     tracker.forget();
     onViewChange(null);
-    onToast('You are logged out');
+    onToast(t('You are logged out'));
   };
   const remove = async () => {
-    if (!window.confirm('Delete your account and everything in your tracker? This cannot be undone.')) return;
+    if (!window.confirm(t('Delete your account and everything in your tracker? This cannot be undone.'))) return;
     setBusy('delete');
     try {
       await deleteAccount();
       tracker.forget();
       onViewChange(null);
-      onToast('Your account was deleted');
+      onToast(t('Your account was deleted'));
     } catch (err) {
       onToast((err as Error).message);
       setBusy(null);
@@ -567,24 +560,24 @@ function AccountPage({ account, tracker, onViewChange, onToast }: TrackerScreenP
 
   return (
     <div className="stack-md">
-      <BackTitle title="My account" sub={account.user.email ?? 'Used for your tracker'} onBack={() => onViewChange(null)} />
+      <BackTitle title={t('My account')} sub={account.user.email ?? t('Used for your tracker')} onBack={() => onViewChange(null)} />
       <form className="card tracker-add" onSubmit={saveName}>
-        <label className="tracker-heading" htmlFor="account-name">Your name</label>
+        <label className="tracker-heading" htmlFor="account-name">{t('Your name')}</label>
         <div className="row">
-          <input id="account-name" className="input-field" autoComplete="name" maxLength={60} placeholder="Optional" value={name} onChange={e => setName(e.target.value)} />
-          <button className="btn btn-primary" disabled={busy !== null || name.trim() === account.user.name}>{busy === 'name' ? <Loader2 size={16} className="spin" /> : 'Save'}</button>
+          <input id="account-name" className="input-field" autoComplete="name" maxLength={60} placeholder={t('Optional')} value={name} onChange={e => setName(e.target.value)} />
+          <button className="btn btn-primary" disabled={busy !== null || name.trim() === account.user.name}>{busy === 'name' ? <Loader2 size={16} className="spin" /> : t('Save')}</button>
         </div>
       </form>
       <section className="card tracker-add">
-        <h2 className="tracker-heading">Your data</h2>
+        <h2 className="tracker-heading">{t('Your data')}</h2>
         <p className="text-sm muted" style={{ margin: 0, lineHeight: 1.65 }}>
-          Your tracker is saved to your account, so it follows you to a new phone. Only you see it here. This account is separate from the Barakah shop.
+          {t('Your tracker is saved to your account, so it follows you to a new phone. Only you see it here. This account is separate from the Barakah shop.')}
         </p>
         <button type="button" className="btn btn-outline" onClick={() => void leave()} disabled={busy !== null}>
-          {busy === 'out' ? <Loader2 size={16} className="spin" /> : <LogOut size={16} />} Log out
+          {busy === 'out' ? <Loader2 size={16} className="spin" /> : <LogOut size={16} />} {t('Log out')}
         </button>
         <button type="button" className="btn tracker-delete" onClick={() => void remove()} disabled={busy !== null}>
-          {busy === 'delete' ? <Loader2 size={16} className="spin" /> : <Trash2 size={16} />} Delete my account
+          {busy === 'delete' ? <Loader2 size={16} className="spin" /> : <Trash2 size={16} />} {t('Delete my account')}
         </button>
       </section>
     </div>

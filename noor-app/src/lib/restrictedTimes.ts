@@ -1,5 +1,6 @@
 import type { CalcMethodId, CityLocation, MadhabId } from '../types';
-import { formatPrayerTime, prayerTimesForDay } from './prayerUtils';
+import { formatTimeRange } from './i18n';
+import { prayerTimesForDay } from './prayerUtils';
 
 /*
  * Times when salah is forbidden or disliked (makruh).
@@ -40,7 +41,7 @@ export interface RestrictedWindow {
 const MIN = 60_000;
 
 function rangeLabel(start: Date, end: Date, timeZone?: string): string {
-  return `${formatPrayerTime(start, timeZone)} – ${formatPrayerTime(end, timeZone)}`;
+  return formatTimeRange(start.getTime(), end.getTime(), timeZone);
 }
 
 export function restrictedWindowsForDay(

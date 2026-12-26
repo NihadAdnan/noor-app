@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ChevronRight, Footprints } from 'lucide-react';
-import { fetchNearbyMosques, formatDistance, formatWalkingLabel } from '../lib/mosqueApi';
+import { t } from '../lib/i18n';
+import { fetchNearbyMosques, formatDistance, formatWalkingLabel, mosqueName } from '../lib/mosqueApi';
 import type { GpsPosition, MosqueItem } from '../types';
 
 interface NearbyMosquesProps {
@@ -37,33 +38,34 @@ export function NearbyMosques({ gpsStatus, gpsError, gpsPosition, onRetryGps, on
   return (
     <section className="card near" aria-labelledby="near-title">
       <div className="today-head">
-        <h2 id="near-title" className="today-title">Nearest mosques</h2>
+        <h2 id="near-title" className="today-title">{t('Nearest mosques')}</h2>
         {!noGps && (
           <button type="button" className="today-link" onClick={onOpenMosques}>
-            View top 5 <ChevronRight size={16} />
+            {t('View top 5')} <ChevronRight size={16} />
           </button>
         )}
       </div>
       {noGps ? (
         <div className="near-empty">
-          <p>{gpsError ?? 'Use your location to see the mosques within walking distance.'}</p>
+          <p>{gpsError ?? t('Use your location to see the mosques within walking distance.')}</p>
           <button type="button" className="btn btn-soft" onClick={onRetryGps}>
-            {gpsStatus === 'error' ? 'Try again' : 'Use my location'}
+            {gpsStatus === 'error' ? t('Try again') : t('Use my location')}
           </button>
         </div>
       ) : gpsStatus === 'locating' || mosques === null ? (
-        <p className="near-empty" role="status">Finding mosques near you…</p>
+        <p className="near-empty" role="status">{t('Finding mosques near you…')}</p>
       ) : mosques.length === 0 ? (
-        <p className="near-empty">No mosques loaded. Check your internet connection, then open the top 5.</p>
+        <p className="near-empty">{t('No mosques loaded. Check your internet connection, then open the top 5.')}</p>
       ) : (
         <ol className="near-list">
           {mosques.map(m => (
             <li key={m.id}>
               <div>
-                <span className="near-name" dir="auto">{m.name}</span>
+                <span className="near-name" dir="auto">{mosqueName(m)}</span>
                 <span className="near-walk tabular-nums">
-                  {m.isEstimatedWalk && 'About '}
-                  {formatDistance(m.walkingDistanceKm ?? m.distanceKm)}, {formatWalkingLabel(m)}
+                  {m.isEstimatedWalk
+                    ? t('About {distance}, {walk}', { distance: formatDistance(m.walkingDistanceKm ?? m.distanceKm), walk: formatWalkingLabel(m) })
+                    : `${formatDistance(m.walkingDistanceKm ?? m.distanceKm)}, ${formatWalkingLabel(m)}`}
                 </span>
               </div>
               <a
@@ -71,9 +73,9 @@ export function NearbyMosques({ gpsStatus, gpsError, gpsPosition, onRetryGps, on
                 target="_blank"
                 rel="noopener noreferrer"
                 className="btn btn-soft"
-                aria-label={`Walking directions to ${m.name}`}
+                aria-label={t('Walking directions to {name}', { name: mosqueName(m) })}
               >
-                <Footprints size={16} /> Walk
+                <Footprints size={16} /> {t('Directions')}
               </a>
             </li>
           ))}

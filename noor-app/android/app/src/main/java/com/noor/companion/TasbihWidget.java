@@ -46,12 +46,12 @@ public class TasbihWidget extends AppWidgetProvider {
         TasbihStore.Counter counter = TasbihStore.read(context);
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_tasbih);
         views.setTextViewText(R.id.title, counter.label);
-        views.setTextViewText(R.id.count, String.valueOf(counter.count));
-        views.setTextViewText(R.id.goal, counter.goal > 0 ? "of " + counter.goal : "free count");
+        views.setTextViewText(R.id.count, counter.number(counter.count));
+        views.setTextViewText(R.id.goal, counter.goalText());
         // Without a goal the ring fills once every 33, as in the app
         views.setImageViewBitmap(R.id.ring, WidgetRing.draw(
             counter.goal > 0 ? (float) counter.count / counter.goal : (counter.count % 33) / 33f));
-        views.setContentDescription(R.id.count, "Count " + counter.label + ", now " + counter.count);
+        views.setContentDescription(R.id.count, counter.label + ", " + counter.number(counter.count));
         // In the foreground queue, so that quick taps are not held back
         Intent tap = new Intent(context, TasbihWidget.class).setAction(ACTION_TAP).addFlags(Intent.FLAG_RECEIVER_FOREGROUND);
         views.setOnClickPendingIntent(android.R.id.background, PendingIntent.getBroadcast(

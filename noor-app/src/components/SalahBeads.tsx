@@ -1,7 +1,8 @@
 import { Users } from 'lucide-react';
+import { t, type TKey } from '../lib/i18n';
 import { PRAYED, SALAH, salahName, type SalahId, type Tracker } from '../lib/tracker';
 
-const HOW: Record<number, string> = {
+const HOW: Record<number, TKey> = {
   [PRAYED.onTime]: 'prayed on time',
   [PRAYED.jamaah]: "prayed in jama'ah",
   [PRAYED.late]: 'made up late'
@@ -24,13 +25,13 @@ export function SalahBeads({ tracker, day, isAhead, selected, onTap }: SalahBead
     <div className="beads" style={{ ['--filled' as string]: Math.max(0, last) / (SALAH.length - 1) }}>
       {SALAH.map((id, i) => {
         const state = states[i];
-        const name = salahName(id, day);
+        const name = t(salahName(id, day));
         return (
           <button
             type="button"
             key={id}
             className={`bead ${state === PRAYED.late ? 'is-late' : state > 0 ? 'is-done' : ''} ${selected === id ? 'is-selected' : ''}`}
-            aria-label={`${name}, ${HOW[state] ?? (isAhead(id) ? 'not yet time' : 'not marked')}`}
+            aria-label={`${name}, ${t(HOW[state] ?? (isAhead(id) ? 'not yet time' : 'not marked'))}`}
             aria-pressed={state > 0}
             disabled={state === 0 && isAhead(id)}
             onClick={() => onTap(id)}

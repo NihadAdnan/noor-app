@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import {
-  ArrowLeft,
   BookOpen,
   ChevronRight,
   CircleDot,
@@ -27,6 +26,8 @@ import {
   type ShopPlacement,
   type ShopProduct
 } from '../lib/shopApi';
+import { digits, t, tr } from '../lib/i18n';
+import { BackTitle, Skeleton } from './ui';
 
 const CATEGORY_ICONS: Record<string, typeof BookOpen> = {
   mat: Layers,
@@ -82,23 +83,22 @@ function ProductTile({ p, placement, compact = false }: { p: ShopProduct; placem
       type="button"
       className={`shop-tile ${compact ? 'shop-tile-compact' : ''}`}
       onClick={() => openInStore(p.url, placement)}
-      aria-label={`${p.title}, ${p.fromPrice ? 'from ' : ''}${formatTaka(p.price)}. Opens in the store.`}
+      aria-label={p.fromPrice ? t('{title}, from {price}. Opens in the store.', { title: tr(p.title), price: formatTaka(p.price) }) : t('{title}, {price}. Opens in the store.', { title: tr(p.title), price: formatTaka(p.price) })}
     >
       <span className="shop-tile-img">
         {p.image ? <img src={p.image} alt="" loading="lazy" /> : <ShoppingBag size={28} />}
-        {p.discountPct > 0 && <span className="shop-badge">−{p.discountPct}%</span>}
+        {p.discountPct > 0 && <span className="shop-badge">−{digits(p.discountPct)}%</span>}
       </span>
-      <span className="shop-tile-title">{p.title}</span>
+      <span className="shop-tile-title">{tr(p.title)}</span>
       <span className="shop-tile-price">
         <strong>
-          {p.fromPrice ? 'from ' : ''}
-          {formatTaka(p.price)}
+          {p.fromPrice ? t('from {price}', { price: formatTaka(p.price) }) : formatTaka(p.price)}
         </strong>
         {p.compareAt && p.compareAt > p.price && <s>{formatTaka(p.compareAt)}</s>}
       </span>
       {!compact && p.rating > 0 && (
         <span className="shop-tile-rating">
-          <Star size={12} fill="currentColor" /> {p.rating.toFixed(1)}
+          <Star size={12} fill="currentColor" /> {digits(p.rating.toFixed(1))}
         </span>
       )}
     </button>
@@ -112,13 +112,13 @@ export function ShopStrip({ onOpenShop }: { onOpenShop: () => void }) {
   return (
     <section className="shop-strip" aria-labelledby="shop-strip-title">
       <div className="today-head">
-        <h2 id="shop-strip-title" className="today-title">From the {feed?.store.name ?? 'Barakah'} shop</h2>
+        <h2 id="shop-strip-title" className="today-title">{t('From the {name} shop', { name: tr(feed?.store.name ?? 'Barakah') })}</h2>
         <button type="button" className="today-link" onClick={onOpenShop}>
-          See all <ChevronRight size={16} />
+          {t('See all')} <ChevronRight size={16} />
         </button>
       </div>
       {!feed ? (
-        <div className="text-sm muted" style={{ padding: '6px 0' }}>Loading products…</div>
+        <Skeleton rows={4} height={196} className="h-scroll skeleton-strip" />
       ) : (
         <div className="h-scroll shop-strip-row">
           {feed.products.slice(0, 8).map(p => (
@@ -159,7 +159,7 @@ export function ShopPromo({
         <span className="fw-700 text-sm" style={{ display: 'block' }}>{title}</span>
         <span className="text-xs muted" style={{ display: 'block' }}>
           {subtitle}
-          {pick ? ` • from ${formatTaka(pick.price)}` : ''}
+          {pick ? ` • ${t('from {price}', { price: formatTaka(pick.price) })}` : ''}
         </span>
       </span>
       <ChevronRight size={18} color="var(--text-muted)" />
@@ -173,49 +173,36 @@ export function ShopScreen({ onBack }: { onBack: () => void }) {
 
   return (
     <div className="stack-md">
-      <div className="row-between">
-        <div className="row" style={{ gap: 10 }}>
-          <button className="btn btn-outline" style={{ padding: '7px 11px' }} onClick={onBack} aria-label="Go back">
-            <ArrowLeft size={16} />
+      <BackTitle
+        title={t('{name} Shop', { name: tr(feed?.store.name ?? 'Barakah') })}
+        sub={tr(feed?.store.tagline ?? 'Islamic essentials, delivered across Bangladesh')}
+        onBack={onBack}
+        action={
+          <button type="button" className="btn btn-outline btn-back" onClick={reload} aria-label={t('Refresh products')}>
+            <RefreshCw size={18} />
           </button>
-          <div>
-            <h1 className="page-title" style={{ fontSize: 22 }}>{feed?.store.name ?? 'Barakah'} Shop</h1>
-            <p className="page-subtitle">{feed?.store.tagline ?? 'Islamic essentials, delivered across Bangladesh'}</p>
-          </div>
-        </div>
-        <button
-          className="btn-icon"
-          onClick={reload}
-          aria-label="Refresh products"
-          style={{ border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--primary)', width: 38, height: 38 }}
-        >
-          <RefreshCw size={17} />
-        </button>
-      </div>
+        }
+      />
 
       {status === 'offline' && (
-        <div className="pill pill-gold" style={{ alignSelf: 'flex-start' }}>
-          Offline • showing saved products
-        </div>
+        <p className="notice">{t('Offline • showing saved products')}</p>
       )}
 
       {status === 'error' && !feed && (
         <div className="card" style={{ padding: 24, textAlign: 'center' }}>
-          <p className="fw-700" style={{ margin: 0 }}>Couldn't reach the shop</p>
-          <p className="text-sm muted" style={{ margin: '4px 0 14px' }}>Check your internet connection and try again.</p>
+          <p className="fw-700" style={{ margin: 0 }}>{t("Couldn't reach the shop")}</p>
+          <p className="text-sm muted" style={{ margin: '4px 0 14px' }}>{t('Check your internet connection and try again.')}</p>
           <div className="row" style={{ gap: 8, justifyContent: 'center' }}>
-            <button className="btn btn-primary" onClick={reload}>Try again</button>
+            <button className="btn btn-primary" onClick={reload}>{t('Try again')}</button>
             <button className="btn btn-outline" onClick={() => openInStore('/', 'shop-screen')}>
-              Open website <ExternalLink size={14} />
+              {t('Open website')} <ExternalLink size={14} />
             </button>
           </div>
         </div>
       )}
 
       {status === 'loading' && !feed && (
-        <div className="card" style={{ padding: 36, textAlign: 'center' }}>
-          <div className="muted text-sm">Loading the shop…</div>
-        </div>
+        <Skeleton rows={6} height={200} className="shop-grid" />
       )}
 
       {feed && (
@@ -225,29 +212,29 @@ export function ShopScreen({ onBack }: { onBack: () => void }) {
               {feed.hero.image && <img src={feed.hero.image} alt="" className="shop-hero-img" />}
               <span className="hero-content" style={{ display: 'block', textAlign: 'left' }}>
                 {feed.hero.eyebrow && (
-                  <span style={{ display: 'block', fontSize: 11, letterSpacing: '0.08em', opacity: 0.85, fontWeight: 700 }}>
-                    {feed.hero.eyebrow}
+                  <span style={{ display: 'block', fontSize: 13, opacity: 0.9, fontWeight: 600 }}>
+                    {tr(feed.hero.eyebrow)}
                   </span>
                 )}
-                <span style={{ display: 'block', fontSize: 19, fontWeight: 700, lineHeight: 1.25, marginTop: 4 }}>{feed.hero.title}</span>
+                <span style={{ display: 'block', fontSize: 19, fontWeight: 700, lineHeight: 1.25, marginTop: 4 }}>{tr(feed.hero.title)}</span>
                 {feed.hero.subtitle && (
-                  <span style={{ display: 'block', fontSize: 13, opacity: 0.9, marginTop: 6 }}>{feed.hero.subtitle}</span>
+                  <span style={{ display: 'block', fontSize: 13, opacity: 0.9, marginTop: 6 }}>{tr(feed.hero.subtitle)}</span>
                 )}
                 <span className="shop-hero-cta">
-                  Shop the collection <ChevronRight size={15} />
+                  {t('Shop the collection')} <ChevronRight size={15} />
                 </span>
               </span>
             </button>
           )}
 
           <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-            <span className="pill"><Truck size={13} /> Free delivery over {formatTaka(feed.store.freeDeliveryFrom)}</span>
-            <span className="pill">Cash on delivery • bKash • Nagad</span>
+            <span className="pill"><Truck size={13} /> {t('Free delivery over {amount}', { amount: formatTaka(feed.store.freeDeliveryFrom) })}</span>
+            <span className="pill">{t('Cash on delivery • bKash • Nagad')}</span>
           </div>
 
           <section>
             <div className="section-heading">
-              <h2>Categories</h2>
+              <h2>{t('Categories')}</h2>
             </div>
             <div className="shop-cats">
               {feed.categories.map(c => {
@@ -255,7 +242,7 @@ export function ShopScreen({ onBack }: { onBack: () => void }) {
                 return (
                   <button key={c.slug} type="button" className="shop-cat" onClick={() => openInStore(c.url, 'shop-screen')}>
                     <span className="quick-action-icon"><Icon size={19} /></span>
-                    <span>{c.name}</span>
+                    <span>{tr(c.name)}</span>
                   </button>
                 );
               })}
@@ -264,7 +251,7 @@ export function ShopScreen({ onBack }: { onBack: () => void }) {
 
           <section>
             <div className="section-heading">
-              <h2>Popular now</h2>
+              <h2>{t('Popular now')}</h2>
             </div>
             <div className="shop-grid">
               {feed.products.map(p => (
@@ -277,16 +264,16 @@ export function ShopScreen({ onBack }: { onBack: () => void }) {
             <button type="button" className="shop-row" onClick={() => openInStore('/account', 'shop-screen')}>
               <UserRound size={18} color="var(--primary)" />
               <span style={{ flex: 1, textAlign: 'left' }}>
-                <span className="fw-700 text-sm" style={{ display: 'block' }}>My account & orders</span>
-                <span className="text-xs muted">Log in or create an account to track orders</span>
+                <span className="fw-700 text-sm" style={{ display: 'block' }}>{t('My account & orders')}</span>
+                <span className="text-xs muted">{t('Log in or create an account to track orders')}</span>
               </span>
               <ChevronRight size={18} color="var(--text-muted)" />
             </button>
             <button type="button" className="shop-row" onClick={() => openInStore('/', 'shop-screen')}>
               <ShoppingBag size={18} color="var(--primary)" />
               <span style={{ flex: 1, textAlign: 'left' }}>
-                <span className="fw-700 text-sm" style={{ display: 'block' }}>Open the full store</span>
-                <span className="text-xs muted">Search, cart and checkout</span>
+                <span className="fw-700 text-sm" style={{ display: 'block' }}>{t('Open the full store')}</span>
+                <span className="text-xs muted">{t('Search, cart and checkout')}</span>
               </span>
               <ExternalLink size={16} color="var(--text-muted)" />
             </button>

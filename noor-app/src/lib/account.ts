@@ -1,6 +1,7 @@
 import { Browser } from '@capacitor/browser';
 import { Capacitor } from '@capacitor/core';
 import { useSyncExternalStore } from 'react';
+import { t, tr, type TKey } from './i18n';
 import { STORE_URL } from './shopApi';
 
 /**
@@ -77,7 +78,7 @@ export async function api<T>(method: string, path: string, body?: unknown): Prom
       signal: AbortSignal.timeout(60_000)
     });
   } catch {
-    throw new ApiError('No connection. Please check your internet and try again.', 0);
+    throw new ApiError(t('No connection. Please check your internet and try again.'), 0);
   }
   const data = (await res.json().catch(() => ({}))) as T & { error?: string };
   if (res.ok) return data;
@@ -86,7 +87,7 @@ export async function api<T>(method: string, path: string, body?: unknown): Prom
     expired = true;
     setAccount(null);
   }
-  throw new ApiError(data.error ?? 'Something went wrong. Please try again.', res.status);
+  throw new ApiError(tr(data.error ?? 'Something went wrong. Please try again.'), res.status);
 }
 
 /* ------------------------------------------------------------- log in */
@@ -127,7 +128,7 @@ export async function startBrowserLogin(provider: BrowserProvider) {
   else location.assign(url);
 }
 
-const LOGIN_PROBLEMS: Record<string, string> = {
+const LOGIN_PROBLEMS: Record<string, TKey> = {
   cancelled: 'Login was cancelled.',
   unavailable: 'This way to log in is not available yet.',
   busy: 'Too many tries. Please wait a few minutes.'
@@ -142,8 +143,8 @@ export async function finishBrowserLogin(url: string) {
   const verifier = read<string>(LOGIN_KEY);
   write(LOGIN_KEY, null);
   const problem = params.get('auth_error');
-  if (problem) throw new ApiError(LOGIN_PROBLEMS[problem] ?? 'Login did not work. Please try again.', 400);
-  if (!verifier) throw new ApiError('This login has expired. Please try again.', 400);
+  if (problem) throw new ApiError(t(LOGIN_PROBLEMS[problem] ?? 'Login did not work. Please try again.'), 400);
+  if (!verifier) throw new ApiError(t('This login has expired. Please try again.'), 400);
   setAccount(await api<Account>('POST', 'auth/exchange', { code: params.get('auth'), verifier }));
 }
 

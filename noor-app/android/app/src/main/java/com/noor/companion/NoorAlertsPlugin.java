@@ -11,17 +11,17 @@ import org.json.JSONException;
 
 /**
  * Prayer alerts with a picture, for the web app (src/lib/prayerAlerts.ts):
- *   registerPlugin('NoorAlerts').replaceAll({ alerts, sound })   // every alert for the coming days
- *   registerPlugin('NoorAlerts').show({ alert, sound })          // one extra alert, for the Test button
+ *   registerPlugin('NoorAlerts').replaceAll({ alerts, sound, lang })   // every alert for the coming days
+ *   registerPlugin('NoorAlerts').show({ alert, sound, lang })          // one extra alert, for the Test button
  *   registerPlugin('NoorAlerts').openSettings()                  // the phone's notification settings for Noor
- * sound: "noor", "phone" or "vibrate" (see AlertChannels)
+ * sound: "noor", "phone" or "vibrate"; lang: "en" or "bn" (see AlertChannels)
  */
 @CapacitorPlugin(name = "NoorAlerts")
 public class NoorAlertsPlugin extends Plugin {
     @PluginMethod
     public void replaceAll(PluginCall call) {
         try {
-            AlertChannels.use(getContext(), call.getString("sound", "noor"));
+            AlertChannels.use(getContext(), call.getString("sound", "noor"), "bn".equals(call.getString("lang")));
             AlertScheduler.replaceAll(getContext(), call.getArray("alerts", new JSArray()));
             call.resolve();
         } catch (JSONException e) {
@@ -41,7 +41,7 @@ public class NoorAlertsPlugin extends Plugin {
     @PluginMethod
     public void show(PluginCall call) {
         try {
-            AlertChannels.use(getContext(), call.getString("sound", "noor"));
+            AlertChannels.use(getContext(), call.getString("sound", "noor"), "bn".equals(call.getString("lang")));
             AlertScheduler.setAlarm(getContext(), call.getObject("alert"));
             call.resolve();
         } catch (JSONException | NullPointerException e) {

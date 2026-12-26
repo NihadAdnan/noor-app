@@ -1,5 +1,6 @@
 import { CalculationMethod, Coordinates, Madhab, PrayerTimes, Qibla } from 'adhan';
 import { model as geomagneticModel } from 'geomagnetism';
+import { digits, formatDate, formatTime, t } from './i18n';
 import type { CalcMethodId, CityLocation, MadhabId, PrayerItem } from '../types';
 
 function getMethodParams(method: CalcMethodId) {
@@ -53,12 +54,7 @@ const PRAYER_META: Array<{ id: PrayerItem['id']; name: string; arabic: string }>
 ];
 
 export function formatPrayerTime(d: Date, timeZone?: string): string {
-  return d.toLocaleTimeString([], {
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: true,
-    ...(timeZone ? { timeZone } : {})
-  });
+  return formatTime(d, timeZone);
 }
 
 /**
@@ -181,8 +177,8 @@ export function getDistanceToMakkahKm(location: CityLocation): number {
   return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
 }
 
-export function getBearingLabel(deg: number): string {
-  const dirs = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
+export function getBearingLabel(deg: number) {
+  const dirs = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'] as const;
   const idx = Math.round(((deg % 360) + 360) % 360 / 22.5) % 16;
   return dirs[idx];
 }
@@ -204,7 +200,7 @@ export const HIJRI_MONTHS = [
   'Shawwal',
   "Dhu al-Qi'dah",
   'Dhu al-Hijjah'
-];
+] as const;
 
 /**
  * Bangladesh follows local moon sighting, which usually puts it one day behind
@@ -241,18 +237,12 @@ export function getHijriParts(
 
 export function formatHijriDate(date: Date = new Date(), offsetDays = 0, timeZone?: string): string {
   const h = getHijriParts(date, offsetDays, timeZone);
-  if (!h) return 'Hijri Calendar';
-  return `${h.day} ${HIJRI_MONTHS[h.month - 1]} ${h.year} AH`;
+  if (!h) return t('Hijri Calendar');
+  return t('{day} {month} {year} AH', { day: h.day, month: t(HIJRI_MONTHS[h.month - 1]), year: h.year });
 }
 
 export function formatGregorianDate(date: Date = new Date(), timeZone?: string): string {
-  return date.toLocaleDateString('en-US', {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    ...(timeZone ? { timeZone } : {})
-  });
+  return formatDate(date, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone });
 }
 
 export interface IslamicEventDef {
@@ -291,7 +281,7 @@ export function getUpcomingIslamicEvents(
       if (!found.has(ev.name) && h.month === ev.month && h.day === ev.day) {
         found.set(ev.name, {
           name: ev.name,
-          hijri: `${ev.day} ${HIJRI_MONTHS[ev.month - 1]} ${h.year}`,
+          hijri: `${digits(ev.day)} ${t(HIJRI_MONTHS[ev.month - 1])} ${digits(h.year)}`,
           date,
           daysAway: i,
           night: ev.night,

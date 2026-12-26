@@ -20,6 +20,9 @@ export interface CityLocation {
 /** 'gps' follows the phone's position on every open; 'manual' keeps the city the user picked. */
 export type LocationMode = 'gps' | 'manual';
 
+/** Where the settings are kept in localStorage */
+export const SETTINGS_KEY = 'noor_settings_v1';
+
 export interface AppSettings {
   theme: ThemeMode;
   location: CityLocation;

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Compass, MapPin, Navigation, Sun } from 'lucide-react';
 import { feedback } from '../lib/feedback';
+import { isBangla, digits, num, reference, t, tr } from '../lib/i18n';
 import {
   formatPrayerTime,
   getBearingLabel,
@@ -31,7 +32,7 @@ const wrap180 = (deg: number) => ((deg % 360) + 540) % 360 - 180;
 /** "turn 82° left", for a turn given clockwise in degrees */
 function turnText(clockwise: number) {
   const turn = Math.round(wrap180(clockwise));
-  return turn === 0 ? 'stay facing that way' : `turn ${Math.abs(turn)}° ${turn > 0 ? 'right' : 'left'}`;
+  return turn === 0 ? t('stay facing that way') : turn > 0 ? t('turn {deg}° right', { deg: Math.abs(turn) }) : t('turn {deg}° left', { deg: Math.abs(turn) });
 }
 
 interface QiblaScreenProps {
@@ -228,7 +229,7 @@ export function QiblaScreen({ settings, onOpenLocationModal }: QiblaScreenProps)
   const sun = getSunPosition(now, lat, lng);
   const sunTurn = wrap180(targetBearing - sun.azimuth);
   const alignment = useMemo(() => nextSunAlignment(now, lat, lng, targetBearing), [now, lat, lng, targetBearing]);
-  const alignmentDay = alignment && zonedYmd(alignment.time, zone).d === zonedYmd(now, zone).d ? 'today' : 'tomorrow';
+  const alignmentDay = alignment && zonedYmd(alignment.time, zone).d === zonedYmd(now, zone).d ? t('today') : t('tomorrow');
 
   const [verse, setVerse] = useState<AyahDetail | null>(null);
   useEffect(() => {
@@ -252,31 +253,31 @@ export function QiblaScreen({ settings, onOpenLocationModal }: QiblaScreenProps)
 
   const statusText =
     sensorSource === 'needs-permission'
-      ? 'Tap below to enable compass'
+      ? t('Tap below to enable compass')
       : sensorSource === 'waiting'
-        ? (waited ? 'No compass on this device' : 'Starting compass…')
+        ? (waited ? t('No compass on this device') : t('Starting compass…'))
         : aligned
-          ? 'Aligned with the Qibla'
+          ? t('Aligned with the Qibla')
           : diff > 0
-            ? `Turn ${Math.abs(Math.round(diff))}° right`
-            : `Turn ${Math.abs(Math.round(diff))}° left`;
+            ? t('Turn {deg}° right', { deg: Math.abs(Math.round(diff)) })
+            : t('Turn {deg}° left', { deg: Math.abs(Math.round(diff)) });
 
   return (
     <div className="stack-lg">
       <div className="page-header" style={{ marginBottom: 0 }}>
         <div>
-          <h1 className="page-title">Qibla Compass</h1>
+          <h1 className="page-title">{t('Qibla Compass')}</h1>
           <p className="page-subtitle">
-            {settings.location.name} → Kaaba, Makkah
+            {t('{name} → Kaaba, Makkah', { name: tr(settings.location.name) })}
           </p>
         </div>
-        <button className="pill" onClick={onOpenLocationModal}>
-          <MapPin size={14} /> {settings.location.name}
+        <button className="btn btn-outline" onClick={onOpenLocationModal} aria-label={t('Location: {name}. Change it', { name: tr(settings.location.name) })}>
+          <MapPin size={16} /> {tr(settings.location.name)}
         </button>
       </div>
 
       <div className="qibla-layout">
-        <section className="card qibla-dial-card" aria-label="Compass">
+        <section className="card qibla-dial-card" aria-label={t('Compass')}>
           <div
             className="pill"
             role="status"
@@ -286,7 +287,7 @@ export function QiblaScreen({ settings, onOpenLocationModal }: QiblaScreenProps)
               fontWeight: 700,
               transition: 'background 0.2s ease, color 0.2s ease',
               background: aligned ? 'var(--primary)' : 'var(--gold-soft)',
-              color: aligned ? 'var(--primary-text)' : 'var(--gold)',
+              color: aligned ? 'var(--primary-text)' : 'var(--gold-text)',
               borderColor: aligned ? 'var(--primary)' : 'transparent'
             }}
           >
@@ -296,7 +297,7 @@ export function QiblaScreen({ settings, onOpenLocationModal }: QiblaScreenProps)
 
           {sensorSource === 'needs-permission' && (
             <button className="btn btn-primary" onClick={requestIosPermission}>
-              <Compass size={16} /> Enable Compass
+              <Compass size={16} /> {t('Enable Compass')}
             </button>
           )}
 
@@ -339,10 +340,10 @@ export function QiblaScreen({ settings, onOpenLocationModal }: QiblaScreenProps)
                 />
               ))}
 
-              <text x="140" y="48" textAnchor="middle" fontSize="15" fontWeight="700" fill="#D9534F">N</text>
-              <text x="234" y="145" textAnchor="middle" fontSize="13" fontWeight="600" fill="currentColor" opacity="0.55">E</text>
-              <text x="140" y="242" textAnchor="middle" fontSize="13" fontWeight="600" fill="currentColor" opacity="0.55">S</text>
-              <text x="46" y="145" textAnchor="middle" fontSize="13" fontWeight="600" fill="currentColor" opacity="0.55">W</text>
+              <text x="140" y="48" textAnchor="middle" fontSize="15" fontWeight="700" fill="var(--danger)">{t('N')}</text>
+              <text x={isBangla() ? 229 : 234} y={isBangla() ? 160 : 145} textAnchor="middle" fontSize={isBangla() ? 12 : 13} fontWeight="600" fill="currentColor" opacity="0.8">{t('E')}</text>
+              <text x="140" y="242" textAnchor="middle" fontSize="13" fontWeight="600" fill="currentColor" opacity="0.8">{t('S')}</text>
+              <text x={isBangla() ? 53 : 46} y={isBangla() ? 160 : 145} textAnchor="middle" fontSize={isBangla() ? 12 : 13} fontWeight="600" fill="currentColor" opacity="0.8">{t('W')}</text>
 
               {/* The sun, where it stands now */}
               {sun.altitude > 0 && (
@@ -380,9 +381,9 @@ export function QiblaScreen({ settings, onOpenLocationModal }: QiblaScreenProps)
 
           <p className="text-xs muted" style={{ margin: 0, textAlign: 'center', lineHeight: 1.6 }}>
             {live
-              ? <>Hold the phone flat. Move it in a figure-8 if the compass feels off.<br />True north, corrected for {Math.abs(declination).toFixed(1)}° magnetic declination {declination >= 0 ? 'E' : 'W'}.</>
-              : 'North is at the top. The Kaaba marks the Qibla.'}
-            {sun.altitude > 0 && ' The orange dot is the sun now.'}
+              ? <>{t('Hold the phone flat. Move it in a figure-8 if the compass feels off.')}<br />{declination >= 0 ? t('True north, corrected for {deg}° magnetic declination E.', { deg: digits(Math.abs(declination).toFixed(1)) }) : t('True north, corrected for {deg}° magnetic declination W.', { deg: digits(Math.abs(declination).toFixed(1)) })}</>
+              : t('North is at the top. The Kaaba marks the Qibla.')}
+            {sun.altitude > 0 && ' ' + t('The orange dot is the sun now.')}
           </p>
         </section>
 
@@ -392,55 +393,55 @@ export function QiblaScreen({ settings, onOpenLocationModal }: QiblaScreenProps)
         className="card qibla-metrics"
       >
         <div style={{ textAlign: 'center', padding: '10px 6px', borderRadius: 12, background: 'var(--bg)' }}>
-          <div className="text-xs muted">Heading</div>
+          <div className="text-xs muted">{t('Heading')}</div>
           <div className="tabular-nums fw-700" style={{ fontSize: 18, marginTop: 4 }}>
             {!live
               ? '—'
-              : `${Math.round(heading)}° ${getBearingLabel(heading)}`}
+              : `${digits(Math.round(heading))}° ${t(getBearingLabel(heading))}`}
           </div>
         </div>
         <div style={{ textAlign: 'center', padding: '10px 6px', borderRadius: 12, background: 'var(--bg)' }}>
-          <div className="text-xs muted">Qibla</div>
+          <div className="text-xs muted">{t('Qibla')}</div>
           <div className="tabular-nums fw-700" style={{ fontSize: 18, marginTop: 4, color: 'var(--primary)' }}>
-            {Math.round(targetBearing)}° {getBearingLabel(targetBearing)}
+            {digits(Math.round(targetBearing))}° {t(getBearingLabel(targetBearing))}
           </div>
         </div>
         <div style={{ textAlign: 'center', padding: '10px 6px', borderRadius: 12, background: 'var(--bg)' }}>
-          <div className="text-xs muted">Distance</div>
+          <div className="text-xs muted">{t('Distance')}</div>
           <div className="tabular-nums fw-700" style={{ fontSize: 18, marginTop: 4 }}>
-            {distanceKm.toLocaleString()} km
+            {t('{km} km', { km: num(distanceKm) })}
           </div>
         </div>
       </div>
 
           <section className="card qibla-guide">
-            <h2 className="fw-700" style={{ margin: 0, fontSize: 16 }}>Find it without a compass</h2>
+            <h2 className="fw-700" style={{ margin: 0, fontSize: 16 }}>{t('Find it without a compass')}</h2>
             <div className="qibla-way">
               <span className="qibla-way-icon"><Navigation size={17} /></span>
               <div>
-                <div className="fw-600">From north</div>
-                <p className="muted">{`Face north, then ${turnText(targetBearing)}.`}</p>
+                <div className="fw-600">{t('From north')}</div>
+                <p className="muted">{t('Face north, then {turn}.', { turn: turnText(targetBearing) })}</p>
               </div>
             </div>
             <div className="qibla-way">
               <span className="qibla-way-icon"><Sun size={17} /></span>
               <div>
-                <div className="fw-600">From the sun</div>
+                <div className="fw-600">{t('From the sun')}</div>
                 <p className="muted">
                   {sun.altitude <= 0
-                    ? 'The sun is down now.'
+                    ? t('The sun is down now.')
                     : sun.altitude > 75
-                      ? 'The sun is almost overhead now, too high to show a direction.'
+                      ? t('The sun is almost overhead now, too high to show a direction.')
                       : Math.abs(sunTurn) < 3
-                        ? 'The sun is in the direction of the Qibla right now.'
-                        : `The sun is in the ${getBearingLabel(sun.azimuth)} now. Face its side of the sky, then ${turnText(sunTurn)}.`}
+                        ? t('The sun is in the direction of the Qibla right now.')
+                        : t('The sun is in the {direction} now. Face its side of the sky, then {turn}.', { direction: t(getBearingLabel(sun.azimuth)), turn: turnText(sunTurn) })}
                 </p>
                 {alignment && (
                   <p className="muted">
-                    {`At ${formatPrayerTime(alignment.time, zone)} ${alignmentDay}, ${alignment.by === 'sun' ? 'the sun stands exactly towards the Qibla' : 'shadows point exactly to the Qibla'}.`}
+                    {alignment.by === 'sun' ? t('At {time} {day}, the sun stands exactly towards the Qibla.', { time: formatPrayerTime(alignment.time, zone), day: alignmentDay }) : t('At {time} {day}, shadows point exactly to the Qibla.', { time: formatPrayerTime(alignment.time, zone), day: alignmentDay })}
                   </p>
                 )}
-                <p className="text-xs faint" style={{ marginTop: 4 }}>Never look straight at the sun.</p>
+                <p className="text-xs faint" style={{ marginTop: 4 }}>{t('Never look straight at the sun.')}</p>
               </div>
             </div>
           </section>
@@ -448,8 +449,8 @@ export function QiblaScreen({ settings, onOpenLocationModal }: QiblaScreenProps)
       </div>
 
       {verse && (
-        <section className="card qibla-verse" aria-label="Quran 2:144">
-          <div className="text-xs fw-600" style={{ color: 'var(--gold)' }}>The Qibla in the Quran • Al-Baqarah 2:144</div>
+        <section className="card qibla-verse" aria-label={reference('Quran 2:144')}>
+          <div className="text-xs fw-600" style={{ color: 'var(--gold-text)' }}>{t('The Qibla in the Quran')} • {reference('Al-Baqarah 2:144')}</div>
           <p className="ayah-arabic" lang="ar" style={{ fontSize: 22, margin: '10px 0 12px' }}>{verse.arabic}</p>
           {settings.translationLang !== 'bn' && <p className="text-sm" style={{ margin: 0, lineHeight: 1.7 }}>{verse.english}</p>}
           {settings.translationLang !== 'en' && verse.bangla && <p className="text-sm" lang="bn" style={{ margin: '8px 0 0', lineHeight: 1.7 }}>{verse.bangla}</p>}
@@ -458,8 +459,8 @@ export function QiblaScreen({ settings, onOpenLocationModal }: QiblaScreenProps)
 
       <ShopPromo
         category="prayer-essentials"
-        title="Prayer mats & travel mats"
-        subtitle="Padded velvet, pocket mats with compass"
+        title={t('Prayer mats & travel mats')}
+        subtitle={t('Padded velvet, pocket mats with compass')}
         placement="qibla"
       />
     </div>

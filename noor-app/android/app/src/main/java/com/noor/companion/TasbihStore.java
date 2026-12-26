@@ -26,6 +26,19 @@ final class TasbihStore {
         /** Position in the after-prayer set, or -1 */
         int step = -1;
         JSONArray set = new JSONArray();
+        boolean bangla = false;
+
+        /** A number with the digits of the app's language */
+        String number(int value) {
+            StringBuilder text = new StringBuilder(String.valueOf(value));
+            if (bangla) for (int i = 0; i < text.length(); i++) text.setCharAt(i, (char) (text.charAt(i) - '0' + '০'));
+            return text.toString();
+        }
+
+        String goalText() {
+            if (goal <= 0) return bangla ? "মুক্ত গণনা" : "free count";
+            return bangla ? "লক্ষ্য " + number(goal) : "of " + goal;
+        }
 
         /** The same rules as countOne() in useTasbih.ts. Returns true when a goal was reached. */
         boolean tap() {
@@ -55,6 +68,7 @@ final class TasbihStore {
             counter.goal = saved.optInt("goal", counter.goal);
             counter.label = saved.optString("label", counter.label);
             counter.step = saved.optInt("step", counter.step);
+            counter.bangla = "bn".equals(saved.optString("lang"));
             counter.set = saved.optJSONArray("set") != null ? saved.getJSONArray("set") : counter.set;
             JSONArray taps = taps(context);
             for (int i = 0; i < taps.length(); i++) {

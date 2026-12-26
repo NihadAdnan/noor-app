@@ -1,17 +1,15 @@
-import { useEffect, useRef, useState, type Ref, type RefObject } from 'react';
+import { useEffect, useRef, useState, type Ref } from 'react';
 import {
-  ArrowLeft,
   Bookmark,
   BookmarkCheck,
   ChevronRight,
   Copy,
   ExternalLink,
-  Minus,
-  Plus,
-  Search,
+  RotateCw,
   ShieldCheck
 } from 'lucide-react';
 import {
+  chapterName,
   getHadithBook,
   HADITH_BOOKS,
   HADITH_TOTAL,
@@ -29,16 +27,25 @@ import {
   type HadithView,
   type SavedHadith
 } from '../lib/hadithApi';
+import { digits, gradeName, num, t, tr } from '../lib/i18n';
 import { useListPageSize } from '../lib/useListPageSize';
-import type { AppSettings, TranslationLang } from '../types';
+import type { AppSettings } from '../types';
 import { Pager } from './Pager';
+import { BackButton, Empty, ReadingOptions, SearchField, Skeleton } from './ui';
 
 interface HadithScreenProps {
   settings: AppSettings;
   view: HadithView | null;
   lastRead: HadithView | null;
   saved: SavedHadith[];
-  onViewChange: (view: HadithView | null) => void;
+  /** The search and list page of an open book; they stay while a hadith is read */
+  search: string;
+  listPage: number | null;
+  onKeep: (change: { search?: string; listPage?: number }) => void;
+  onOpen: (view: HadithView) => void;
+  /** Another chapter in place of this one */
+  onReplace: (view: HadithView) => void;
+  onBack: () => void;
   onToggleSaved: (item: SavedHadith) => void;
   onUpdateSettings: (partial: Partial<AppSettings>) => void;
   onToast: (msg: string) => void;
@@ -48,24 +55,22 @@ const PAGE = 12;
 
 export function HadithScreen(props: HadithScreenProps) {
   const { view } = props;
-  // The screen before this one. Children read it in their effects, which run before this one updates it.
-  const previousView = useRef<HadithView | null>(null);
-  useEffect(() => {
-    previousView.current = view;
-  }, [view]);
   const book = view ? getHadithBook(view.book) : undefined;
   const chapter = book?.chapters.find(c => c.id === view?.chapter);
   if (book && chapter) {
     return <ChapterReader key={`${book.id}/${chapter.id}/${view?.target ?? ''}`} {...props} book={book} chapter={chapter} />;
   }
-  if (book) return <BookScreen key={book.id} {...props} book={book} previousView={previousView} />;
+  if (book) return <BookScreen key={book.id} {...props} book={book} />;
   return <Library {...props} />;
 }
 
 /* ------------------------------------------------------------- library */
 
-function Library({ lastRead, saved, onViewChange }: HadithScreenProps) {
+function Library({ lastRead, saved, onOpen }: HadithScreenProps) {
   const [subTab, setSubTab] = useState<'books' | 'saved'>('books');
+  const [savedPage, setSavedPage] = useState(0);
+  const savedAt = Math.min(savedPage, Math.max(0, Math.ceil(saved.length / PAGE) - 1));
+  const savedTop = useRef<HTMLDivElement>(null);
   const lastBook = lastRead ? getHadithBook(lastRead.book) : undefined;
   const lastChapter = lastBook?.chapters.find(c => c.id === lastRead?.chapter);
 
@@ -73,9 +78,9 @@ function Library({ lastRead, saved, onViewChange }: HadithScreenProps) {
     <div className="stack-md">
       <div className="page-header" style={{ marginBottom: 0 }}>
         <div>
-          <h1 className="page-title">Hadith</h1>
+          <h1 className="page-title">{t('Hadith')}</h1>
           <p className="page-subtitle">
-            {HADITH_TOTAL.toLocaleString('en-US')} authentic hadiths • Arabic, English & Bangla
+            {t('{count} authentic hadiths • Arabic, English & Bangla', { count: num(HADITH_TOTAL) })}
           </p>
         </div>
       </div>
@@ -84,13 +89,13 @@ function Library({ lastRead, saved, onViewChange }: HadithScreenProps) {
         <button
           className="hero-card"
           style={{ width: '100%', textAlign: 'left', padding: '18px 22px' }}
-          onClick={() => onViewChange(lastRead)}
+          onClick={() => lastRead && onOpen(lastRead)}
         >
           <div className="hero-content row-between">
             <div style={{ minWidth: 0 }}>
-              <div style={{ fontSize: 12, opacity: 0.82 }}>Continue Reading</div>
-              <div style={{ fontSize: 19, fontWeight: 700, marginTop: 2 }}>{lastChapter.name}</div>
-              <div style={{ fontSize: 13, opacity: 0.88, marginTop: 2 }}>{lastBook.name}</div>
+              <div style={{ fontSize: 12, opacity: 0.82 }}>{t('Continue Reading')}</div>
+              <div style={{ fontSize: 19, fontWeight: 700, marginTop: 2 }}>{chapterName(lastBook.id, lastChapter)}</div>
+              <div style={{ fontSize: 13, opacity: 0.88, marginTop: 2 }}>{tr(lastBook.name)}</div>
             </div>
             <ChevronRight size={20} style={{ flexShrink: 0 }} />
           </div>
@@ -98,11 +103,11 @@ function Library({ lastRead, saved, onViewChange }: HadithScreenProps) {
       )}
 
       <div className="segmented">
-        <button className={subTab === 'books' ? 'active' : ''} onClick={() => setSubTab('books')}>
-          Books ({HADITH_BOOKS.length})
+        <button className={subTab === 'books' ? 'active' : ''} aria-pressed={subTab === 'books'} onClick={() => setSubTab('books')}>
+          {t('Books ({count})', { count: HADITH_BOOKS.length })}
         </button>
-        <button className={subTab === 'saved' ? 'active' : ''} onClick={() => setSubTab('saved')}>
-          Saved ({saved.length})
+        <button className={subTab === 'saved' ? 'active' : ''} aria-pressed={subTab === 'saved'} onClick={() => setSubTab('saved')}>
+          {t('Saved ({saved})', { saved: saved.length })}
         </button>
       </div>
 
@@ -114,13 +119,13 @@ function Library({ lastRead, saved, onViewChange }: HadithScreenProps) {
                 type="button"
                 key={b.id}
                 className="card row-between hadith-list-item"
-                onClick={() => onViewChange({ book: b.id })}
+                onClick={() => onOpen({ book: b.id })}
               >
                 <div style={{ minWidth: 0 }}>
-                  <div className="fw-600" style={{ fontSize: 15 }}>{b.name}</div>
-                  <div className="text-xs muted" style={{ marginTop: 2 }}>{b.author}</div>
+                  <div className="fw-600" style={{ fontSize: 15 }}>{tr(b.name)}</div>
+                  <div className="text-xs muted" style={{ marginTop: 2 }}>{tr(b.author)}</div>
                   <div className="text-xs muted tabular-nums" style={{ marginTop: 2 }}>
-                    {b.count.toLocaleString('en-US')} hadiths • {b.chapters.length} chapters
+                    {t('{count} hadiths • {chapters} chapters', { count: num(b.count), chapters: b.chapters.length })}
                   </div>
                 </div>
                 <div className="font-arabic" style={{ fontSize: 19, color: 'var(--primary)', flexShrink: 0 }}>{b.arabic}</div>
@@ -130,12 +135,10 @@ function Library({ lastRead, saved, onViewChange }: HadithScreenProps) {
           <AboutSelection />
         </>
       ) : saved.length === 0 ? (
-        <div className="card" style={{ padding: 32, textAlign: 'center' }}>
-          <div className="muted text-sm">Tap the bookmark on a hadith to keep it here.</div>
-        </div>
+        <Empty>{t('Tap the bookmark on a hadith to keep it here.')}</Empty>
       ) : (
-        <div className="stack-sm">
-          {saved.map(s => {
+        <div className="stack-sm list-top" ref={savedTop}>
+          {saved.slice(savedAt * PAGE, (savedAt + 1) * PAGE).map(s => {
             const b = getHadithBook(s.book);
             if (!b) return null;
             return (
@@ -143,13 +146,14 @@ function Library({ lastRead, saved, onViewChange }: HadithScreenProps) {
                 type="button"
                 key={`${s.book}/${s.key}`}
                 className="card hadith-list-item"
-                onClick={() => onViewChange({ book: s.book, chapter: s.chapter, target: s.key })}
+                onClick={() => onOpen({ book: s.book, chapter: s.chapter, target: s.key })}
               >
-                <div className="fw-600 text-sm" style={{ color: 'var(--primary)' }}>{b.name} {s.key.replace(/^x/, '')}</div>
+                <div className="fw-600 text-sm" style={{ color: 'var(--primary)' }}>{tr(b.name)} {digits(s.key.replace(/^x/, ''))}</div>
                 <div className="text-sm muted hadith-snippet">{s.snippet}</div>
               </button>
             );
           })}
+          <Pager page={savedAt} pageSize={PAGE} total={saved.length} label={t('Pages of saved hadiths')} top={savedTop} onPage={setSavedPage} />
         </div>
       )}
     </div>
@@ -160,27 +164,22 @@ function AboutSelection() {
   return (
     <details className="card hadith-about">
       <summary className="row text-sm fw-600">
-        <ShieldCheck size={16} color="var(--primary)" /> How these hadiths were chosen
+        <ShieldCheck size={16} color="var(--primary)" /> {t('How these hadiths were chosen')}
       </summary>
       <div className="text-sm muted stack-sm" style={{ marginTop: 12, lineHeight: 1.65 }}>
         <p>
-          <strong>Bukhari and Muslim:</strong> included as a whole, because scholars accept both collections as sahih.
-          About 55 numbers of Muslim have no text in our source, so they are missing here.
+          <strong>{t('Bukhari and Muslim:')}</strong> {t('included as a whole, because scholars accept both collections as sahih. About 55 numbers of Muslim have no text in our source, so they are missing here.')}
         </p>
         <p>
-          <strong>Abu Dawud, Tirmidhi, Nasa’i and Ibn Majah:</strong> only hadiths that Al-Albani graded sahih or hasan,
-          and that more than half of the scholars listed for the hadith also accepted. Weak, rejected, fabricated and
-          ungraded narrations are left out.
+          <strong>{t('Abu Dawud, Tirmidhi, Nasa’i and Ibn Majah:')}</strong> {t('only hadiths that Al-Albani graded sahih or hasan, and that more than half of the scholars listed for the hadith also accepted. Weak, rejected, fabricated and ungraded narrations are left out.')}
         </p>
         <p>
-          <strong>Muwatta Malik:</strong> only narrations that Salim al-Hilali graded sahih or hasan. Many are statements
-          of Companions or their Successors, and are labelled that way.
+          <strong>{t('Muwatta Malik:')}</strong> {t('only narrations that Salim al-Hilali graded sahih or hasan. Many are statements of Companions or their Successors, and are labelled that way.')}
         </p>
         <p>
-          Scholars sometimes differ, so every hadith from these five books shows each scholar’s grade. Numbers skip where
-          a hadith was left out. For rulings, please ask a scholar.
+          {t('Scholars sometimes differ, so every hadith from these five books shows each scholar’s grade. Numbers skip where a hadith was left out. For rulings, please ask a scholar.')}
         </p>
-        <p>Texts and grades: the open hadith-api collection. Translations can contain mistakes; the Arabic is the reference.</p>
+        <p>{t('Texts and grades: the open hadith-api collection. Translations can contain mistakes; the Arabic is the reference.')}</p>
       </div>
     </details>
   );
@@ -190,11 +189,13 @@ function AboutSelection() {
 
 function BookScreen({
   book,
-  onViewChange,
-  lastRead,
-  previousView
-}: HadithScreenProps & { book: HadithBook; previousView: RefObject<HadithView | null> }) {
-  const [search, setSearch] = useState('');
+  search,
+  listPage,
+  onKeep,
+  onOpen,
+  onBack,
+  lastRead
+}: HadithScreenProps & { book: HadithBook }) {
   const [result, setResult] = useState<{ query: string; hits: HadithHit[]; state: 'searching' | 'done' | 'error' } | null>(null);
   const query = search.trim();
   // A single letter would match nearly everything
@@ -203,20 +204,15 @@ function BookScreen({
   // Open on the page with the chapter that was read last
   const lastAt = lastRead?.book === book.id ? book.chapters.findIndex(c => c.id === lastRead.chapter) : -1;
   const pageSize = useListPageSize();
-  const [chosenPage, setPage] = useState(() => Math.floor(Math.max(0, lastAt) / pageSize));
+  const chosenPage = listPage ?? Math.floor(Math.max(0, lastAt) / pageSize);
   // Fewer pages when the window becomes wider
   const page = Math.min(chosenPage, Math.ceil(book.chapters.length / pageSize) - 1);
   const topRef = useRef<HTMLDivElement>(null);
   const shownChapters = book.chapters.slice(page * pageSize, (page + 1) * pageSize);
-  const matchingChapters = searching ? book.chapters.filter(c => c.name.toLowerCase().includes(query.toLowerCase())) : [];
-  const openChapter = (c: HadithChapter) => onViewChange({ book: book.id, chapter: c.id });
-
-  // Coming back from a chapter: show the list where the reader left it
-  useEffect(() => {
-    const from = previousView.current?.chapter;
-    if (from === undefined) return;
-    document.getElementById(`hadith-chapter-${from}`)?.scrollIntoView({ block: 'center' });
-  }, [previousView]);
+  const matchingChapters = searching ? book.chapters.filter(c =>
+    [c.name, chapterName(book.id, c)].some(name => name.toLowerCase().includes(query.toLowerCase()))
+  ) : [];
+  const openChapter = (c: HadithChapter) => onOpen({ book: book.id, chapter: c.id });
 
   useEffect(() => {
     if (!searching) return;
@@ -243,64 +239,50 @@ function BookScreen({
 
   return (
     <div className="stack-md">
-      <div>
-        <button className="btn btn-outline" onClick={() => onViewChange(null)}>
-          <ArrowLeft size={15} /> All books
-        </button>
-      </div>
+      <BackButton onClick={onBack} />
 
       <div className="hero-card" style={{ padding: '20px 24px', textAlign: 'center' }}>
         <div className="hero-content">
           <div className="font-arabic" style={{ fontSize: 28, lineHeight: 1.4 }}>{book.arabic}</div>
-          <h1 style={{ fontSize: 20, fontWeight: 700, margin: '2px 0 0' }}>{book.name}</h1>
+          <h1 style={{ fontSize: 20, fontWeight: 700, margin: '2px 0 0' }}>{tr(book.name)}</h1>
           <div style={{ fontSize: 13, opacity: 0.88, marginTop: 4 }}>
-            {book.author} • {book.count.toLocaleString('en-US')} hadiths
+            {t('{author} • {count} hadiths', { author: tr(book.author), count: num(book.count) })}
           </div>
         </div>
       </div>
 
       {lastAt >= 0 && lastRead && !searching && (
-        <button type="button" className="card row-between hadith-list-item" onClick={() => onViewChange(lastRead)}>
+        <button type="button" className="card row-between hadith-list-item" onClick={() => onOpen(lastRead)}>
           <span style={{ minWidth: 0 }}>
-            <span className="text-xs fw-600" style={{ color: 'var(--gold)', display: 'block' }}>Continue reading</span>
-            <span className="fw-600" style={{ fontSize: 14 }}>{book.chapters[lastAt].name}</span>
+            <span className="text-xs fw-600" style={{ color: 'var(--gold-text)', display: 'block' }}>{t('Continue reading')}</span>
+            <span className="fw-600" style={{ fontSize: 14 }}>{chapterName(book.id, book.chapters[lastAt])}</span>
           </span>
           <ChevronRight size={18} style={{ flexShrink: 0, color: 'var(--text-faint)' }} />
         </button>
       )}
 
-      <div style={{ position: 'relative' }} className="list-top" ref={topRef}>
-        <Search
-          size={16}
-          style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-faint)' }}
-        />
-        <input
-          className="input-field"
-          style={{ paddingLeft: 40 }}
-          placeholder="Chapter, hadith number or words…"
-          aria-label={`Search ${book.name}`}
-          value={search}
-          onChange={e => setSearch(e.target.value)}
-        />
+      <div className="list-top" ref={topRef}>
+        <SearchField value={search} onChange={search => onKeep({ search })} placeholder={t('Chapter, hadith number or words…')} label={t('Search {name}', { name: tr(book.name) })} />
       </div>
 
       {searching ? (
         <>
           {matchingChapters.length > 0 && (
             <div className="grid-2">
-              {matchingChapters.map(c => <ChapterCard key={c.id} chapter={c} onOpen={() => openChapter(c)} />)}
+              {matchingChapters.map(c => <ChapterCard key={c.id} book={book.id} chapter={c} onOpen={() => openChapter(c)} />)}
             </div>
           )}
+          {!current?.hits.length && (!current || current.state === 'searching') && <Skeleton rows={3} />}
           <div className="text-sm muted" role="status">
             {!current || current.state === 'searching'
-              ? `Searching… ${current?.hits.length ? `${current.hits.length} found` : ''}`
+              ? current?.hits.length ? t('Searching… {count} found', { count: current.hits.length }) : t('Searching…')
               : current.state === 'error'
-                ? 'The search stopped because a chapter could not be opened.'
+                ? t('The search stopped because a chapter could not be opened.')
                 : current.hits.length === 0
-                  ? 'No matching hadith in this book.'
+                  ? t('No matching hadith in this book.')
                   : current.hits.length >= SEARCH_LIMIT
-                    ? `First ${SEARCH_LIMIT} matches. Add a word to narrow it down.`
-                    : `${current.hits.length} found`}
+                    ? t('First {count} matches. Add a word to narrow it down.', { count: SEARCH_LIMIT })
+                    : t('{count} found', { count: current.hits.length })}
           </div>
           <div className="stack-sm">
             {current?.hits.map(({ chapter, hadith }) => (
@@ -308,10 +290,10 @@ function BookScreen({
                 type="button"
                 key={hadithKey(hadith)}
                 className="card hadith-list-item"
-                onClick={() => onViewChange({ book: book.id, chapter: chapter.id, target: hadithKey(hadith) })}
+                onClick={() => onOpen({ book: book.id, chapter: chapter.id, target: hadithKey(hadith) })}
               >
                 <div className="fw-600 text-sm" style={{ color: 'var(--primary)' }}>
-                  {hadithNumber(hadith)} <span className="muted" style={{ fontWeight: 500 }}>• {chapter.name}</span>
+                  {hadithNumber(hadith)} <span className="muted" style={{ fontWeight: 500 }}>• {chapterName(book.id, chapter)}</span>
                 </div>
                 <div className="text-sm muted hadith-snippet">{snippetFor(hadith, query)}</div>
               </button>
@@ -321,15 +303,15 @@ function BookScreen({
       ) : (
         <>
           <div className="grid-2">
-            {shownChapters.map(c => <ChapterCard key={c.id} chapter={c} onOpen={() => openChapter(c)} />)}
+            {shownChapters.map(c => <ChapterCard key={c.id} book={book.id} chapter={c} onOpen={() => openChapter(c)} />)}
           </div>
           <Pager
             page={page}
             pageSize={pageSize}
             total={book.chapters.length}
-            label="Pages of chapters"
+            label={t('Pages of chapters')}
             top={topRef}
-            onPage={setPage}
+            onPage={listPage => onKeep({ listPage })}
           />
         </>
       )}
@@ -337,14 +319,15 @@ function BookScreen({
   );
 }
 
-function ChapterCard({ chapter: c, onOpen }: { chapter: HadithChapter; onOpen: () => void }) {
+function ChapterCard({ book, chapter: c, onOpen }: { book: string; chapter: HadithChapter; onOpen: () => void }) {
   return (
     <button type="button" id={`hadith-chapter-${c.id}`} className="card row hadith-list-item" style={{ gap: 12 }} onClick={onOpen}>
-      <span className="hadith-badge tabular-nums">{c.id || '•'}</span>
+      <span className="hadith-badge tabular-nums">{c.id ? digits(c.id) : '•'}</span>
       <span style={{ minWidth: 0 }}>
-        <span className="fw-600" style={{ fontSize: 14, display: 'block' }}>{c.name}</span>
+        <span className="fw-600" style={{ fontSize: 14, display: 'block' }}>{chapterName(book, c)}</span>
         <span className="text-xs muted tabular-nums">
-          {c.count} {c.count === 1 ? 'hadith' : 'hadiths'} • No. {c.from === c.to ? c.from : `${c.from}–${c.to}`}
+          {t(c.count === 1 ? '{count} hadith' : '{count} hadiths', { count: c.count })} •{' '}
+          {t('No. {numbers}', { numbers: digits(c.from === c.to ? c.from : `${c.from}–${c.to}`) })}
         </span>
       </span>
     </button>
@@ -367,7 +350,9 @@ function ChapterReader({
   view,
   settings,
   saved,
-  onViewChange,
+  onOpen,
+  onReplace,
+  onBack,
   onToggleSaved,
   onUpdateSettings,
   onToast
@@ -375,6 +360,7 @@ function ChapterReader({
   const target = view?.target;
   const [list, setList] = useState<Hadith[] | null>(null);
   const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   // Only a window of the chapter is on the page: some chapters have hundreds of long hadiths
   const [range, setRange] = useState({ from: 0, to: PAGE });
   const moreRef = useRef<HTMLDivElement>(null);
@@ -395,7 +381,7 @@ function ChapterReader({
     return () => {
       mounted = false;
     };
-  }, [book.id, chapter.id, target]);
+  }, [book.id, chapter.id, target, attempt]);
 
   useEffect(() => {
     if (list && target) targetRef.current?.scrollIntoView({ block: 'start' });
@@ -423,79 +409,59 @@ function ChapterReader({
       h.a,
       settings.translationLang !== 'bn' && h.e,
       settings.translationLang !== 'en' && h.b,
-      `[${hadithReference(book, chapter, h)}${h.q ? ` • ${h.q}` : ''}]`
+      `[${hadithReference(book, chapter, h)}${h.q ? ` • ${gradeName(h.q)}` : ''}]`
     ];
     try {
       await navigator.clipboard.writeText(parts.filter(Boolean).join('\n\n'));
-      onToast('Hadith copied with its reference');
+      onToast(t('Hadith copied with its reference'));
     } catch {
-      onToast('Could not copy');
+      onToast(t('Could not copy'));
     }
   };
 
   return (
     <div className="stack-md">
-      <div>
-        <button className="btn btn-outline" onClick={() => onViewChange({ book: book.id })}>
-          <ArrowLeft size={15} /> {book.name}
-        </button>
+      <div className="row-between">
+        <BackButton onClick={onBack} />
+        <button type="button" className="btn btn-outline" onClick={() => onOpen({ book: book.id })}>{t('All chapters')}</button>
       </div>
 
       <div className="hero-card" style={{ padding: '18px 22px', textAlign: 'center' }}>
         <div className="hero-content">
-          <h1 style={{ fontSize: 19, fontWeight: 700, margin: 0 }}>{chapter.name}</h1>
+          <h1 style={{ fontSize: 19, fontWeight: 700, margin: 0 }}>{chapterName(book.id, chapter)}</h1>
           <div style={{ fontSize: 13, opacity: 0.88, marginTop: 4 }}>
-            {book.name}
-            {chapter.id > 0 && ` • Book ${chapter.id}`} • {chapter.count} {chapter.count === 1 ? 'hadith' : 'hadiths'}
+            {tr(book.name)}
+            {chapter.id > 0 && ` • ${t('Book {id}', { id: chapter.id })}`} • {t(chapter.count === 1 ? '{count} hadith' : '{count} hadiths', { count: chapter.count })}
           </div>
         </div>
       </div>
 
-      <div className="card row-between" style={{ padding: '12px 16px', flexWrap: 'wrap', gap: 12 }}>
-        <div className="row" style={{ gap: 6 }}>
-          <span className="text-xs muted fw-600">Translation:</span>
-          {(['en', 'bn', 'both'] as TranslationLang[]).map(lang => (
-            <button
-              key={lang}
-              className={`btn ${settings.translationLang === lang ? 'btn-soft' : 'btn-outline'}`}
-              style={{ padding: '5px 10px', fontSize: 12 }}
-              aria-pressed={settings.translationLang === lang}
-              onClick={() => onUpdateSettings({ translationLang: lang })}
-            >
-              {lang === 'en' ? 'English' : lang === 'bn' ? 'বাংলা' : 'Both'}
-            </button>
-          ))}
-        </div>
-        <div className="row" style={{ gap: 6 }}>
-          <span className="text-xs muted fw-600">Arabic Size:</span>
-          <button
-            className="btn btn-outline"
-            style={{ padding: '5px 9px' }}
-            onClick={() => onUpdateSettings({ arabicFontSize: Math.max(20, settings.arabicFontSize - 2) })}
-            aria-label="Decrease Arabic font size"
-          >
-            <Minus size={13} />
-          </button>
-          <button
-            className="btn btn-outline"
-            style={{ padding: '5px 9px' }}
-            onClick={() => onUpdateSettings({ arabicFontSize: Math.min(40, settings.arabicFontSize + 2) })}
-            aria-label="Increase Arabic font size"
-          >
-            <Plus size={13} />
-          </button>
-        </div>
-      </div>
+      <ReadingOptions settings={settings} onUpdateSettings={onUpdateSettings} />
 
-      {!list ? (
-        <div className="card" style={{ padding: 36, textAlign: 'center' }}>
-          <div className="muted text-sm">{failed ? 'This chapter could not be opened. Please go back and try again.' : 'Loading…'}</div>
-        </div>
+      {failed ? (
+        <Empty
+          action={
+            <button
+              type="button"
+              className="btn btn-soft"
+              onClick={() => {
+                setFailed(false);
+                setAttempt(n => n + 1);
+              }}
+            >
+              <RotateCw size={16} /> {t('Try again')}
+            </button>
+          }
+        >
+          {t('This chapter could not be opened. Check your internet and try again.')}
+        </Empty>
+      ) : !list ? (
+        <Skeleton rows={3} height={200} />
       ) : (
         <div className="stack-sm">
           {range.from > 0 && (
             <button className="btn btn-outline" onClick={() => setRange(r => ({ ...r, from: Math.max(0, r.from - PAGE) }))}>
-              Show earlier hadiths
+              {t('Show earlier hadiths')}
             </button>
           )}
           {list.slice(range.from, range.to).map(h => {
@@ -517,11 +483,11 @@ function ChapterReader({
             );
           })}
           {hasMore ? (
-            <div ref={moreRef} className="muted text-sm" style={{ padding: 16, textAlign: 'center' }}>Loading more…</div>
+            <div ref={moreRef}><Skeleton rows={1} height={180} /></div>
           ) : (
             next && (
-              <button className="btn btn-soft" onClick={() => onViewChange({ book: book.id, chapter: next.id })}>
-                Next: {next.name} <ChevronRight size={15} />
+              <button className="btn btn-soft" onClick={() => onReplace({ book: book.id, chapter: next.id })}>
+                {t('Next: {name}', { name: chapterName(book.id, next) })} <ChevronRight size={15} />
               </button>
             )
           )}
@@ -552,19 +518,19 @@ function HadithCard({ book, chapter, hadith: h, settings, isSaved, cardRef, onCo
       <div className="row-between" style={{ marginBottom: 10 }}>
         <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
           <span className="hadith-number tabular-nums">{hadithNumber(h)}</span>
-          <span className="pill pill-primary">{h.q ?? 'Sahih'}</span>
-          {h.k && <span className="pill pill-gold">{h.k === 'c' ? 'Companion’s statement' : 'Successor’s statement'}</span>}
+          <span className="pill pill-primary">{gradeName(h.q ?? 'Sahih')}</span>
+          {h.k && <span className="pill pill-gold">{h.k === 'c' ? t('Companion’s statement') : t('Successor’s statement')}</span>}
         </div>
         <div className="row" style={{ gap: 0, flexShrink: 0 }}>
-          <button className="btn-icon" onClick={onCopy} aria-label={`Copy hadith ${hadithNumber(h)}`}>
+          <button className="btn-icon" onClick={onCopy} aria-label={t('Copy hadith {number}', { number: hadithNumber(h) })}>
             <Copy size={16} />
           </button>
           <button
             className="btn-icon"
             onClick={onToggleSaved}
-            aria-label={`Save hadith ${hadithNumber(h)}`}
+            aria-label={t('Save hadith {number}', { number: hadithNumber(h) })}
             aria-pressed={isSaved}
-            style={{ color: isSaved ? 'var(--gold)' : undefined }}
+            style={{ color: isSaved ? 'var(--gold-text)' : undefined }}
           >
             {isSaved ? <BookmarkCheck size={17} /> : <Bookmark size={17} />}
           </button>
@@ -576,21 +542,21 @@ function HadithCard({ book, chapter, hadith: h, settings, isSaved, cardRef, onCo
       </p>
       {showEnglish && <p className="text-sm hadith-text">{h.e}</p>}
       {showBangla && <p className="text-sm hadith-text" lang="bn">{h.b}</p>}
-      {lang === 'bn' && !h.b && <p className="text-xs faint" style={{ margin: '6px 0 0' }}>No Bangla translation for this hadith.</p>}
-      {lang === 'en' && !h.e && <p className="text-xs faint" style={{ margin: '6px 0 0' }}>No English translation for this hadith.</p>}
+      {lang === 'bn' && !h.b && <p className="text-xs faint" style={{ margin: '6px 0 0' }}>{t('No Bangla translation for this hadith.')}</p>}
+      {lang === 'en' && !h.e && <p className="text-xs faint" style={{ margin: '6px 0 0' }}>{t('No English translation for this hadith.')}</p>}
 
       <footer className="hadith-ref text-xs muted">
         <div>
-          <span className="fw-600">Reference:</span> {hadithReference(book, chapter, h)}
+          <span className="fw-600">{t('Reference:')}</span> {hadithReference(book, chapter, h)}
         </div>
         {h.g && (
           <div>
-            <span className="fw-600">Grades:</span> {h.g.map(([s, grade]) => `${book.scholars[s]}: ${grade}`).join(' • ')}
+            <span className="fw-600">{t('Grades:')}</span> {h.g.map(([s, grade]) => `${tr(book.scholars[s])}: ${gradeName(grade)}`).join(' • ')}
           </div>
         )}
         {url && (
           <a href={url} target="_blank" rel="noopener noreferrer">
-            Check on sunnah.com <ExternalLink size={11} />
+            {t('Check on sunnah.com')} <ExternalLink size={13} />
           </a>
         )}
       </footer>

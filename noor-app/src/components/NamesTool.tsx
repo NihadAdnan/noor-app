@@ -1,14 +1,17 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
-import { Check, Search } from 'lucide-react';
+import { Check } from 'lucide-react';
 import { feedback } from '../lib/feedback';
 import { NAMES_OF_ALLAH } from '../data/namesOfAllah';
+import { NAMES_BN } from '../i18n/bnData';
+import { digits, isBangla, latin, reference, t } from '../lib/i18n';
 import { fetchSurahDetail, surahMeta } from '../lib/quranApi';
 import type { AppSettings, AyahDetail, NameOfAllah } from '../types';
 import { Pager } from './Pager';
+import { Empty, SearchField } from './ui';
 
 const LEARNED_KEY = 'noor_names_learned_v1';
-/** 9 pages of 11 names: a set small enough to memorise at a time */
-const PAGE_SIZE = 11;
+/** 11 pages of 9 names: a set small enough to memorise at a time, and three full rows on a laptop */
+const PAGE_SIZE = 9;
 
 function loadLearned(): number[] {
   try {
@@ -46,7 +49,7 @@ export function NamesTool({ settings }: { settings: AppSettings }) {
   const names = NAMES_OF_ALLAH.filter(n => {
     // Keep the open card in place when it has just been marked
     if (filter !== 'all' && n.number !== openName && learned.includes(n.number) !== (filter === 'learned')) return false;
-    return !q || String(n.number) === q || [n.transliteration, n.meaning, n.bangla, plainArabic(n.arabic)].some(t => simplify(t).includes(q));
+    return !q || String(n.number) === latin(q) || [NAMES_BN[n.number - 1], n.transliteration, n.meaning, n.bangla, plainArabic(n.arabic)].some(t => simplify(t).includes(q));
   });
 
   const toggleLearned = (n: number) => {
@@ -70,29 +73,19 @@ export function NamesTool({ settings }: { settings: AppSettings }) {
       <section className="hero-card names-hero">
         <div className="hero-content">
           <div className="font-arabic" style={{ fontSize: 30, lineHeight: 1.5 }}>الْأَسْمَاءُ الْحُسْنَىٰ</div>
-          <p>“Allah has ninety-nine Names, one-hundred less one; and he who memorized them all by heart will enter Paradise.”</p>
-          <div style={{ fontSize: 12, opacity: 0.82 }}>Sahih al-Bukhari 7392</div>
-          <div className="names-progress" role="progressbar" aria-label="Names learned" aria-valuemin={0} aria-valuemax={total} aria-valuenow={learned.length}>
+          <p>{t('“Allah has ninety-nine Names, one-hundred less one; and he who memorized them all by heart will enter Paradise.”')}</p>
+          <div style={{ fontSize: 12, opacity: 0.82 }}>{reference('Sahih al-Bukhari 7392')}</div>
+          <div className="names-progress" role="progressbar" aria-label={t('Names learned')} aria-valuemin={0} aria-valuemax={total} aria-valuenow={learned.length}>
             <span style={{ width: `${(learned.length / total) * 100}%` }} />
           </div>
-          <div className="tabular-nums" style={{ fontSize: 13 }}>{learned.length} of {total} learned</div>
+          <div className="tabular-nums" style={{ fontSize: 13 }}>{t('{learned} of {total} learned', { learned: learned.length, total })}</div>
         </div>
       </section>
 
-      <div style={{ position: 'relative' }}>
-        <Search size={16} style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-faint)' }} />
-        <input
-          className="input-field"
-          style={{ paddingLeft: 40 }}
-          placeholder="Search by name, meaning or number…"
-          value={query}
-          onChange={e => setQuery(e.target.value)}
-          aria-label="Search names"
-        />
-      </div>
+      <SearchField value={query} onChange={setQuery} placeholder={t('Search by name, meaning or number…')} label={t('Search names')} />
 
       <div className="segmented list-top" ref={topRef}>
-        {([['all', `All (${total})`], ['learning', `To learn (${total - learned.length})`], ['learned', `Learned (${learned.length})`]] as Array<[Filter, string]>).map(([id, label]) => (
+        {([['all', t('All ({total})', { total })], ['learning', t('To learn ({count})', { count: total - learned.length })], ['learned', t('Learned ({learned})', { learned: learned.length })]] as Array<[Filter, string]>).map(([id, label]) => (
           <button
             key={id}
             className={filter === id ? 'active' : ''}
@@ -109,11 +102,9 @@ export function NamesTool({ settings }: { settings: AppSettings }) {
       </div>
 
       {names.length === 0 ? (
-        <div className="card" style={{ padding: 32, textAlign: 'center' }}>
-          <div className="muted text-sm">
-            {q ? `No names match “${query.trim()}”.` : filter === 'learned' ? 'Tap a name, then mark it as learned to see it here.' : 'You have learned every name, ma sha Allah.'}
-          </div>
-        </div>
+        <Empty action={q ? <button type="button" className="btn btn-soft" onClick={() => { setQuery(''); setFilter('all'); }}>{t('Show all names')}</button> : undefined}>
+          {q ? t('No names match “{query}”.', { query: query.trim() }) : filter === 'learned' ? t('Tap a name, then mark it as learned to see it here.') : t('You have learned every name, ma sha Allah.')}
+        </Empty>
       ) : (
         <div className="names-grid">
           {shown.map(n => {
@@ -127,11 +118,11 @@ export function NamesTool({ settings }: { settings: AppSettings }) {
                   aria-expanded={isOpen}
                   onClick={() => setOpenName(isOpen ? null : n.number)}
                 >
-                  <span className="name-number tabular-nums">{n.number}</span>
-                  {isLearned && <Check className="name-check" size={16} aria-label="Learned" />}
+                  <span className="name-number tabular-nums">{digits(n.number)}</span>
+                  {isLearned && <Check className="name-check" size={16} aria-label={t('Learned')} />}
                   <span className="font-arabic name-arabic" lang="ar">{n.arabic}</span>
-                  <span className="fw-700 text-sm">{n.transliteration}</span>
-                  <span className="text-xs muted">{n.meaning}</span>
+                  <span className="fw-700 text-sm">{isBangla() ? NAMES_BN[n.number - 1] : n.transliteration}</span>
+                  {!isBangla() && <span className="text-xs muted">{n.meaning}</span>}
                   <span className="text-xs muted" lang="bn">{n.bangla}</span>
                 </button>
                 {isOpen && (
@@ -143,11 +134,10 @@ export function NamesTool({ settings }: { settings: AppSettings }) {
         </div>
       )}
 
-      {!q && <Pager page={current} pageSize={PAGE_SIZE} total={names.length} label="Pages of names" top={topRef} onPage={openPage} />}
+      {!q && <Pager page={current} pageSize={PAGE_SIZE} total={names.length} label={t('Pages of names')} top={topRef} onPage={openPage} />}
 
       <p className="text-xs muted" style={{ margin: 0, lineHeight: 1.65 }}>
-        That Allah has 99 names is authentic (Bukhari and Muslim). This list and its order come from a well-known narration
-        in Tirmidhi (3507) that many hadith scholars grade weak, so scholars’ lists differ slightly.
+        {t('That Allah has 99 names is authentic (Bukhari and Muslim). This list and its order come from a well-known narration in Tirmidhi (3507) that many hadith scholars grade weak, so scholars’ lists differ slightly.')}
       </p>
     </div>
   );
@@ -176,20 +166,21 @@ function NameDetail({ name, settings, isLearned, onToggleLearned }: NameDetailPr
   }, [surah, ayah]);
 
   const lang = settings.translationLang;
+  const title = isBangla() ? NAMES_BN[name.number - 1] : name.transliteration;
   return (
-    <section className="card name-detail" aria-label={name.transliteration}>
+    <section className="card name-detail" aria-label={title}>
       <div className="row-between" style={{ flexWrap: 'wrap' }}>
         <div>
-          <div className="fw-700">{name.transliteration} <span className="font-arabic" style={{ color: 'var(--primary)', fontSize: 20 }}>{name.arabic}</span></div>
-          <div className="text-sm muted">{name.meaning} • {name.bangla}</div>
+          <div className="fw-700">{title} <span className="font-arabic" style={{ color: 'var(--primary)', fontSize: 20 }}>{name.arabic}</span></div>
+          <div className="text-sm muted">{isBangla() ? name.bangla : `${name.meaning} • ${name.bangla}`}</div>
         </div>
         <button className={`btn ${isLearned ? 'btn-soft' : 'btn-primary'}`} aria-pressed={isLearned} onClick={onToggleLearned}>
-          <Check size={15} /> {isLearned ? 'Learned' : 'Mark as learned'}
+          <Check size={15} /> {isLearned ? t('Learned') : t('Mark as learned')}
         </button>
       </div>
       {name.quran ? (
         <div className="name-verse">
-          <div className="text-xs fw-600" style={{ color: 'var(--gold)' }}>In the Quran • {surahMeta(surah)?.englishName} {name.quran}</div>
+          <div className="text-xs fw-600" style={{ color: 'var(--gold-text)' }}>{t('In the Quran')} • {reference(`${surahMeta(surah)?.englishName} ${name.quran}`)}</div>
           {verse && (
             <>
               <p className="ayah-arabic" lang="ar" style={{ fontSize: 21, margin: '6px 0 10px' }}>{verse.arabic}</p>
@@ -200,7 +191,7 @@ function NameDetail({ name, settings, isLearned, onToggleLearned }: NameDetailPr
         </div>
       ) : (
         <p className="text-sm muted" style={{ margin: '12px 0 0' }}>
-          This name comes from the traditional list. We have not linked a verse, because it does not appear in the Quran in this form.
+          {t('This name comes from the traditional list. We have not linked a verse, because it does not appear in the Quran in this form.')}
         </p>
       )}
     </section>

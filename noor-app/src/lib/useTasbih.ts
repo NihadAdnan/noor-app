@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { TASBIH_PRESETS } from '../data/islamicData';
 import type { TasbihPreset } from '../types';
 import { feedback } from './feedback';
+import { getLang, t, tr } from './i18n';
 import { showOnTasbihWidget, takeWidgetTaps, type WidgetTap } from './widgets';
 
 /*
@@ -91,6 +92,8 @@ export function useTasbih(onToast: (msg: string) => void, onCounted: (at: number
   const [state, setState] = useState<TasbihState>(load);
   const { count, goal, step } = state;
   const preset = TASBIH_PRESETS.find(p => p.id === state.presetId) ?? TASBIH_PRESETS[0];
+  const lang = getLang();
+  const label = tr(preset.label);
 
   useEffect(() => {
     const { count: savedCount, total, ...rest } = state;
@@ -117,15 +120,15 @@ export function useTasbih(onToast: (msg: string) => void, onCounted: (at: number
   }, []);
   useEffect(() => {
     if (!widgetRead) return;
-    const set = PRAYER_SET.map(s => ({ label: s.preset.label, goal: s.goal }));
-    showOnTasbihWidget({ count, goal, label: preset.label, step, set }).catch(() => undefined);
-  }, [widgetRead, count, goal, step, preset.label]);
+    const set = PRAYER_SET.map(s => ({ label: tr(s.preset.label), goal: s.goal }));
+    showOnTasbihWidget({ count, goal, label, step, set, lang }).catch(() => undefined);
+  }, [widgetRead, count, goal, step, label, lang]);
 
   const week = lastWeek();
   const isDone = goal > 0 && count >= goal;
 
   const confirmReset = (what: string) =>
-    count === 0 || isDone || window.confirm(`${what} Your current count of ${count} will be reset (your totals are kept).`);
+    count === 0 || isDone || window.confirm(t('{what} Your current count of {count} will be reset (your totals are kept).', { what, count }));
 
   const tap = () => {
     const reached = goal > 0 && (isDone ? 1 : count + 1) === goal;
@@ -135,9 +138,9 @@ export function useTasbih(onToast: (msg: string) => void, onCounted: (at: number
     onCounted(Date.now(), 1);
     if (step !== null && reached) {
       const following = PRAYER_SET[step + 1];
-      onToast(following ? `Now ${following.preset.label} × ${following.goal}` : 'After-prayer tasbih complete, alhamdulillah');
+      onToast(following ? t('Now {label} × {goal}', { label: tr(following.preset.label), goal: following.goal }) : t('After-prayer tasbih complete, alhamdulillah'));
     } else if (reached) {
-      onToast(`MashaAllah! Completed ${goal} × ${preset.label}`);
+      onToast(t('MashaAllah! Completed {goal} × {label}', { goal, label: tr(preset.label) }));
     }
     feedback(!reached ? 'bead' : step === PRAYER_SET.length - 1 ? 'complete' : 'goal');
   };
@@ -145,20 +148,20 @@ export function useTasbih(onToast: (msg: string) => void, onCounted: (at: number
   const choose = (id: string) => {
     if (id === preset.id && step === null) return;
     const chosen = TASBIH_PRESETS.find(p => p.id === id);
-    if (!chosen || !confirmReset(`Start ${chosen.label}?`)) return;
+    if (!chosen || !confirmReset(t('Start {label}?', { label: tr(chosen.label) }))) return;
     setState(prev => ({ ...prev, count: 0, presetId: id, goal: chosen.defaultGoal, step: null }));
   };
 
   /** Returns false when the user chose to keep the current count. */
   const startSet = (): boolean => {
-    if (!confirmReset('Start the after-prayer tasbih?')) return false;
+    if (!confirmReset(t('Start the after-prayer tasbih?'))) return false;
     const [first] = PRAYER_SET;
     setState(prev => ({ ...prev, count: 0, presetId: first.preset.id, goal: first.goal, step: 0 }));
     return true;
   };
 
   const reset = () => {
-    if (count > 0 && confirmReset('Reset?')) setState(prev => ({ ...prev, count: 0 }));
+    if (count > 0 && confirmReset(t('Reset?'))) setState(prev => ({ ...prev, count: 0 }));
   };
 
   return {

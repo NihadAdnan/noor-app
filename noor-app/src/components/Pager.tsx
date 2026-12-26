@@ -1,5 +1,6 @@
 import type { RefObject } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { digits, t } from '../lib/i18n';
 
 interface PagerProps {
   /** Zero-based */
@@ -12,7 +13,7 @@ interface PagerProps {
   onPage: (page: number) => void;
 }
 
-/** Page numbers with previous / next. Made for lists of up to about ten pages, so all numbers fit on a phone. */
+/** Page numbers with previous / next. Made for lists of up to about twelve pages: two rows on a phone, so every number is wide enough to tap. */
 export function Pager({ page, pageSize, total, label, top, onPage }: PagerProps) {
   const pages = Math.ceil(total / pageSize);
   if (pages <= 1) return null;
@@ -24,28 +25,28 @@ export function Pager({ page, pageSize, total, label, top, onPage }: PagerProps)
 
   return (
     <nav className="pager" aria-label={label}>
-      <div className="pager-pages" style={{ gridTemplateColumns: `repeat(${pages}, minmax(0, 44px))` }}>
+      <div className="pager-pages" style={{ ['--pages' as string]: pages, ['--half' as string]: pages > 6 ? Math.ceil(pages / 2) : pages }}>
         {Array.from({ length: pages }, (_, i) => (
           <button
             key={i}
             className={`pager-page tabular-nums ${i === page ? 'active' : ''}`}
-            aria-label={`Page ${i + 1}`}
+            aria-label={t('Page {i}', { i: i + 1 })}
             aria-current={i === page ? 'page' : undefined}
             onClick={() => open(i)}
           >
-            {i + 1}
+            {digits(i + 1)}
           </button>
         ))}
       </div>
       <div className="row-between">
         <button className="btn btn-outline" disabled={page === 0} onClick={() => open(page - 1)}>
-          <ChevronLeft size={16} /> Previous
+          <ChevronLeft size={16} /> {t('Previous')}
         </button>
         <span className="text-xs muted tabular-nums">
-          {page * pageSize + 1}–{Math.min(total, (page + 1) * pageSize)} of {total}
+          {t('{from}–{to} of {total}', { from: page * pageSize + 1, to: Math.min(total, (page + 1) * pageSize), total })}
         </span>
         <button className="btn btn-outline" disabled={page === pages - 1} onClick={() => open(page + 1)}>
-          Next <ChevronRight size={16} />
+          {t('Next')} <ChevronRight size={16} />
         </button>
       </div>
     </nav>

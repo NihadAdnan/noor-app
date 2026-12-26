@@ -1,4 +1,5 @@
 import type { MosqueItem } from '../types';
+import { digits, getLang, isBangla, t, tr } from './i18n';
 
 /*
  * Nearby mosques, kept light on the free OpenStreetMap services:
@@ -26,11 +27,14 @@ function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): nu
 const WALK_KMH = 4.8;
 const ROAD_FACTOR = 1.28; // straight line -> typical street distance
 
+/** In Bangla the name on the map in Bangla, if it has one */
+export const mosqueName = (m: MosqueItem) => (isBangla() && m.nameBn) || tr(m.name);
+
 export function formatDistance(km: number): string {
   if (km < 1) {
-    return `${Math.round(km * 1000)} m`;
+    return t('{m} m', { m: Math.round(km * 1000) });
   }
-  return `${km.toFixed(1)} km`;
+  return t('{km} km', { km: digits(km.toFixed(1)) });
 }
 
 export function formatWalkingLabel(mosque: MosqueItem): string {
@@ -38,9 +42,9 @@ export function formatWalkingLabel(mosque: MosqueItem): string {
   if (mins >= 60) {
     const h = Math.floor(mins / 60);
     const m = mins % 60;
-    return `${h}h ${m}m walk`;
+    return t('{h}h {m}m walk', { h, m });
   }
-  return `${mins} min walk`;
+  return t('{mins} min walk', { mins });
 }
 
 async function fetchJsonWithTimeout(url: string, options: RequestInit = {}, timeoutMs = 8000, outer?: AbortSignal): Promise<unknown> {
@@ -415,13 +419,13 @@ export async function fetchNearbyMosques(
   if (cached) {
     return { mosques: cached.mosques.slice(0, limit), fromCache: true };
   }
-  throw new Error('Could not load nearby mosques. Check your internet connection or open Google Maps below.');
+  throw new Error(t('Could not load nearby mosques. Check your internet connection or open Google Maps below.'));
 }
 
 const GEOCODE_PREFIX = 'noor_area_v1_';
 
 export async function reverseGeocodeArea(lat: number, lng: number): Promise<string | null> {
-  const key = `${GEOCODE_PREFIX}${lat.toFixed(3)}_${lng.toFixed(3)}`;
+  const key = `${GEOCODE_PREFIX}${isBangla() ? 'bn_' : ''}${lat.toFixed(3)}_${lng.toFixed(3)}`;
   try {
     const hit = localStorage.getItem(key);
     if (hit) return hit;
@@ -430,7 +434,7 @@ export async function reverseGeocodeArea(lat: number, lng: number): Promise<stri
   }
   try {
     const data = (await fetchJsonWithTimeout(
-      `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=14&addressdetails=1`,
+      `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=14&addressdetails=1&accept-language=${getLang()}`,
       {},
       5000
     )) as {

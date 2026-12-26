@@ -1,6 +1,7 @@
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import { Ban, Bell, BellOff, BellRing, CloudSun, Info, Moon, MoonStar, Sun, Sunrise, Sunset, X } from 'lucide-react';
 import type { AlertPermission } from '../lib/prayerAlerts';
+import { formatTimeRange, t, type TKey } from '../lib/i18n';
 import { usePrayerDay, type PeriodId } from '../lib/prayerDay';
 import type { AlertId, AppSettings, PrayerItem } from '../types';
 
@@ -24,7 +25,7 @@ const ICONS: Record<PeriodId, ReactNode> = {
   tahajjud: <MoonStar size={18} />
 };
 
-const METHODS: Record<AppSettings['calcMethod'], string> = {
+const METHODS: Record<AppSettings['calcMethod'], TKey> = {
   Karachi: 'University of Islamic Sciences, Karachi',
   MWL: 'Muslim World League',
   ISNA: 'Islamic Society of North America',
@@ -73,7 +74,7 @@ export function PrayerDay({ settings, prayers, alertPermission, onToggleAlert, o
         type="button"
         className={`btn-icon pd-bell${on ? ' is-on' : ''}`}
         onClick={() => onToggleAlert(alertId)}
-        aria-label={`${label} reminder`}
+        aria-label={t('{label} reminder', { label })}
         aria-pressed={on}
       >
         {on ? <Bell size={17} /> : <BellOff size={17} />}
@@ -84,13 +85,13 @@ export function PrayerDay({ settings, prayers, alertPermission, onToggleAlert, o
   return (
     <section className="card prayer-day" aria-labelledby="prayer-day-title">
       <div className="pd-head">
-        <h2 id="prayer-day-title" className="today-title">Today's prayer times</h2>
+        <h2 id="prayer-day-title" className="today-title">{t("Today's prayer times")}</h2>
         <button
           type="button"
           className="pd-info-btn"
           onClick={() => setShowInfo(v => !v)}
           aria-expanded={showInfo}
-          aria-label="Forbidden times, Tahajjud and how the times are worked out"
+          aria-label={t('Forbidden times, Tahajjud and how the times are worked out')}
         >
           {showInfo ? <X size={18} /> : <Info size={18} />}
         </button>
@@ -99,35 +100,29 @@ export function PrayerDay({ settings, prayers, alertPermission, onToggleAlert, o
       <div className={`pd-collapse${showInfo ? ' is-open' : ''}`}>
         <div inert={!showInfo}>
           <div className="pd-info">
-            <h3>Forbidden times today</h3>
+            <h3>{t('Forbidden times today')}</h3>
             <ul className="pd-info-times">
               {forbidden.map(p => (
                 <li key={p.id}>
-                  <span>{p.note}</span>
-                  <span className="tabular-nums">{fmt(p.start)} – {fmt(p.end)}</span>
-                  {p.alertId && bell(p.alertId, p.note ?? p.name)}
+                  <span>{p.note && t(p.note)}</span>
+                  <span className="tabular-nums">{formatTimeRange(p.start, p.end, settings.location.timeZone)}</span>
+                  {p.alertId && bell(p.alertId, t(p.note ?? p.name))}
                 </li>
               ))}
             </ul>
             <p>
-              <strong>Forbidden:</strong> no salah from sunrise until about 15 minutes after it, at zawal (midday), and
-              while the sun sets (Sahih Muslim 831). If you are late, today's Asr may still be prayed until sunset
-              (Sahih al-Bukhari 579).
+              <strong>{t('Forbidden:')}</strong> {t("no salah from sunrise until about 15 minutes after it, at zawal (midday), and while the sun sets (Sahih Muslim 831). If you are late, today's Asr may still be prayed until sunset (Sahih al-Bukhari 579).")}
             </p>
             <p>
-              <strong>Makruh:</strong> voluntary (nafl) prayers after you have prayed Fajr or Asr (Sahih al-Bukhari 586).
-              Fard and missed (qada) prayers are fine.
+              <strong>{t('Makruh:')}</strong> {t('voluntary (nafl) prayers after you have prayed Fajr or Asr (Sahih al-Bukhari 586). Fard and missed (qada) prayers are fine.')}
             </p>
             <p>
-              <strong>Tahajjud:</strong> any time after Isha until Fajr. The time shown is the last third of the night,
-              the best part of it (Sahih al-Bukhari 1145).
+              <strong>{t('Tahajjud:')}</strong> {t('any time after Isha until Fajr. The time shown is the last third of the night, the best part of it (Sahih al-Bukhari 1145).')}
             </p>
             <p>
-              <strong>How the times are worked out:</strong> {METHODS[calcMethod]} method, with the{' '}
-              {madhab === 'Hanafi' ? 'Hanafi' : "Shafi'i, Maliki and Hanbali"} time for Asr. Minutes are approximate.
-              Follow your local masjid if it differs.
+              <strong>{t('How the times are worked out:')}</strong> {madhab === 'Hanafi' ? t('{method} method, with the Hanafi time for Asr. Minutes are approximate. Follow your local masjid if it differs.', { method: t(METHODS[calcMethod]) }) : t("{method} method, with the Shafi'i, Maliki and Hanbali time for Asr. Minutes are approximate. Follow your local masjid if it differs.", { method: t(METHODS[calcMethod]) })}
             </p>
-            <button type="button" className="btn btn-outline" onClick={onOpenSettings}>Change in settings</button>
+            <button type="button" className="btn btn-outline" onClick={onOpenSettings}>{t('Change in settings')}</button>
           </div>
         </div>
       </div>
@@ -136,16 +131,16 @@ export function PrayerDay({ settings, prayers, alertPermission, onToggleAlert, o
         <div className="pd-prompt">
           <BellRing size={20} aria-hidden="true" />
           <p>
-            <strong>Prayer reminders are off</strong>
+            <strong>{t('Prayer reminders are off')}</strong>
             {alertPermission === 'denied'
-              ? 'Notifications are blocked for Noor. Allow them in your settings.'
-              : 'Get a notification when each prayer begins.'}
+              ? t('Notifications are blocked for Noor. Allow them in your settings.')
+              : t('Get a notification when each prayer begins.')}
           </p>
           <div className="pd-prompt-actions">
             <button type="button" className="btn btn-primary" onClick={onAllowAlerts}>
-              {alertPermission === 'denied' ? 'Open settings' : 'Turn on'}
+              {alertPermission === 'denied' ? t('Open settings') : t('Turn on')}
             </button>
-            <button type="button" className="btn pd-prompt-close" onClick={closePrompt}>Not now</button>
+            <button type="button" className="btn pd-prompt-close" onClick={closePrompt}>{t('Not now')}</button>
           </div>
         </div>
       )}
@@ -167,22 +162,22 @@ export function PrayerDay({ settings, prayers, alertPermission, onToggleAlert, o
               <div className="pd-main">
                 <div className="pd-top">
                   <div className="pd-title">
-                    <span className="pd-name">{p.name}</span>
-                    {p.note && <span className="pd-note">{p.note}</span>}
+                    <span className="pd-name">{t(p.name)}</span>
+                    {p.note && <span className="pd-note">{t(p.note)}</span>}
                   </div>
-                  <span className="pd-range tabular-nums">{fmt(p.start)} – {fmt(p.end)}</span>
+                  <span className="pd-range tabular-nums">{formatTimeRange(p.start, p.end, settings.location.timeZone)}</span>
                 </div>
                 {warning && (
                   <div className="pd-warn tabular-nums">
                     <Ban size={13} aria-hidden="true" />
-                    {p.id === 'asr' ? `Pray before ${fmt(warning.start)}` : `No salah from ${fmt(warning.start)}`}
+                    {p.id === 'asr' ? t('Pray before {time}', { time: fmt(warning.start) }) : t('No salah from {time}', { time: fmt(warning.start) })}
                   </div>
                 )}
                 {/* Its row ends 15 minutes before Maghrib, which must not read as "too late" */}
-                {p.id === 'asr' && !past && <div className="pd-hint">If late, still valid until sunset</div>}
-                {isCurrent && p.hint && <div className="pd-hint">{p.hint}</div>}
+                {p.id === 'asr' && !past && <div className="pd-hint">{t('If late, still valid until sunset')}</div>}
+                {isCurrent && p.hint && <div className="pd-hint">{t(p.hint)}</div>}
               </div>
-              {p.alertId ? bell(p.alertId, p.kind === 'forbidden' ? p.note ?? p.name : p.name) : <span className="pd-bell" aria-hidden="true" />}
+              {p.alertId ? bell(p.alertId, t(p.kind === 'forbidden' ? p.note ?? p.name : p.name)) : <span className="pd-bell" aria-hidden="true" />}
             </li>
           );
         })}

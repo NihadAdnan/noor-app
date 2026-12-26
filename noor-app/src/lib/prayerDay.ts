@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { AlertId, AppSettings, PrayerItem } from '../types';
+import type { TKey } from './i18n';
 import { formatPrayerTime, prayerTimesForDay, tahajjudTime } from './prayerUtils';
 import { SUNRISE_MINUTES, SUNSET_MINUTES, ZAWAL_MINUTES } from './restrictedTimes';
 
@@ -14,16 +15,16 @@ export type PeriodId = AlertId | 'duha';
 export interface Period {
   id: PeriodId;
   kind: PeriodKind;
-  name: string;
+  name: TKey;
   arabic: string;
   /** small text next to the name */
-  note?: string;
+  note?: TKey;
   start: number;
   end: number;
   /** reminder whose bell sits on this row */
   alertId?: AlertId;
   /** shown on the row while it is current */
-  hint?: string;
+  hint?: TKey;
 }
 
 export interface PrayerDay {
@@ -33,7 +34,7 @@ export interface PrayerDay {
   current: Period | null;
   /** Between midnight and Fajr it is still last night */
   beforeFajr: boolean;
-  next: { name: string; time: number };
+  next: { name: TKey; time: number };
   /** 5:18 am, in the location's time zone */
   fmt: (ms: number) => string;
 }

@@ -1,5 +1,6 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import type { AppSettings, PrayerItem } from '../types';
+import { formatTime, t, tr, type Lang } from './i18n';
 import { formatHijriDate, formatPrayerTime, prayerTimesForDay, effectiveHijriOffset, tahajjudTime } from './prayerUtils';
 import { restrictedWindowsForDay } from './restrictedTimes';
 
@@ -22,6 +23,8 @@ export interface WidgetTasbih {
   step: number | null;
   /** The after-prayer set */
   set: Array<{ label: string; goal: number }>;
+  /** The widget writes the numbers itself */
+  lang: Lang;
 }
 
 const NoorWidgets = registerPlugin<{
@@ -52,7 +55,10 @@ interface WidgetSegment {
   /** Forbidden time that is happening or comes next */
   warn: string;
   next: string;
+  /** "at 12:05 PM" */
   nextTime: string;
+  /** "Dhuhr in %s"; %s is the running countdown */
+  countdown: string;
   nextAt: number;
   /** When the countdown to the next prayer (or to sunrise, during Fajr) began */
   from: number;
@@ -61,6 +67,10 @@ interface WidgetSegment {
 export interface WidgetSchedule {
   days: WidgetDay[];
   segments: WidgetSegment[];
+  /** Names of the five prayers */
+  names: string[];
+  /** Shown when the schedule has run out */
+  empty: string;
 }
 
 /** As many as the prayer alerts, so both keep working if the app is not opened for weeks */
@@ -90,33 +100,33 @@ export function buildWidgetSchedule({ location, calcMethod, madhab, hijriOffset 
   // From yesterday, because its Isha runs until this morning's Fajr
   for (let d = -1; d <= DAYS; d++) {
     const prayers = prayerTimesForDay(location, calcMethod, madhab, now, d);
-    const t = Object.fromEntries(prayers.map(p => [p.id, p.time.getTime()])) as Record<PrayerItem['id'], number>;
+    const at = Object.fromEntries(prayers.map(p => [p.id, p.time.getTime()])) as Record<PrayerItem['id'], number>;
     const windows = restrictedWindowsForDay(location, calcMethod, madhab, now, d).filter(w => w.kind === 'forbidden');
     const forbidden = (id: string) => windows.find(w => w.id === id)!;
-    const from = (id: string) => `No salah from ${time(forbidden(id).start.getTime())}`;
+    const from = (id: string) => t('No salah from {time}', { time: time(forbidden(id).start.getTime()) });
 
     const day = days.length;
     days.push({
-      hijri: formatHijriDate(new Date(t.dhuhr), offset, tz).replace(/ AH$/, ''),
-      times: SHOWN.map(id => time(t[id]).replace(/\s*[ap]\.?m\.?$/i, ''))
+      hijri: formatHijriDate(new Date(at.dhuhr), offset, tz).replace(/ (AH|হিজরি)$/, ''),
+      times: SHOWN.map(id => formatTime(new Date(at[id]), tz, true))
     });
-    shownAt.push(SHOWN.map(id => t[id]));
-    for (const p of prayers) starts.push({ at: t[p.id], name: p.name });
+    shownAt.push(SHOWN.map(id => at[id]));
+    for (const p of prayers) starts.push({ at: at[p.id], name: tr(p.name) });
 
     events.push(
-      { at: midnight(new Date(t.dhuhr), tz), day },
-      { at: tahajjudTime(location, calcMethod, madhab, now, d).getTime(), title: 'Tahajjud', current: 4, warn: '' },
-      { at: t.fajr, title: 'Fajr', current: 0, warn: from('sunrise') },
-      { at: forbidden('sunrise').end.getTime(), title: 'Duha', current: -1, warn: from('zawal') },
-      { at: t.dhuhr, title: 'Dhuhr', current: 1, warn: '' },
-      { at: t.asr, title: 'Asr', current: 2, warn: from('sunset') },
-      { at: t.maghrib, title: 'Maghrib', current: 3, warn: '' },
-      { at: t.isha, title: 'Isha', current: 4, warn: '' },
+      { at: midnight(new Date(at.dhuhr), tz), day },
+      { at: tahajjudTime(location, calcMethod, madhab, now, d).getTime(), title: t('Tahajjud'), current: 4, warn: '' },
+      { at: at.fajr, title: t('Fajr'), current: 0, warn: from('sunrise') },
+      { at: forbidden('sunrise').end.getTime(), title: t('Duha'), current: -1, warn: from('zawal') },
+      { at: at.dhuhr, title: t('Dhuhr'), current: 1, warn: '' },
+      { at: at.asr, title: t('Asr'), current: 2, warn: from('sunset') },
+      { at: at.maghrib, title: t('Maghrib'), current: 3, warn: '' },
+      { at: at.isha, title: t('Isha'), current: 4, warn: '' },
       ...windows.map(w => ({
         at: w.start.getTime(),
-        title: w.title.replace(/ \(.*/, ''),
+        title: tr(w.title.replace(/ \(.*/, '')),
         current: w.id === 'sunset' ? 2 : -1,
-        warn: `No salah until ${time(w.end.getTime())}`
+        warn: t('No salah until {time}', { time: time(w.end.getTime()) })
       }))
     );
   }
@@ -140,12 +150,18 @@ export function buildWidgetSchedule({ location, calcMethod, madhab, hijriOffset 
       cells: shownAt[state.day].map((at, k) => (k === state.current ? 'o' : at <= start ? 'p' : 'c')).join(''),
       warn: state.warn,
       next: next.name,
-      nextTime: time(next.at),
+      nextTime: t('at {time}', { time: time(next.at) }),
+      countdown: t('{name} in %s', { name: next.name }),
       nextAt: next.at,
       from: starts[nextIdx - 1].at
     });
   });
-  return { days, segments };
+  return {
+    days,
+    segments,
+    names: [t('Fajr'), t('Dhuhr'), t('Asr'), t('Maghrib'), t('Isha')],
+    empty: t('Open Noor to show your prayer times')
+  };
 }
 
 export async function syncWidgetSchedule(settings: WidgetSettings): Promise<void> {

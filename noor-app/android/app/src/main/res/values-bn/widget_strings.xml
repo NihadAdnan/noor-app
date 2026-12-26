@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- For the phone's own list of widgets, which follows the language of the phone -->
+<resources>
+    <string name="widget_today_name">আজকের নামাজ</string>
+    <string name="widget_today_info">পাঁচ ওয়াক্ত নামাজের সময়, চলতি ওয়াক্ত আলাদা করে দেখানো</string>
+    <string name="widget_next_name">পরের নামাজ</string>
+    <string name="widget_next_info">পরের নামাজের আর কতক্ষণ বাকি</string>
+    <string name="widget_tasbih_name">তাসবিহ গণনা</string>
+    <string name="widget_tasbih_info">ছুঁয়ে গুনুন, নূর অ্যাপের তাসবিহের সাথে মিলিয়ে</string>
+    <string name="widget_tasbih_open">নূর অ্যাপে তাসবিহ খুলুন</string>
+    <string name="widget_empty">নামাজের সময় দেখতে নূর অ্যাপটি খুলুন</string>
+</resources>

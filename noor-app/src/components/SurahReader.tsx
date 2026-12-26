@@ -1,0 +1,213 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Bookmark, BookmarkCheck, ChevronLeft, ChevronRight, Loader2, Pause, Play, RotateCw } from 'lucide-react';
+import { digits, surahMeaning, surahName, t, tr } from '../lib/i18n';
+import { fetchSurahDetail, RECITERS, surahMeta } from '../lib/quranApi';
+import type { OpenSurah } from '../lib/usePlace';
+import type { AppSettings, SurahDetail, SurahSummary } from '../types';
+import { ShopPromo } from './Shop';
+import { BackButton, Empty, ReadingOptions, Skeleton } from './ui';
+
+/** Ayahs added at a time: the longest surah has 286 */
+const PART = 20;
+
+export type Recitation = 'loading' | 'playing' | 'paused';
+
+interface SurahReaderProps {
+  surah: SurahSummary;
+  at: OpenSurah;
+  settings: AppSettings;
+  isSaved: boolean;
+  /** The recitation of this surah; null = not started */
+  recitation: Recitation | null;
+  onBack: () => void;
+  onOpenSurah: (surah: number) => void;
+  onToggleSaved: () => void;
+  /** The ayah at the top of the screen, once the scrolling stops */
+  onRead: (ayah: number) => void;
+  onListen: () => void;
+  onChangeReciter: (id: string) => void;
+  onUpdateSettings: (partial: Partial<AppSettings>) => void;
+}
+
+export function SurahReader({ surah, at, settings, isSaved, recitation, onBack, onOpenSurah, onToggleSaved, onRead, onListen, onChangeReciter, onUpdateSettings }: SurahReaderProps) {
+  const start = at.ayah ?? 1;
+  const [detail, setDetail] = useState<SurahDetail | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const [range, setRange] = useState(() => ({ from: start <= 10 ? 0 : start - 1, to: start - 1 + PART }));
+  /** An ayah to go to as soon as it is on the page */
+  const goal = useRef<number | null>(start > 1 ? start : null);
+
+  useEffect(() => {
+    let active = true;
+    void fetchSurahDetail(surah.number, surah).then(d => active && setDetail(d));
+    return () => {
+      active = false;
+    };
+  }, [surah, attempt]);
+
+  useLayoutEffect(() => {
+    if (!detail || goal.current === null) return;
+    const ayah = document.getElementById(`ayah-${goal.current}`);
+    if (ayah) window.scrollTo(0, window.scrollY + ayah.getBoundingClientRect().top - 16);
+    goal.current = null;
+  }, [detail, range]);
+
+  const goTo = (ayah: number) => {
+    goal.current = ayah;
+    setRange(r => (ayah > r.from && ayah <= r.to ? { ...r } : { from: ayah - 1, to: ayah - 1 + PART }));
+  };
+
+  const total = detail?.ayahs.length ?? 0;
+  const hasMore = range.to < total;
+  const moreRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = moreRef.current;
+    if (!el || !hasMore) return;
+    const observer = new IntersectionObserver(
+      entries => {
+        if (entries.some(e => e.isIntersecting)) setRange(r => ({ ...r, to: r.to + PART }));
+      },
+      { rootMargin: '1200px' }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [hasMore, range.to]);
+
+  // Remember how far the reader is
+  const read = useRef(onRead);
+  useEffect(() => {
+    read.current = onRead;
+  });
+  const { peek } = at;
+  useEffect(() => {
+    if (peek) return;
+    let timer = 0;
+    const onScroll = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        const top = [...document.querySelectorAll<HTMLElement>('.ayah')].find(e => e.getBoundingClientRect().bottom > 90);
+        if (top) read.current(Number(top.id.slice(5)));
+      }, 300);
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('scroll', onScroll);
+    };
+  }, [peek]);
+
+  const lang = settings.translationLang;
+  const before = surahMeta(surah.number - 1);
+  const after = surahMeta(surah.number + 1);
+  const failed = !!detail && total === 0;
+
+  return (
+    <div className="stack-md">
+      <div className="row-between reader-top">
+        <BackButton onClick={onBack} />
+        <div className="row" style={{ gap: 8 }}>
+          <button type="button" className="btn btn-primary" onClick={onListen} aria-busy={recitation === 'loading'}>
+            {recitation === 'loading' ? <Loader2 size={16} className="spin" /> : recitation === 'playing' ? <Pause size={16} /> : <Play size={16} />}
+            {recitation === 'loading' ? t('Loading…') : recitation === 'playing' ? t('Pause') : t('Listen')}
+          </button>
+          <button type="button" className="btn btn-outline" onClick={onToggleSaved} aria-pressed={isSaved} aria-label={t('Bookmark surah')}>
+            {isSaved ? <BookmarkCheck size={17} color="var(--gold)" /> : <Bookmark size={17} />}
+            {isSaved ? t('Saved') : t('Save')}
+          </button>
+        </div>
+      </div>
+
+      <div className="hero-card reader-title">
+        <div className="hero-content">
+          <div className="font-arabic" lang="ar" dir="rtl">{surah.name}</div>
+          <h1>{surahName(surah)}</h1>
+          <p>{surahMeaning(surah)} • {tr(surah.revelationType)} • {t('{count} ayahs', { count: surah.numberOfAyahs })}</p>
+        </div>
+      </div>
+
+      <ReadingOptions settings={settings} onUpdateSettings={onUpdateSettings}>
+        {total > PART && (
+          <label className="option">
+            <span>{t('Go to ayah')}</span>
+            <select className="input-field" value="" onChange={e => goTo(Number(e.target.value))}>
+              <option value="" disabled>{digits(`1–${total}`)}</option>
+              {Array.from({ length: total }, (_, i) => <option key={i} value={i + 1}>{digits(i + 1)}</option>)}
+            </select>
+          </label>
+        )}
+        <label className="option">
+          <span>{t('Reciter')}</span>
+          <select className="input-field" value={settings.reciter} onChange={e => onChangeReciter(e.target.value)}>
+            {RECITERS.map(r => <option key={r.id} value={r.id}>{tr(r.name)} — {tr(r.style)}</option>)}
+          </select>
+        </label>
+      </ReadingOptions>
+
+      {!detail ? (
+        <Skeleton rows={3} height={180} />
+      ) : failed ? (
+        <Empty
+          action={
+            <button
+              type="button"
+              className="btn btn-soft"
+              onClick={() => {
+                setDetail(null);
+                setAttempt(n => n + 1);
+              }}
+            >
+              <RotateCw size={16} /> {t('Try again')}
+            </button>
+          }
+        >
+          {t('This surah could not be opened. Check your internet and try again.')}
+        </Empty>
+      ) : (
+        <div className="stack-sm">
+          {range.from > 0 ? (
+            <button
+              type="button"
+              className="btn btn-outline"
+              onClick={() => {
+                goal.current = range.from + 1;
+                setRange(r => ({ ...r, from: Math.max(0, r.from - PART) }));
+              }}
+            >
+              {t('Show earlier ayahs')}
+            </button>
+          ) : (
+            surah.number !== 1 && surah.number !== 9 && <p className="font-arabic basmala" lang="ar" dir="rtl">بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ</p>
+          )}
+          {detail.isOfflineFallback && <p className="notice">{t('Showing offline preview copy')}</p>}
+          {detail.ayahs.slice(range.from, range.to).map(a => (
+            <article key={a.numberInSurah} id={`ayah-${a.numberInSurah}`} className={`card ayah${peek && start === a.numberInSurah ? ' is-target' : ''}`}>
+              <span className="ayah-number tabular-nums">{digits(`${surah.number}:${a.numberInSurah}`)}</span>
+              <p className="ayah-arabic" lang="ar" style={{ fontSize: settings.arabicFontSize }}>{a.arabic}</p>
+              {lang !== 'bn' && a.english && <p className="ayah-translation" lang="en">{a.english}</p>}
+              {lang !== 'en' && a.bangla && <p className="ayah-translation" lang="bn">{a.bangla}</p>}
+            </article>
+          ))}
+          {hasMore ? (
+            <div ref={moreRef}><Skeleton rows={1} height={180} /></div>
+          ) : (
+            <>
+              <nav className="reader-nav" aria-label={t('Other surahs')}>
+                {before ? (
+                  <button type="button" className="btn btn-outline" onClick={() => onOpenSurah(before.number)} aria-label={t('Previous surah: {name}', { name: surahName(before) })}>
+                    <ChevronLeft size={17} /> {surahName(before)}
+                  </button>
+                ) : <span />}
+                {after && (
+                  <button type="button" className="btn btn-soft" onClick={() => onOpenSurah(after.number)} aria-label={t('Next surah: {name}', { name: surahName(after) })}>
+                    {surahName(after)} <ChevronRight size={17} />
+                  </button>
+                )}
+              </nav>
+              <ShopPromo category="quran-books" title={t('Read it in print')} subtitle={t('Al-Quran with Bangla translation & more')} placement="quran-reader" />
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

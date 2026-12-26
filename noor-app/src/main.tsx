@@ -3,9 +3,16 @@ import { createRoot } from 'react-dom/client'
 import './fonts/fonts.css'
 import './index.css'
 import App from './App.tsx'
+import { LanguageChoice } from './components/LanguageChoice.tsx'
+import { useLang } from './lib/i18n.ts'
+
+/** The first time, Noor asks for the language before anything else */
+function Root() {
+  return useLang() === null ? <LanguageChoice /> : <App />
+}
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <Root />
   </StrictMode>,
 )

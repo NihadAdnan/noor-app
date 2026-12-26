@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { ArrowLeft, ArrowRight, BookOpen, HandHeart, ListChecks, Loader2, RotateCw } from 'lucide-react';
+import { ArrowRight, BookOpen, HandHeart, ListChecks, Loader2, RotateCw } from 'lucide-react';
 import {
   loadLoginOptions, logInWithCode, loginExpired, savedLoginOptions, sendLoginCode, startBrowserLogin,
   type BrowserProvider, type CodeChannel, type LoginOptions
 } from '../lib/account';
+import { latin, t } from '../lib/i18n';
 import { feedback } from '../lib/feedback';
+import { BackTitle } from './ui';
 
 // Local builds and test APKs also show the ways to log in that still need their keys (store/README.md)
 const SHOW_MISSING = import.meta.env.DEV || import.meta.env.VITE_TEST_TOOLS === '1';
@@ -39,7 +41,7 @@ export function LoginPanel({ finishing }: LoginPanelProps) {
   const [loading, setLoading] = useState(true);
   const [slow, setSlow] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const [error, setError] = useState(() => (loginExpired() ? 'You were logged out. Please log in again.' : ''));
+  const [error, setError] = useState(() => (loginExpired() ? t('You were logged out. Please log in again.') : ''));
   const [contact, setContact] = useState('');
   const [busy, setBusy] = useState<BrowserProvider | 'code' | null>(null);
   const [sent, setSent] = useState<{ channel: CodeChannel; to: string; devCode?: string } | null>(null);
@@ -77,7 +79,7 @@ export function LoginPanel({ finishing }: LoginPanelProps) {
     };
   }, []);
 
-  const problem = (err: unknown) => setError(err instanceof Error ? err.message : 'Something went wrong. Please try again.');
+  const problem = (err: unknown) => setError(err instanceof Error ? err.message : t('Something went wrong. Please try again.'));
 
   const openBrowser = async (provider: BrowserProvider) => {
     setError('');
@@ -106,7 +108,7 @@ export function LoginPanel({ finishing }: LoginPanelProps) {
   const submitContact = (e: FormEvent) => {
     e.preventDefault();
     const channel: CodeChannel = contact.includes('@') || !options?.phone ? 'email' : 'phone';
-    if (channel === 'email' && !options?.email) setError('Please enter your mobile number.');
+    if (channel === 'email' && !options?.email) setError(t('Please enter your mobile number.'));
     else void sendCode(channel, contact.trim());
   };
 
@@ -123,19 +125,19 @@ export function LoginPanel({ finishing }: LoginPanelProps) {
           <svg className="login-moon" viewBox="0 0 60 60"><path d="M40 6a25 25 0 1 0 14 34A20 20 0 0 1 40 6z" /></svg>
         </div>
         <div className="hero-content">
-          <h1>Your day with Allah, one tap at a time</h1>
-          <p>A private tracker for salah, Quran, dhikr and duas. Each day starts fresh.</p>
+          <h1>{t('Your day with Allah, one tap at a time')}</h1>
+          <p>{t('A private tracker for salah, Quran, dhikr and duas. Each day starts fresh.')}</p>
           <ul className="login-points">
-            <li><ListChecks size={16} /> Five daily prayers</li>
-            <li><BookOpen size={16} /> Quran and dhikr goals</li>
-            <li><HandHeart size={16} /> Duas you read today</li>
+            <li><ListChecks size={16} /> {t('Five daily prayers')}</li>
+            <li><BookOpen size={16} /> {t('Quran and dhikr goals')}</li>
+            <li><HandHeart size={16} /> {t('Duas you read today')}</li>
           </ul>
         </div>
       </section>
 
       <section className="card login-box" aria-busy={finishing || loading}>
         {finishing ? (
-          <div className="login-wait" role="status"><Loader2 size={26} className="spin" /> Logging you in…</div>
+          <div className="login-wait" role="status"><Loader2 size={26} className="spin" /> {t('Logging you in…')}</div>
         ) : sent ? (
           <CodeStep
             key={`${sent.to}-${sent.devCode ?? ''}`}
@@ -151,19 +153,19 @@ export function LoginPanel({ finishing }: LoginPanelProps) {
         ) : (
           <>
             <div>
-              <h2 className="login-title">Log in to start</h2>
-              <p className="text-sm muted" style={{ margin: '2px 0 0' }}>New here? Your account is created automatically.</p>
+              <h2 className="login-title">{t('Log in to start')}</h2>
+              <p className="text-sm muted" style={{ margin: '2px 0 0' }}>{t('New here? Your account is created automatically.')}</p>
             </div>
 
             {!options && loading && (
-              <div className="login-providers" role="status" aria-label="Loading">
+              <div className="login-providers" role="status" aria-label={t('Loading')}>
                 {[0, 1].map(i => <span key={i} className="login-skeleton" />)}
               </div>
             )}
-            {!options && slow && <p className="text-xs muted" style={{ margin: 0 }}>Waking up the server, this can take up to a minute…</p>}
+            {!options && slow && <p className="text-xs muted" style={{ margin: 0 }}>{t('Waking up the server, this can take up to a minute…')}</p>}
             {!options && !loading && (
               <div className="login-offline">
-                <p className="text-sm muted" style={{ margin: 0 }}>We could not reach the server. Please check your internet.</p>
+                <p className="text-sm muted" style={{ margin: 0 }}>{t('We could not reach the server. Please check your internet.')}</p>
                 <button
                   type="button"
                   className="btn btn-soft"
@@ -172,7 +174,7 @@ export function LoginPanel({ finishing }: LoginPanelProps) {
                     setAttempt(n => n + 1);
                   }}
                 >
-                  <RotateCw size={14} /> Try again
+                  <RotateCw size={14} /> {t('Try again')}
                 </button>
               </div>
             )}
@@ -190,14 +192,14 @@ export function LoginPanel({ finishing }: LoginPanelProps) {
                         onClick={() => void openBrowser(p.id)}
                       >
                         {busy === p.id ? <Loader2 size={19} className="spin" /> : p.logo}
-                        <span>Continue with {p.name}{!options[p.id] && <small>Needs setup</small>}</span>
+                        <span>{t('Continue with {name}', { name: p.name })}{!options[p.id] && <small>{t('Needs setup')}</small>}</span>
                       </button>
                     ))}
                   </div>
                 )}
                 {canCode && (
                   <>
-                    {shown.length > 0 && <div className="login-or"><span>or get a code</span></div>}
+                    {shown.length > 0 && <div className="login-or"><span>{t('or get a code')}</span></div>}
                     <form className="login-contact" onSubmit={submitContact}>
                       <input
                         className="input-field"
@@ -206,12 +208,12 @@ export function LoginPanel({ finishing }: LoginPanelProps) {
                         autoComplete={options.email ? 'email' : 'tel'}
                         autoCapitalize="none"
                         spellCheck={false}
-                        placeholder={options.email && options.phone ? 'Email or mobile number' : options.email ? 'Email address' : 'Mobile number'}
-                        aria-label={options.email && options.phone ? 'Email or mobile number' : options.email ? 'Email address' : 'Mobile number'}
+                        placeholder={options.email && options.phone ? t('Email or mobile number') : options.email ? t('Email address') : t('Mobile number')}
+                        aria-label={options.email && options.phone ? t('Email or mobile number') : options.email ? t('Email address') : t('Mobile number')}
                         value={contact}
-                        onChange={e => setContact(e.target.value)}
+                        onChange={e => setContact(latin(e.target.value))}
                       />
-                      <button className="btn btn-primary" disabled={contact.trim().length < 5 || busy !== null} aria-label="Send me a code">
+                      <button className="btn btn-primary" disabled={contact.trim().length < 5 || busy !== null} aria-label={t('Send me a code')}>
                         {busy === 'code' ? <Loader2 size={18} className="spin" /> : <ArrowRight size={18} />}
                       </button>
                     </form>
@@ -221,9 +223,9 @@ export function LoginPanel({ finishing }: LoginPanelProps) {
             )}
             {error && <p className="login-error" role="alert">{error}</p>}
             {SHOW_MISSING && missing && (
-              <p className="text-xs muted login-note">Test build: a “Needs setup” button waits for its keys and is hidden in the public app.</p>
+              <p className="text-xs muted login-note">{t('Test build: a “Needs setup” button waits for its keys and is hidden in the public app.')}</p>
             )}
-            <p className="text-xs muted login-note">Only the tracker needs an account. Everything else in Noor works without one.</p>
+            <p className="text-xs muted login-note">{t('Only the tracker needs an account. Everything else in Noor works without one.')}</p>
           </>
         )}
       </section>
@@ -257,7 +259,7 @@ function CodeStep({ sent, sending, sendError, onBack, onResend }: CodeStepProps)
   }, [waiting]);
 
   const enter = async (text: string) => {
-    const digits = text.replace(/\D/g, '').slice(0, CODE_LENGTH);
+    const digits = latin(text).replace(/\D/g, '').slice(0, CODE_LENGTH);
     setCode(digits);
     setError('');
     if (digits.length < CODE_LENGTH || checking) return;
@@ -268,7 +270,7 @@ function CodeStep({ sent, sending, sendError, onBack, onResend }: CodeStepProps)
       feedback('goal');
     } catch (err) {
       feedback('error');
-      setError(err instanceof Error ? err.message : 'Something went wrong. Please try again.');
+      setError(err instanceof Error ? err.message : t('Something went wrong. Please try again.'));
       setCode('');
       setChecking(false);
       window.setTimeout(() => field.current?.focus());
@@ -277,15 +279,7 @@ function CodeStep({ sent, sending, sendError, onBack, onResend }: CodeStepProps)
 
   return (
     <>
-      <div className="row" style={{ gap: 12 }}>
-        <button type="button" className="btn btn-outline" style={{ padding: '7px 11px' }} onClick={onBack} aria-label="Use another way to log in">
-          <ArrowLeft size={18} />
-        </button>
-        <div style={{ minWidth: 0 }}>
-          <h2 className="login-title">Enter the code</h2>
-          <p className="text-sm muted" style={{ margin: 0, overflowWrap: 'anywhere' }}>Sent to {sent.to}</p>
-        </div>
-      </div>
+      <BackTitle level={2} title={t('Enter the code')} sub={t('Sent to {to}', { to: sent.to })} onBack={onBack} />
       <label className={`code-boxes ${error ? 'is-wrong' : ''} ${checking ? 'is-checking' : ''}`}>
         {/* One real field over six boxes, so pasting and the code suggestion of the phone work */}
         <input
@@ -294,7 +288,7 @@ function CodeStep({ sent, sending, sendError, onBack, onResend }: CodeStepProps)
           type="text"
           inputMode="numeric"
           autoComplete="one-time-code"
-          aria-label="6-digit code"
+          aria-label={t('6-digit code')}
           value={code}
           readOnly={checking}
           onChange={e => void enter(e.target.value)}
@@ -303,15 +297,15 @@ function CodeStep({ sent, sending, sendError, onBack, onResend }: CodeStepProps)
           <span key={i} className={`${code[i] ? 'is-filled' : ''} ${i === code.length ? 'is-next' : ''}`} aria-hidden="true">{code[i]}</span>
         ))}
       </label>
-      {checking && <p className="text-sm muted row" style={{ margin: 0 }} role="status"><Loader2 size={15} className="spin" /> Checking…</p>}
+      {checking && <p className="text-sm muted row" style={{ margin: 0 }} role="status"><Loader2 size={15} className="spin" /> {t('Checking…')}</p>}
       {(error || sendError) && <p className="login-error" role="alert">{error || sendError}</p>}
       {sent.devCode && (
         <button type="button" className="login-dev" onClick={() => void enter(sent.devCode!)}>
-          Test server, no message was sent. Your code is <strong>{sent.devCode}</strong>. Tap to use it.
+          {t('Test server, no message was sent. Tap to use this code:')} <strong>{sent.devCode}</strong>
         </button>
       )}
       <button type="button" className="btn btn-outline" disabled={waiting || sending} onClick={onResend}>
-        {waiting ? `Send again in ${wait}s` : sending ? 'Sending…' : 'Send a new code'}
+        {waiting ? t('Send again in {wait}s', { wait }) : sending ? t('Sending…') : t('Send a new code')}
       </button>
     </>
   );

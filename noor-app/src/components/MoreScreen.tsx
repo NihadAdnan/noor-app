@@ -1,11 +1,11 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import {
-  ArrowLeft,
   Bell,
   Calculator,
   Calendar,
   ChevronRight,
   Info,
+  Languages,
   MapPin,
   Moon,
   Palette,
@@ -21,12 +21,16 @@ import {
 import { ISLAMIC_EVENTS } from '../data/islamicData';
 import { APP_VERSION } from '../lib/appInfo';
 import { feedback, playAlertSound, setFeedback } from '../lib/feedback';
+import { digits, t, tr, type TKey } from '../lib/i18n';
 import { DAYS_AHEAD, openExactAlarmSettings, requestAlertPermission, sendTestAlert, type AlertStatus } from '../lib/prayerAlerts';
 import { hasLocation } from '../lib/location';
 import { effectiveHijriOffset, formatHijriDate, getUpcomingIslamicEvents } from '../lib/prayerUtils';
 import type { AlertSound, AppSettings, CalcMethodId } from '../types';
+import { startsLabel } from '../lib/islamicEvents';
 import { CalendarTool } from './CalendarTool';
+import { LanguageSwitch } from './LanguageChoice';
 import { NamesTool } from './NamesTool';
+import { BackTitle } from './ui';
 import { ZakatTool } from './ZakatTool';
 
 export type MoreView = 'calendar' | 'zakat' | 'names';
@@ -44,7 +48,7 @@ interface MoreScreenProps {
   onOpenShop: () => void;
 }
 
-const CALC_METHODS: Array<{ id: CalcMethodId; label: string }> = [
+const CALC_METHODS: Array<{ id: CalcMethodId; label: TKey }> = [
   { id: 'Karachi', label: 'Karachi (Univ. of Islamic Sciences)' },
   { id: 'MWL', label: 'Muslim World League' },
   { id: 'ISNA', label: 'ISNA (North America)' },
@@ -52,7 +56,7 @@ const CALC_METHODS: Array<{ id: CalcMethodId; label: string }> = [
   { id: 'UmmAlQura', label: 'Umm al-Qura, Makkah' }
 ];
 
-const ALERT_SOUNDS: Array<{ id: AlertSound; label: string; detail: string }> = [
+const ALERT_SOUNDS: Array<{ id: AlertSound; label: TKey; detail: TKey }> = [
   { id: 'noor', label: 'Noor', detail: 'A soft tone, different for forbidden times and Tahajjud' },
   { id: 'phone', label: 'Phone', detail: "Your phone's usual notification sound" },
   { id: 'vibrate', label: 'Vibrate', detail: 'No sound, only vibration' }
@@ -61,9 +65,9 @@ const ALERT_SOUNDS: Array<{ id: AlertSound; label: string; detail: string }> = [
 export function MoreScreen(props: MoreScreenProps) {
   const { view, onViewChange } = props;
   const back = () => onViewChange(null);
-  if (view === 'calendar') return <SubPage title="Islamic Calendar" onBack={back}><CalendarTool {...props} /></SubPage>;
-  if (view === 'zakat') return <SubPage title="Zakat Calculator" onBack={back}><ZakatTool {...props} /></SubPage>;
-  if (view === 'names') return <SubPage title="99 Names of Allah" onBack={back}><NamesTool {...props} /></SubPage>;
+  if (view === 'calendar') return <SubPage title={t('Islamic Calendar')} onBack={back}><CalendarTool {...props} /></SubPage>;
+  if (view === 'zakat') return <SubPage title={t('Zakat Calculator')} onBack={back}><ZakatTool {...props} /></SubPage>;
+  if (view === 'names') return <SubPage title={t('99 Names of Allah')} onBack={back}><NamesTool {...props} /></SubPage>;
   return <MoreHome {...props} />;
 }
 
@@ -92,19 +96,19 @@ function MoreHome({
   const allowNotifications = async () => {
     const permission = await requestAlertPermission();
     if (permission === 'granted') {
-      onToast('Notifications allowed');
+      onToast(t('Notifications allowed'));
       if (alertStatus) onAlertStatusChange({ ...alertStatus, permission });
     } else if (permission === 'unsupported') {
-      onToast('This browser cannot show notifications');
+      onToast(t('This browser cannot show notifications'));
     } else {
-      onToast('Notifications are blocked. Allow them for Noor in your phone settings.');
+      onToast(t('Notifications are blocked. Allow them for Noor in your phone settings.'));
     }
   };
 
   const allowExactAlarms = async () => {
     const exact = await openExactAlarmSettings();
     if (alertStatus) onAlertStatusChange({ ...alertStatus, exact });
-    onToast(exact ? 'Alerts will arrive on the exact minute' : 'Alerts may arrive a few minutes late');
+    onToast(exact ? t('Alerts will arrive on the exact minute') : t('Alerts may arrive a few minutes late'));
   };
 
   const testAlert = async () => {
@@ -112,102 +116,121 @@ function MoreHome({
       const permission = await sendTestAlert(settings);
       onToast(
         permission === 'granted'
-          ? 'Test alert in 5 seconds — lock your phone to see it'
+          ? t('Test alert in 5 seconds — lock your phone to see it')
           : permission === 'unsupported'
-            ? 'This browser cannot show notifications'
-            : 'Allow notifications first'
+            ? t('This browser cannot show notifications')
+            : t('Allow notifications first')
       );
     } catch {
-      onToast('Could not schedule the test alert');
+      onToast(t('Could not schedule the test alert'));
     }
   };
 
   const alertSummary = !alertStatus
-    ? 'Checking…'
+    ? t('Checking…')
     : alertStatus.permission === 'unsupported'
-      ? 'Not available in this browser'
+      ? t('Not available in this browser')
       : alertStatus.permission !== 'granted'
-        ? 'Notifications are off'
+        ? t('Notifications are off')
         : !alertsOn
-          ? 'All muted • tap a bell on Today'
+          ? t('All muted • tap a bell on Today')
           : alertStatus.native
             ? alertStatus.exact
-              ? `On • ${alertStatus.scheduled} set for the next ${DAYS_AHEAD} days`
-              : 'On • may arrive a few minutes late'
-            : 'On while this page is open';
+              ? t('On • {scheduled} set for the next {days} days', { scheduled: alertStatus.scheduled, days: DAYS_AHEAD })
+              : t('On • may arrive a few minutes late')
+            : t('On while this page is open');
 
   return (
     <div className="stack-lg">
       <div className="page-header" style={{ marginBottom: 0 }}>
         <div>
-          <h1 className="page-title">More</h1>
-          <p className="page-subtitle">Tools, shop and settings</p>
+          <h1 className="page-title">{t('More')}</h1>
+          <p className="page-subtitle">{t('Tools, shop and settings')}</p>
         </div>
       </div>
 
       <section>
-        <h2 className="settings-heading">Tools</h2>
+        <h2 className="settings-heading">{t('Tools')}</h2>
         <div className="tool-grid">
-          <ToolTile icon={<ListChecks size={20} />} title="My Tracker" subtitle="Salah, Quran, dhikr and duas, day by day" onClick={onOpenTracker} wide />
+          <ToolTile icon={<ListChecks size={20} />} title={t('My Tracker')} subtitle={t('Salah, Quran, dhikr and duas, day by day')} onClick={onOpenTracker} wide />
           <ToolTile
             icon={<Calendar size={20} />}
-            title="Islamic Calendar"
+            title={t('Islamic Calendar')}
             subtitle={
               nextEvent
-                ? `${nextEvent.name} • ${nextEvent.startsIn <= 0 ? (nextEvent.night && nextEvent.startsIn === 0 ? 'tonight' : 'today') : nextEvent.startsIn === 1 ? 'tomorrow' : `in ${nextEvent.startsIn} days`}`
-                : 'Upcoming dates'
+                ? `${tr(nextEvent.name)} • ${startsLabel(nextEvent)}`
+                : t('Upcoming dates')
             }
             onClick={() => onViewChange('calendar')}
           />
-          <ToolTile icon={<Calculator size={20} />} title="Zakat" subtitle="2.5% calculator with nisab" onClick={() => onViewChange('zakat')} />
-          <ToolTile icon={<Sparkles size={20} />} title="99 Names" subtitle="Asma ul Husna, English & Bangla" onClick={() => onViewChange('names')} />
-          <ToolTile icon={<ShoppingBag size={20} />} title="Barakah Shop" subtitle="Prayer mats, Qurans, attar" onClick={onOpenShop} accent />
+          <ToolTile icon={<Calculator size={20} />} title={t('Zakat')} subtitle={t('2.5% calculator with nisab')} onClick={() => onViewChange('zakat')} />
+          <ToolTile icon={<Sparkles size={20} />} title={t('99 Names')} subtitle={t('Asma ul Husna, English & Bangla')} onClick={() => onViewChange('names')} />
+          <ToolTile icon={<ShoppingBag size={20} />} title={t('Barakah Shop')} subtitle={t('Prayer mats, Qurans, attar')} onClick={onOpenShop} accent />
         </div>
       </section>
 
       <section>
-        <h2 className="settings-heading">Prayer times</h2>
+        <h2 className="settings-heading">{t('Appearance')}</h2>
+        <div className="settings-group">
+          <SettingRow icon={<Languages size={16} />} title={t('Language')} detail={t('Also for notifications and widgets')}>
+            <LanguageSwitch onChange={lang => onUpdateSettings({ translationLang: lang })} />
+          </SettingRow>
+          <SettingRow icon={<Palette size={16} />} title={t('Theme')}>
+            <div className="segmented">
+              <button className={settings.theme === 'light' ? 'active' : ''} aria-pressed={settings.theme === 'light'} onClick={() => onUpdateSettings({ theme: 'light' })}>
+                <Sun size={13} /> {t('Light')}
+              </button>
+              <button className={settings.theme === 'dark' ? 'active' : ''} aria-pressed={settings.theme === 'dark'} onClick={() => onUpdateSettings({ theme: 'dark' })}>
+                <Moon size={13} /> {t('Dark')}
+              </button>
+            </div>
+          </SettingRow>
+        </div>
+      </section>
+
+      <section>
+        <h2 className="settings-heading">{t('Prayer times')}</h2>
         <div className="settings-group">
           <SettingRow
             icon={<MapPin size={16} />}
-            title="Location"
+            title={t('Location')}
             detail={
               !hasLocation(settings)
-                ? 'Not set yet. Tap to choose'
+                ? t('Not set yet. Tap to choose')
                 : settings.locationMode === 'gps'
-                ? `${settings.location.name} • follows GPS`
-                : `${settings.location.name}, ${settings.location.country}`
+                ? t('{name} • follows your phone', { name: tr(settings.location.name) })
+                : `${tr(settings.location.name)}, ${tr(settings.location.country)}`
             }
             onClick={onOpenLocationModal}
           />
-          <SettingRow icon={<Bell size={16} />} title="Prayer alerts" detail={alertSummary}>
+          <SettingRow icon={<Bell size={16} />} title={t('Prayer alerts')} detail={alertSummary}>
             {alertStatus && alertStatus.permission !== 'granted' && alertStatus.permission !== 'unsupported' && (
-              <button className="btn btn-primary btn-sm" onClick={allowNotifications}>Allow</button>
+              <button className="btn btn-primary btn-sm" onClick={allowNotifications}>{t('Allow')}</button>
             )}
             {alertStatus?.native && alertStatus.permission === 'granted' && !alertStatus.exact && alertsOn && (
-              <button className="btn btn-primary btn-sm" onClick={allowExactAlarms}>Fix timing</button>
+              <button className="btn btn-primary btn-sm" onClick={allowExactAlarms}>{t('Fix timing')}</button>
             )}
             {alertStatus?.permission === 'granted' && (
-              <button className="btn btn-outline btn-sm" onClick={testAlert}>Test</button>
+              <button className="btn btn-outline btn-sm" onClick={testAlert}>{t('Test')}</button>
             )}
           </SettingRow>
-          <SettingRow icon={<Timer size={16} />} title="Calculation method" detail="Karachi is standard for Bangladesh" stacked>
+          <SettingRow icon={<Timer size={16} />} title={t('Calculation method')} detail={t('Karachi is standard for Bangladesh')} stacked>
             <select
               className="input-field"
               value={settings.calcMethod}
               onChange={e => onUpdateSettings({ calcMethod: e.target.value as CalcMethodId })}
-              aria-label="Calculation method"
+              aria-label={t('Calculation method')}
             >
               {CALC_METHODS.map(m => (
-                <option key={m.id} value={m.id}>{m.label}</option>
+                <option key={m.id} value={m.id}>{t(m.label)}</option>
               ))}
             </select>
           </SettingRow>
-          <SettingRow icon={<Scale size={16} />} title="Asr method" detail="Changes the Asr time">
+          <SettingRow icon={<Scale size={16} />} title={t('Asr method')} detail={t('Changes the Asr time')}>
             <div className="segmented">
               {(['Hanafi', 'Shafi'] as const).map(m => (
-                <button key={m} className={settings.madhab === m ? 'active' : ''} onClick={() => onUpdateSettings({ madhab: m })}>
-                  {m === 'Shafi' ? "Shafi'i" : m}
+                <button key={m} className={settings.madhab === m ? 'active' : ''} aria-pressed={settings.madhab === m} onClick={() => onUpdateSettings({ madhab: m })}>
+                  {m === 'Shafi' ? t("Shafi'i") : t(m)}
                 </button>
               ))}
             </div>
@@ -216,12 +239,12 @@ function MoreHome({
       </section>
 
       <section>
-        <h2 className="settings-heading">Sound and vibration</h2>
+        <h2 className="settings-heading">{t('Sound and vibration')}</h2>
         <div className="settings-group">
           <SettingRow
             icon={<Bell size={16} />}
-            title="Notification sound"
-            detail={ALERT_SOUNDS.find(s => s.id === settings.alertSound)?.detail}
+            title={t('Notification sound')}
+            detail={t(ALERT_SOUNDS.find(s => s.id === settings.alertSound)?.detail ?? 'Notification sound')}
             stacked
           >
             <div className="segmented">
@@ -235,35 +258,35 @@ function MoreHome({
                     if (s.id === 'noor') playAlertSound('alert_prayer');
                   }}
                 >
-                  {s.label}
+                  {t(s.label)}
                 </button>
               ))}
             </div>
           </SettingRow>
-          <SettingRow icon={<Volume2 size={16} />} title="Sounds in the app" detail="Tasbih, tracker and saving">
-            <OnOff label="Sounds in the app" on={settings.sounds} onChange={sounds => {
+          <SettingRow icon={<Volume2 size={16} />} title={t('Sounds in the app')} detail={t('Tasbih, tracker and saving')}>
+            <OnOff label={t('Sounds in the app')} on={settings.sounds} onChange={sounds => {
               setFeedback({ sounds, vibration: settings.vibration });
               if (sounds) feedback('mark');
               onUpdateSettings({ sounds });
             }} />
           </SettingRow>
-          <SettingRow icon={<Vibrate size={16} />} title="Vibration" detail="A light touch when you tap a button">
-            <OnOff label="Vibration" on={settings.vibration} onChange={vibration => {
+          <SettingRow icon={<Vibrate size={16} />} title={t('Vibration')} detail={t('A light touch when you tap a button')}>
+            <OnOff label={t('Vibration')} on={settings.vibration} onChange={vibration => {
               setFeedback({ sounds: settings.sounds, vibration });
               onUpdateSettings({ vibration });
             }} />
           </SettingRow>
         </div>
-        <p className="settings-note">When your phone is on silent, Noor makes no sound.</p>
+        <p className="settings-note">{t('When your phone is on silent, Noor makes no sound.')}</p>
       </section>
 
       <section>
-        <h2 className="settings-heading">Calendar</h2>
+        <h2 className="settings-heading">{t('Calendar')}</h2>
         <div className="settings-group">
           <SettingRow
             icon={<Moon size={16} />}
-            title="Hijri date"
-            detail={`${formatHijriDate(today, hijriOffset, tz)}${settings.hijriOffset === null ? ' • Auto' : ''}`}
+            title={t('Hijri date')}
+            detail={`${formatHijriDate(today, hijriOffset, tz)}${settings.hijriOffset === null ? ` • ${t('Auto')}` : ''}`}
             stacked
           >
             <div className="segmented">
@@ -271,36 +294,21 @@ function MoreHome({
                 <button
                   key={String(value)}
                   className={settings.hijriOffset === value ? 'active' : ''}
+                  aria-pressed={settings.hijriOffset === value}
                   onClick={() => onUpdateSettings({ hijriOffset: value })}
                 >
-                  {value === null ? 'Auto' : value > 0 ? `+${value}` : value === 0 ? '0' : String(value)}
+                  {value === null ? t('Auto') : digits(value > 0 ? `+${value}` : value === 0 ? '0' : `−${-value}`)}
                 </button>
               ))}
             </div>
           </SettingRow>
         </div>
-        <p className="settings-note">Auto follows the Bangladesh moon sighting. Use −1 or +1 if your local date differs.</p>
-      </section>
-
-      <section>
-        <h2 className="settings-heading">Appearance</h2>
-        <div className="settings-group">
-          <SettingRow icon={<Palette size={16} />} title="Theme">
-            <div className="segmented">
-              <button className={settings.theme === 'light' ? 'active' : ''} onClick={() => onUpdateSettings({ theme: 'light' })}>
-                <Sun size={13} /> Light
-              </button>
-              <button className={settings.theme === 'dark' ? 'active' : ''} onClick={() => onUpdateSettings({ theme: 'dark' })}>
-                <Moon size={13} /> Dark
-              </button>
-            </div>
-          </SettingRow>
-        </div>
+        <p className="settings-note">{t('Auto follows the Bangladesh moon sighting. Use −1 or +1 if your local date differs.')}</p>
       </section>
 
       <section>
         <div className="settings-group">
-          <SettingRow icon={<Info size={16} />} title="About Noor" detail={`Version ${APP_VERSION} • Ad-free • Bangla & English`} />
+          <SettingRow icon={<Info size={16} />} title={t('About Noor')} detail={t('Version {version} • Ad-free • Bangla & English', { version: digits(APP_VERSION) })} />
         </div>
       </section>
     </div>
@@ -312,12 +320,7 @@ function MoreHome({
 function SubPage({ title, onBack, children }: { title: string; onBack: () => void; children: ReactNode }) {
   return (
     <div className="stack-lg">
-      <div className="row" style={{ gap: 12 }}>
-        <button className="btn btn-outline" style={{ padding: '7px 11px' }} onClick={onBack} aria-label="Back to More">
-          <ArrowLeft size={18} />
-        </button>
-        <h1 className="page-title" style={{ margin: 0 }}>{title}</h1>
-      </div>
+      <BackTitle title={title} onBack={onBack} />
       {children}
     </div>
   );
@@ -328,7 +331,7 @@ function OnOff({ label, on, onChange }: { label: string; on: boolean; onChange: 
     <div className="segmented" role="group" aria-label={label}>
       {[false, true].map(value => (
         <button key={String(value)} className={on === value ? 'active' : ''} aria-pressed={on === value} onClick={() => on !== value && onChange(value)}>
-          {value ? 'On' : 'Off'}
+          {value ? t('On') : t('Off')}
         </button>
       ))}
     </div>

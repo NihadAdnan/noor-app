@@ -83,14 +83,8 @@ export async function fetchSurahDetail(surahNumber: number, fallbackMeta?: Surah
     return {
       meta: fallbackMeta || OFFLINE_SURAH_INDEX[0],
       isOfflineFallback: true,
-      ayahs: [
-        {
-          numberInSurah: 1,
-          arabic: 'بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ',
-          english: 'This surah could not be opened. Please try again.',
-          bangla: 'সূরাটি খোলা যায়নি। আবার চেষ্টা করুন।'
-        }
-      ]
+      // Empty: the page says that it could not be opened, instead of showing a message as if it were a verse
+      ayahs: []
     };
   }
 }

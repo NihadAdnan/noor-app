@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ExternalLink, Footprints, RefreshCw } from 'lucide-react';
-import { fetchNearbyMosques, formatDistance, formatWalkingLabel } from '../lib/mosqueApi';
+import { ExternalLink, Footprints, RefreshCw } from 'lucide-react';
+import { digits, isBangla, t } from '../lib/i18n';
+import { fetchNearbyMosques, formatDistance, formatWalkingLabel, mosqueName } from '../lib/mosqueApi';
 import type { GpsPosition, MosqueItem } from '../types';
 import { MosqueArtwork } from './MosqueArtwork';
+import { BackTitle, Skeleton } from './ui';
 
 interface MosquesScreenProps {
   gpsStatus: 'idle' | 'locating' | 'ready' | 'error';
   gpsError: string | null;
   gpsPosition: GpsPosition | null;
-  onBack?: () => void;
+  onBack: () => void;
   onRequestFreshGps: () => Promise<GpsPosition | null>;
 }
 
@@ -49,7 +51,7 @@ export function MosquesScreen({
       shownFor.current = { lat, lng };
     } catch (err) {
       if (requestId.current !== id) return;
-      setError(err instanceof Error ? err.message : 'Unable to fetch nearby mosques.');
+      setError(err instanceof Error ? err.message : t('Unable to fetch nearby mosques.'));
     } finally {
       if (requestId.current === id) setLoading(false);
     }
@@ -89,65 +91,38 @@ export function MosquesScreen({
 
   const subtitle =
     gpsStatus === 'locating' && !hasList
-      ? 'Finding your exact GPS location…'
+      ? t('Finding your location…')
       : gpsStatus === 'error'
-        ? 'Waiting for GPS location'
-        : 'Walking distance from your GPS location';
+        ? t('Your location is not known yet')
+        : t('Walking distance from where you are');
 
   return (
     <div className="stack-md">
-      {/* Minimal Header: Back + Title + Refresh Icon Only */}
-      <div className="row-between">
-        <div className="row" style={{ gap: 10 }}>
-          {onBack && (
-            <button className="btn btn-outline" style={{ padding: '7px 11px' }} onClick={onBack} aria-label="Go back">
-              <ArrowLeft size={16} />
-            </button>
-          )}
-          <div>
-            <h1 className="page-title" style={{ fontSize: 22 }}>5 Nearest Mosques</h1>
-            <p className="page-subtitle">{subtitle}</p>
-          </div>
-        </div>
-        <button
-          className="btn-icon"
-          onClick={() => refreshWithFreshGps(true)}
-          disabled={isBusy}
-          aria-label="Refresh nearby mosques"
-          style={{
-            border: '1px solid var(--border)',
-            background: 'var(--surface)',
-            color: 'var(--primary)',
-            width: 38,
-            height: 38
-          }}
-        >
-          <RefreshCw size={17} className={isBusy ? 'spin' : ''} />
-        </button>
-      </div>
+      <BackTitle
+        title={t('5 Nearest Mosques')}
+        sub={subtitle}
+        onBack={onBack}
+        action={
+          <button className="btn btn-outline btn-back" onClick={() => refreshWithFreshGps(true)} disabled={isBusy} aria-label={t('Refresh nearby mosques')}>
+            <RefreshCw size={18} className={isBusy ? 'spin' : ''} />
+          </button>
+        }
+      />
 
       {fromCache && !isBusy && (
-        <div className="pill pill-gold" style={{ alignSelf: 'flex-start' }}>
-          Showing cached list (offline)
-        </div>
+        <p className="notice">{t('You are offline. This list was saved earlier.')}</p>
       )}
 
       {isBusy && !hasList ? (
-        <div className="card" style={{ padding: 36, textAlign: 'center' }}>
-          <div className="muted text-sm">
-            {gpsStatus === 'locating'
-              ? 'Getting your exact GPS location…'
-              : 'Finding the 5 nearest mosques to you…'}
-          </div>
-        </div>
+        <Skeleton rows={4} height={230} className="grid-2" />
       ) : gpsStatus === 'error' && !hasList ? (
         <div className="card stack-sm" style={{ padding: 28, textAlign: 'center', alignItems: 'center' }}>
           <div className="text-sm" style={{ color: 'var(--danger)' }}>
-            {gpsError || 'Could not get your exact GPS location. Turn on Location/GPS and try again.'}
+            {gpsError || t('Noor could not get your location. Turn on location on your phone and try again.')}
           </div>
           <div className="row" style={{ gap: 10, flexWrap: 'wrap', justifyContent: 'center', marginTop: 6 }}>
             <button className="btn btn-primary" onClick={() => refreshWithFreshGps(true)}>
-              <RefreshCw size={14} /> Retry GPS
+              <RefreshCw size={14} /> {t('Try again')}
             </button>
             <a
               href={googleMapsSearchUrl}
@@ -156,7 +131,7 @@ export function MosquesScreen({
               className="btn btn-soft"
               style={{ textDecoration: 'none' }}
             >
-              <ExternalLink size={14} /> Open Google Maps
+              <ExternalLink size={14} /> {t('Open Google Maps')}
             </a>
           </div>
         </div>
@@ -165,7 +140,7 @@ export function MosquesScreen({
           <div className="text-sm" style={{ color: 'var(--danger)' }}>{error}</div>
           <div className="row" style={{ gap: 10, flexWrap: 'wrap', justifyContent: 'center', marginTop: 6 }}>
             <button className="btn btn-primary" onClick={() => refreshWithFreshGps(true)}>
-              <RefreshCw size={14} /> Try Again
+              <RefreshCw size={14} /> {t('Try again')}
             </button>
             <a
               href={googleMapsSearchUrl}
@@ -174,13 +149,13 @@ export function MosquesScreen({
               className="btn btn-soft"
               style={{ textDecoration: 'none' }}
             >
-              <ExternalLink size={14} /> Open Google Maps
+              <ExternalLink size={14} /> {t('Open Google Maps')}
             </a>
           </div>
         </div>
       ) : mosques.length === 0 ? (
         <div className="card stack-sm" style={{ padding: 32, textAlign: 'center', alignItems: 'center' }}>
-          <div className="muted text-sm">No nearby mosques found right now.</div>
+          <div className="muted text-sm">{t('No nearby mosques found right now.')}</div>
           <a
             href={googleMapsSearchUrl}
             target="_blank"
@@ -188,7 +163,7 @@ export function MosquesScreen({
             className="btn btn-primary"
             style={{ textDecoration: 'none', marginTop: 4 }}
           >
-            <ExternalLink size={14} /> Search in Google Maps
+            <ExternalLink size={14} /> {t('Search in Google Maps')}
           </a>
         </div>
       ) : (
@@ -222,19 +197,19 @@ export function MosquesScreen({
                       {idx === 0 ? (
                         <span className="nearest-beacon">
                           <span className="nearest-beacon-dot" />
-                          #1 Nearest
+                          {t('Nearest')}
                         </span>
                       ) : (
-                        `#${idx + 1}`
+                        digits(idx + 1)
                       )}
                     </span>
                   </div>
 
                   <div style={{ padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 10, flex: 1 }}>
                     <div>
-                      <div className="fw-700" style={{ fontSize: 15, lineHeight: 1.35 }}>{m.name}</div>
-                      {m.nameBn && <div className="text-xs muted" style={{ marginTop: 2 }}>{m.nameBn}</div>}
-                      {m.address && <div className="text-xs faint" style={{ marginTop: 4 }}>{m.address}</div>}
+                      <h2 className="fw-700" style={{ margin: 0, fontSize: 15, lineHeight: 1.35 }}>{mosqueName(m)}</h2>
+                      {m.nameBn && <div className="text-xs muted" style={{ marginTop: 2 }}>{isBangla() ? m.name : m.nameBn}</div>}
+                      {m.address && <div className="text-xs muted" style={{ marginTop: 4 }}>{m.address}</div>}
                     </div>
 
                     <div className="row-between" style={{ marginTop: 'auto', paddingTop: 10, borderTop: '1px solid var(--border-subtle)', gap: 8 }}>
@@ -252,9 +227,10 @@ export function MosquesScreen({
                         target="_blank"
                         rel="noopener noreferrer"
                         className="btn btn-primary"
-                        style={{ padding: '6px 12px', fontSize: 12, textDecoration: 'none', flexShrink: 0 }}
+                        style={{ textDecoration: 'none', flexShrink: 0 }}
+                        aria-label={t('Walking directions to {name}', { name: mosqueName(m) })}
                       >
-                        Walk
+                        {t('Directions')}
                       </a>
                     </div>
                   </div>
@@ -269,9 +245,9 @@ export function MosquesScreen({
               target="_blank"
               rel="noopener noreferrer"
               className="btn btn-outline"
-              style={{ textDecoration: 'none', fontSize: 12 }}
+              style={{ textDecoration: 'none' }}
             >
-              <ExternalLink size={14} /> View all on Google Maps
+              <ExternalLink size={14} /> {t('View all on Google Maps')}
             </a>
           </div>
         </div>

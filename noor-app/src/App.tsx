@@ -6,7 +6,7 @@ import {
   Home,
   Library,
   ListChecks,
-  LocateFixed,
+  Loader2,
   Moon,
   Pause,
   Play,
@@ -18,20 +18,22 @@ import {
 import { App as CapApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 import { DhikrScreen } from './components/DhikrScreen';
-import type { DuaView } from './components/DuasPanel';
 import { HadithScreen } from './components/HadithScreen';
-import { MoreScreen, type MoreView } from './components/MoreScreen';
+import { MoreScreen } from './components/MoreScreen';
 import { MosquesScreen } from './components/MosquesScreen';
 import { QiblaScreen } from './components/QiblaScreen';
 import { QuranScreen } from './components/QuranScreen';
+import { LocationDialog } from './components/LocationDialog';
 import { LocationSetup } from './components/LocationSetup';
 import { ShopScreen } from './components/Shop';
+import type { Recitation } from './components/SurahReader';
 import { TodayScreen } from './components/TodayScreen';
-import { TrackerScreen, type TrackerView } from './components/TrackerScreen';
+import { TrackerScreen } from './components/TrackerScreen';
 import { PRESET_CITIES } from './data/islamicData';
 import { finishBrowserLogin, isLoginReturn, useAccount } from './lib/account';
 import { feedback, setFeedback, watchTaps } from './lib/feedback';
 import type { HadithView, SavedHadith } from './lib/hadithApi';
+import { surahName, t, tr, useLang } from './lib/i18n';
 import { hasLocation, unsetLocation } from './lib/location';
 import { reverseGeocodeArea } from './lib/mosqueApi';
 import {
@@ -45,11 +47,11 @@ import {
 import { computePrayerSchedule, deviceTimeZone } from './lib/prayerUtils';
 import { clearOldQuranCache, getReciter, getSurahAudioUrl } from './lib/quranApi';
 import { isSalahAhead, trackerDay, useTracker, type SalahId } from './lib/tracker';
+import { usePlace } from './lib/usePlace';
 import { useTasbih } from './lib/useTasbih';
 import { syncWidgetSchedule } from './lib/widgets';
-import type { AlertId, AppSettings, CityLocation, GpsPosition, TabId } from './types';
+import { SETTINGS_KEY, type AlertId, type AppSettings, type CityLocation, type GpsPosition, type TabId } from './types';
 
-const SETTINGS_KEY = 'noor_settings_v1';
 const BOOKMARKS_KEY = 'noor_bookmarks_v1';
 const LAST_READ_KEY = 'noor_last_read_v1';
 const HADITH_SAVED_KEY = 'noor_hadith_saved_v1';
@@ -85,6 +87,12 @@ const DEFAULT_SETTINGS: AppSettings = {
   vibration: true
 };
 
+interface LastRead {
+  surahNumber: number;
+  name: string;
+  ayah?: number;
+}
+
 function loadJson<T>(key: string, fallback: T): T {
   try {
     const raw = localStorage.getItem(key);
@@ -97,13 +105,8 @@ function loadJson<T>(key: string, fallback: T): T {
 export default function App() {
   // On the web a login comes back as a page load; it belongs to the tracker
   const [finishingLogin, setFinishingLogin] = useState(() => isLoginReturn(window.location.href));
-  const [tab, setTab] = useState<TabId>(finishingLogin ? 'tracker' : 'today');
-  const [dhikrSubTab, setDhikrSubTab] = useState<'tasbih' | 'duas'>('duas');
-  const [duaView, setDuaView] = useState<DuaView | null>(null);
-  const [showMosques, setShowMosques] = useState(false);
-  const [showShop, setShowShop] = useState(false);
-  const [moreView, setMoreView] = useState<MoreView | null>(null);
-  const [trackerView, setTrackerView] = useState<TrackerView | null>(null);
+  const { place, atHome, open, replace, keep, openTab, back } = usePlace(finishingLogin ? 'tracker' : 'today');
+  const { tab, overlay } = place;
 
   const [settings, setSettings] = useState<AppSettings>(() => {
     const saved = loadJson<Partial<AppSettings>>(SETTINGS_KEY, {});
@@ -137,15 +140,13 @@ export default function App() {
   const [bookmarks, setBookmarks] = useState<number[]>(() =>
     loadJson<number[]>(BOOKMARKS_KEY, [])
   );
-  const [lastRead, setLastRead] = useState<{ surahNumber: number; name: string } | null>(() =>
-    loadJson<{ surahNumber: number; name: string } | null>(LAST_READ_KEY, null)
-  );
-  const [hadithView, setHadithView] = useState<HadithView | null>(null);
+  const [lastRead, setLastRead] = useState<LastRead | null>(() => loadJson<LastRead | null>(LAST_READ_KEY, null));
   const [savedHadiths, setSavedHadiths] = useState<SavedHadith[]>(() => loadJson<SavedHadith[]>(HADITH_SAVED_KEY, []));
   const [lastHadith, setLastHadith] = useState<HadithView | null>(() => loadJson<HadithView | null>(HADITH_LAST_KEY, null));
 
   const [now, setNow] = useState(() => new Date());
   const [locationModalOpen, setLocationModalOpen] = useState(false);
+  const [gpsFailedInModal, setGpsFailedInModal] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [gpsStatus, setGpsStatus] = useState<'idle' | 'locating' | 'ready' | 'error'>('idle');
   const [gpsError, setGpsError] = useState<string | null>(null);
@@ -153,11 +154,28 @@ export default function App() {
   const [gpsPosition, setGpsPosition] = useState<GpsPosition | null>(null);
   const [alertStatus, setAlertStatus] = useState<AlertStatus | null>(null);
   const [alertPermission, setAlertPermission] = useState<AlertPermission | null>(null);
-  const [verseTarget, setVerseTarget] = useState<{ surah: number; ayah: number } | null>(null);
   const settingsRef = useRef(settings);
   useEffect(() => {
     settingsRef.current = settings;
   }, [settings]);
+
+  // The area name that GPS found is looked up again when the language changes
+  const lang = useLang();
+  const namedIn = useRef(lang);
+  useEffect(() => {
+    if (namedIn.current === lang) return;
+    namedIn.current = lang;
+    const { lat, lng, country } = settingsRef.current.location;
+    if (country !== 'GPS') return;
+    void reverseGeocodeArea(lat, lng).then(label => {
+      if (!label) return;
+      setSettings(prev =>
+        prev.location.country === 'GPS' && prev.location.lat === lat && prev.location.lng === lng
+          ? { ...prev, location: { ...prev.location, name: label } }
+          : prev
+      );
+    });
+  }, [lang]);
 
   // Audio player state
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -167,12 +185,13 @@ export default function App() {
   useEffect(() => {
     clearOldQuranCache();
   }, []);
-  const [audioPlaying, setAudioPlaying] = useState(false);
+  const [recitation, setRecitation] = useState<Recitation>('paused');
   const [audioProgress, setAudioProgress] = useState(0);
 
   // Sync theme attribute
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', settings.theme);
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', settings.theme === 'dark' ? '#0E1120' : '#F5F6FB');
   }, [settings.theme]);
 
   useEffect(() => {
@@ -225,7 +244,7 @@ export default function App() {
       return new Promise(resolve => {
         if (!('geolocation' in navigator)) {
           setGpsStatus('error');
-          setGpsError('Location/GPS is not supported on this device.');
+          setGpsError(t('Location/GPS is not supported on this device.'));
           resolve(null);
           return;
         }
@@ -269,8 +288,8 @@ export default function App() {
             setGpsStatus('error');
             setGpsError(
               err.code === 1
-                ? 'Location is blocked for Noor. Allow it in your phone settings to find mosques near you.'
-                : 'Could not get your exact GPS location. Turn on GPS/Location and try again.'
+                ? t('Location is blocked for Noor. Allow it in your phone settings to find mosques near you.')
+                : t('Could not get your exact GPS location. Turn on GPS/Location and try again.')
             );
             resolve(null);
           },
@@ -314,7 +333,8 @@ export default function App() {
       window.clearTimeout(timer);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [located, location, calcMethod, madhab, prayerAlerts, alertSound, translationLang]);
+    // The texts are written when the alerts are set, so a new language needs new alerts
+  }, [located, location, calcMethod, madhab, prayerAlerts, alertSound, translationLang, lang]);
 
   // The home screen widgets need no notification permission, so they are updated separately
   const { hijriOffset } = settings;
@@ -329,7 +349,7 @@ export default function App() {
       window.clearTimeout(timer);
       document.removeEventListener('visibilitychange', sync);
     };
-  }, [located, location, calcMethod, madhab, hijriOffset]);
+  }, [located, location, calcMethod, madhab, hijriOffset, lang]);
 
   const schedule = useMemo(
     () => computePrayerSchedule(settings.location, settings.calcMethod, settings.madhab, now),
@@ -340,7 +360,8 @@ export default function App() {
   const showToast = (msg: string) => {
     setToast(msg);
     window.clearTimeout(toastTimer.current);
-    toastTimer.current = window.setTimeout(() => setToast(null), 2600);
+    // Long enough to read it
+    toastTimer.current = window.setTimeout(() => setToast(null), Math.max(2600, msg.length * 65));
   };
   useEffect(() => () => window.clearTimeout(toastTimer.current), []);
 
@@ -359,7 +380,7 @@ export default function App() {
   };
 
   const handleToggleAlert = async (prayerId: AlertId) => {
-    const label = prayerId.charAt(0).toUpperCase() + prayerId.slice(1);
+    const label = tr(prayerId.charAt(0).toUpperCase() + prayerId.slice(1));
     // Without permission every bell shows as off, so a tap turns that one reminder on
     const allOff = alertPermission !== null && alertPermission !== 'granted';
     const turningOn = allOff || !settings.prayerAlerts[prayerId];
@@ -367,11 +388,11 @@ export default function App() {
       const permission = await requestAlertPermission();
       setAlertPermission(permission);
       if (permission === 'unsupported') {
-        showToast('This browser cannot show notifications. Install the Noor app for prayer alerts.');
+        showToast(t('This browser cannot show notifications. Install the Noor app for prayer alerts.'));
         return;
       }
       if (permission !== 'granted') {
-        showToast('Notifications are blocked for Noor. Allow them in your phone settings.');
+        showToast(t('Notifications are blocked for Noor. Allow them in your phone settings.'));
         return;
       }
     }
@@ -383,7 +404,7 @@ export default function App() {
       }
     }));
     feedback(turningOn ? 'mark' : 'unmark');
-    showToast(`${label} reminder ${turningOn ? 'on' : 'off'}`);
+    showToast(turningOn ? t('{label} reminder on', { label }) : t('{label} reminder off', { label }));
   };
 
   /** The "Turn on" button above the prayer times */
@@ -395,9 +416,9 @@ export default function App() {
       // A new object, so the alerts are scheduled now
       setSettings(prev => ({ ...prev, prayerAlerts: { ...prev.prayerAlerts } }));
       feedback('mark');
-      showToast('Reminders are on. Tap a bell to turn one off.');
+      showToast(t('Reminders are on. Tap a bell to turn one off.'));
     } else {
-      showToast('Notifications are blocked for Noor. Allow them in your settings.');
+      showToast(t('Notifications are blocked for Noor. Allow them in your settings.'));
     }
   };
 
@@ -405,15 +426,18 @@ export default function App() {
     feedback(bookmarks.includes(surahNumber) ? 'unmark' : 'mark');
     setBookmarks(prev => {
       const exists = prev.includes(surahNumber);
-      showToast(exists ? 'Removed from bookmarks' : 'Saved to bookmarks');
+      showToast(exists ? t('Removed from bookmarks') : t('Saved to bookmarks'));
       return exists ? prev.filter(n => n !== surahNumber) : [...prev, surahNumber];
     });
   };
 
-  const openHadithView = (view: HadithView | null) => {
-    setHadithView(view);
-    if (view?.chapter !== undefined) setLastHadith({ book: view.book, chapter: view.chapter });
-    window.scrollTo({ top: 0 });
+  const noteHadithPlace = (view: HadithView) => {
+    // A look at one hadith does not move the reader's own place
+    if (view.chapter !== undefined && !view.target) setLastHadith({ book: view.book, chapter: view.chapter });
+  };
+  const openHadith = (view: HadithView) => {
+    open({ tab: 'hadith', hadithView: view });
+    noteHadithPlace(view);
   };
 
   const handleToggleSavedHadith = (item: SavedHadith) => {
@@ -421,73 +445,57 @@ export default function App() {
     const exists = savedHadiths.some(isSame);
     feedback(exists ? 'unmark' : 'mark');
     setSavedHadiths(prev => (exists ? prev.filter(s => !isSame(s)) : [item, ...prev]));
-    showToast(exists ? 'Removed from saved hadiths' : 'Hadith saved');
+    showToast(exists ? t('Removed from saved hadiths') : t('Hadith saved'));
   };
 
-  const handleNavigate = (nextTab: TabId, sub?: string) => {
-    setShowMosques(false);
-    setShowShop(false);
-    if (nextTab === 'dhikr') {
-      setDhikrSubTab(sub === 'tasbih' ? 'tasbih' : 'duas');
-      setDuaView(null);
-    }
-    if (nextTab === 'hadith') setHadithView(null);
-    if (nextTab === 'quran') setVerseTarget(null);
-    setTab(nextTab);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-    if (nextTab === 'more') setMoreView(null);
-    if (nextTab === 'tracker') setTrackerView(null);
+  const openLocationModal = () => {
+    setGpsFailedInModal(false);
+    setLocationModalOpen(true);
   };
 
   const handleSelectCity = (city: CityLocation) => {
     updateSettings({ location: city, locationMode: 'manual' });
     setLocationModalOpen(false);
-    showToast(`Location set to ${city.name}`);
+    showToast(t('Location set to {name}', { name: tr(city.name) }));
   };
 
   const handleUseGps = async () => {
-    setLocationModalOpen(false);
+    setGpsFailedInModal(false);
+    // The list of cities stays open in case it does not work
     const position = await requestFreshGps(true);
-    showToast(position ? 'Prayer times now follow your GPS location' : 'Could not access GPS — pick a city instead');
+    if (!position) {
+      setGpsFailedInModal(true);
+      return;
+    }
+    setLocationModalOpen(false);
+    showToast(t('Prayer times now follow your location'));
   };
 
-  const backState = useRef({ locationModalOpen, showMosques, showShop, tab, moreView, trackerView, hadithView, duaView });
+  const phoneBack = useRef(() => {});
   useEffect(() => {
-    backState.current = { locationModalOpen, showMosques, showShop, tab, moreView, trackerView, hadithView, duaView };
-  }, [locationModalOpen, showMosques, showShop, tab, moreView, trackerView, hadithView, duaView]);
+    phoneBack.current = () => {
+      if (locationModalOpen) setLocationModalOpen(false);
+      else if (atHome) void CapApp.exitApp();
+      else back();
+    };
+  });
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
-    const sub = CapApp.addListener('backButton', () => {
-      const s = backState.current;
-      if (s.locationModalOpen) setLocationModalOpen(false);
-      else if (s.showShop) setShowShop(false);
-      else if (s.showMosques) setShowMosques(false);
-      else if (s.tab === 'more' && s.moreView) setMoreView(null);
-      else if (s.tab === 'tracker' && s.trackerView) setTrackerView(null);
-      else if (s.tab === 'hadith' && s.hadithView) {
-        // Chapter → its book → all books
-        setHadithView(s.hadithView.chapter !== undefined ? { book: s.hadithView.book } : null);
-        window.scrollTo({ top: 0 });
-      }
-      else if (s.tab === 'dhikr' && s.duaView) setDuaView(null);
-      else if (s.tab !== 'today') setTab('today');
-      else void CapApp.exitApp();
-    });
+    const sub = CapApp.addListener('backButton', () => phoneBack.current());
     return () => {
       void sub.then(h => h.remove());
     };
   }, []);
 
   // Opened from a home screen widget (noor://today or noor://tasbih)
-  const openFromWidget = useRef(handleNavigate);
   // …or a login that comes back from the browser
   const finishLogin = async (url: string) => {
-    handleNavigate('tracker');
+    openTab('tracker');
     setFinishingLogin(true);
     try {
       await finishBrowserLogin(url);
       feedback('goal');
-      showToast('Welcome! You are logged in');
+      showToast(t('Welcome! You are logged in'));
     } catch (err) {
       feedback('error');
       showToast((err as Error).message);
@@ -496,7 +504,6 @@ export default function App() {
   };
   const openFromLogin = useRef(finishLogin);
   useEffect(() => {
-    openFromWidget.current = handleNavigate;
     openFromLogin.current = finishLogin;
   });
   useEffect(() => {
@@ -510,51 +517,42 @@ export default function App() {
     if (!Capacitor.isNativePlatform()) return;
     const sub = CapApp.addListener('appUrlOpen', ({ url }) => {
       setLocationModalOpen(false);
-      if (url === 'noor://tasbih') openFromWidget.current('dhikr', 'tasbih');
-      else if (url === 'noor://today') openFromWidget.current('today');
+      if (url === 'noor://tasbih') openTab('dhikr', { dhikrTab: 'tasbih' });
+      else if (url === 'noor://today') openTab('today');
       else if (isLoginReturn(url)) void openFromLogin.current(url);
     });
     return () => {
       void sub.then(h => h.remove());
     };
-  }, []);
+  }, [openTab]);
 
-  // Location dialog: Escape closes it
-  useEffect(() => {
-    if (!locationModalOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setLocationModalOpen(false);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [locationModalOpen]);
+  // Recitation. What the player reports is what the buttons show, also when the phone pauses it for a call.
+  const startAudio = (audio: HTMLAudioElement) => {
+    setRecitation('loading');
+    // After a problem the file must be asked for again
+    if (audio.error) audio.load();
+    audio.play().catch((err: unknown) => {
+      // Another recitation was started meanwhile
+      if (err instanceof DOMException && err.name === 'AbortError') return;
+      setRecitation('paused');
+      showToast(t('The recitation could not be played. Check your internet connection.'));
+    });
+  };
 
-  // Audio Playback Handlers
   const handlePlaySurah = (surahNumber: number, surahName: string, reciterId: string = settings.reciter) => {
+    const audio = audioRef.current;
+    if (!audio) return;
     setAudioTrack({ surahNumber, name: surahName, reciter: reciterId });
     setAudioProgress(0);
-    setAudioPlaying(true);
-    const audio = audioRef.current;
-    if (audio) {
-      audio.src = getSurahAudioUrl(surahNumber, reciterId);
-      audio.play().catch(() => {
-        setAudioPlaying(false);
-        showToast('Audio unavailable offline or blocked by browser');
-      });
-    }
+    audio.src = getSurahAudioUrl(surahNumber, reciterId);
+    startAudio(audio);
   };
 
   const togglePlayPause = () => {
     const audio = audioRef.current;
     if (!audio || !audioTrack) return;
-    if (audioPlaying) {
-      audio.pause();
-      setAudioPlaying(false);
-    } else {
-      audio.play().then(() => setAudioPlaying(true)).catch(() => {
-        showToast('Could not resume playback');
-      });
-    }
+    if (recitation === 'paused') startAudio(audio);
+    else audio.pause();
   };
 
   const closeAudio = () => {
@@ -563,53 +561,68 @@ export default function App() {
       audio.pause();
       audio.src = '';
     }
-    setAudioPlaying(false);
+    setRecitation('paused');
     setAudioTrack(null);
     setAudioProgress(0);
   };
 
   const navItems: Array<{ id: TabId; label: string; icon: typeof Home }> = [
-    { id: 'today', label: 'Today', icon: Home },
-    { id: 'quran', label: 'Quran', icon: BookOpen },
-    { id: 'hadith', label: 'Hadith', icon: Library },
-    { id: 'qibla', label: 'Qibla', icon: Compass },
-    { id: 'dhikr', label: 'Duas', icon: Sparkles },
-    { id: 'more', label: 'More', icon: Grid2x2 }
+    { id: 'today', label: t('Today'), icon: Home },
+    { id: 'quran', label: t('Quran'), icon: BookOpen },
+    { id: 'hadith', label: t('Hadith'), icon: Library },
+    { id: 'qibla', label: t('Qibla'), icon: Compass },
+    { id: 'dhikr', label: t('Duas'), icon: Sparkles },
+    { id: 'more', label: t('More'), icon: Grid2x2 }
   ];
   // The bar on phones has room for six; there the tracker opens from Today and More
-  const sidebarItems = navItems.toSpliced(1, 0, { id: 'tracker', label: 'Tracker', icon: ListChecks });
-  const bottomTab = tab === 'tracker' ? 'today' : tab;
+  const sidebarItems = navItems.toSpliced(1, 0, { id: 'tracker', label: t('Tracker'), icon: ListChecks });
+  // The shop opens from More, the mosques from Today
+  const shownTab: TabId = overlay === 'shop' ? 'more' : overlay === 'mosques' ? 'today' : tab;
+  const bottomTab = shownTab === 'tracker' ? 'today' : shownTab;
+  const toggleTheme = () => updateSettings({ theme: settings.theme === 'light' ? 'dark' : 'light' });
+  const openShop = () => {
+    if (overlay !== 'shop') open({ overlay: 'shop' });
+  };
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell${audioTrack ? ' has-audio' : ''}`}>
+      <a className="skip-link" href="#page">{t('Skip to the content')}</a>
       {/* Hidden Audio Element */}
       <audio
         ref={audioRef}
+        onPlaying={() => setRecitation('playing')}
+        onWaiting={() => setRecitation('loading')}
+        onPause={() => setRecitation('paused')}
+        onError={() => setRecitation('paused')}
         onTimeUpdate={e => {
           const el = e.currentTarget;
           if (el.duration) setAudioProgress((el.currentTime / el.duration) * 100);
         }}
-        onEnded={() => setAudioPlaying(false)}
+        onEnded={() => {
+          setRecitation('paused');
+          setAudioProgress(0);
+        }}
       />
 
       {/* Desktop Sidebar */}
       <aside className="sidebar">
-        <button type="button" className="brand" onClick={() => handleNavigate('today')} aria-label="Noor, go to the home page">
+        <button type="button" className="brand" onClick={() => openTab('today')} aria-label={t('Noor, go to the home page')}>
           <img className="brand-mark" src="./icon.svg" alt="" />
           <span>
-            <span className="brand-title">Noor</span>
-            <span className="brand-sub">Islamic Companion</span>
+            <span className="brand-title">{t('Noor')}</span>
+            <span className="brand-sub">{t('Islamic Companion')}</span>
           </span>
         </button>
 
-        <nav className="sidebar-nav" aria-label="Main navigation">
+        <nav className="sidebar-nav" aria-label={t('Main navigation')}>
           {sidebarItems.map(item => {
             const Icon = item.icon;
             return (
               <button
                 key={item.id}
-                className={`sidebar-link ${tab === item.id ? 'active' : ''}`}
-                onClick={() => handleNavigate(item.id)}
+                className={`sidebar-link ${shownTab === item.id ? 'active' : ''}`}
+                aria-current={shownTab === item.id ? 'page' : undefined}
+                onClick={() => openTab(item.id)}
               >
                 <Icon size={18} />
                 <span>{item.label}</span>
@@ -622,25 +635,21 @@ export default function App() {
           <button
             className="btn btn-primary"
             style={{ width: '100%', justifyContent: 'space-between' }}
-            onClick={() => {
-              setShowMosques(false);
-              setShowShop(true);
-              window.scrollTo({ top: 0 });
-            }}
+            onClick={openShop}
           >
-            <span>Barakah Shop</span>
+            <span>{t('Barakah Shop')}</span>
             <ShoppingBag size={15} />
           </button>
           <button
             className="btn btn-outline"
             style={{ width: '100%', justifyContent: 'space-between' }}
-            onClick={() => updateSettings({ theme: settings.theme === 'light' ? 'dark' : 'light' })}
+            onClick={toggleTheme}
           >
-            <span>{settings.theme === 'light' ? 'Dark mode' : 'Light mode'}</span>
+            <span>{settings.theme === 'light' ? t('Dark mode') : t('Light mode')}</span>
             {settings.theme === 'light' ? <Moon size={15} /> : <Sun size={15} />}
           </button>
           <div className="text-xs faint" style={{ padding: '0 4px' }}>
-            Ad-free • Bangla & English
+            {t('Ad-free • Bangla & English')}
           </div>
         </div>
       </aside>
@@ -649,42 +658,39 @@ export default function App() {
       <div className="main-area">
         {/* Mobile Top Bar */}
         <header className="mobile-header">
-          <button type="button" className="brand" onClick={() => handleNavigate('today')} aria-label="Noor, go to the home page">
+          <button type="button" className="brand" onClick={() => openTab('today')} aria-label={t('Noor, go to the home page')}>
             <img className="brand-mark" src="./icon.svg" alt="" />
-            <span className="brand-title">Noor</span>
+            <span className="brand-title">{t('Noor')}</span>
           </button>
           <div className="row" style={{ gap: 4 }}>
             <button
               className="btn-icon"
-              onClick={() => {
-                setShowMosques(false);
-                setShowShop(true);
-                window.scrollTo({ top: 0 });
-              }}
-              aria-label="Open the Barakah shop"
+              onClick={openShop}
+              aria-label={t('Open the Barakah shop')}
               style={{ color: 'var(--primary)' }}
             >
               <ShoppingBag size={19} />
             </button>
             <button
               className="btn-icon"
-              onClick={() => updateSettings({ theme: settings.theme === 'light' ? 'dark' : 'light' })}
-              aria-label="Toggle theme"
+              onClick={toggleTheme}
+              aria-label={settings.theme === 'light' ? t('Dark mode') : t('Light mode')}
             >
               {settings.theme === 'light' ? <Moon size={18} /> : <Sun size={18} />}
             </button>
           </div>
         </header>
 
-        <main className="main-container">
-          {showShop ? (
-            <ShopScreen onBack={() => setShowShop(false)} />
-          ) : showMosques ? (
+        {/* A new key draws every page again, in the new language */}
+        <main className="main-container" id="page" tabIndex={-1} key={lang}>
+          {overlay === 'shop' ? (
+            <ShopScreen onBack={back} />
+          ) : overlay === 'mosques' ? (
             <MosquesScreen
               gpsPosition={gpsPosition}
               gpsStatus={gpsStatus}
               gpsError={gpsError}
-              onBack={() => setShowMosques(false)}
+              onBack={back}
               onRequestFreshGps={() => requestFreshGps()}
             />
           ) : (
@@ -703,35 +709,32 @@ export default function App() {
                   now={now}
                   onToggleAlert={handleToggleAlert}
                   onAllowAlerts={handleAllowAlerts}
-                  onNavigate={handleNavigate}
-                  onOpenVerse={(surah, ayah) => {
-                    setVerseTarget({ surah, ayah });
-                    setTab('quran');
-                  }}
-                  onOpenHadith={view => {
-                    setTab('hadith');
-                    openHadithView(view);
-                  }}
-                  onOpenMosques={() => setShowMosques(true)}
-                  onOpenShop={() => {
-                    setShowShop(true);
-                    window.scrollTo({ top: 0 });
-                  }}
+                  onOpenSettings={() => open({ tab: 'more' })}
+                  onOpenTasbih={() => open({ tab: 'dhikr', dhikrTab: 'tasbih' })}
+                  onOpenTracker={() => open({ tab: 'tracker' })}
+                  onOpenVerse={(surah, ayah) => open({ tab: 'quran', surah: { number: surah, ayah, peek: true } })}
+                  onOpenHadith={openHadith}
+                  onOpenMosques={() => open({ overlay: 'mosques' })}
+                  onOpenShop={openShop}
                   onPrayerTime={refreshNow}
-                  onOpenLocationModal={() => setLocationModalOpen(true)}
+                  onOpenLocationModal={openLocationModal}
                   onRetryGps={() => requestFreshGps()}
                 />
               )}
               {tab === 'quran' && (
                 <QuranScreen
-                  openAt={verseTarget}
+                  reading={place.surah}
+                  onOpen={surah => open({ surah })}
+                  onReplace={surah => replace({ surah })}
+                  onBack={back}
+                  recitation={audioTrack && { surah: audioTrack.surahNumber, state: recitation }}
                   settings={settings}
                   bookmarks={bookmarks}
                   lastRead={lastRead}
                   onToggleBookmark={handleToggleBookmark}
-                  onUpdateLastRead={(surahNumber, name) => setLastRead({ surahNumber, name })}
+                  onUpdateLastRead={(surahNumber, name, ayah) => setLastRead({ surahNumber, name, ayah })}
                   onUpdateSettings={updateSettings}
-                  onPlaySurah={handlePlaySurah}
+                  onPlaySurah={(number, name) => (audioTrack?.surahNumber === number ? togglePlayPause() : handlePlaySurah(number, name))}
                   onChangeReciter={id => {
                     updateSettings({ reciter: id });
                     // Switch the recitation that is playing right now too
@@ -742,10 +745,18 @@ export default function App() {
               {tab === 'hadith' && (
                 <HadithScreen
                   settings={settings}
-                  view={hadithView}
+                  view={place.hadithView}
+                  search={place.search}
+                  listPage={place.listPage}
+                  onKeep={keep}
+                  onBack={back}
                   lastRead={lastHadith}
                   saved={savedHadiths}
-                  onViewChange={openHadithView}
+                  onOpen={openHadith}
+                  onReplace={view => {
+                    replace({ hadithView: view });
+                    noteHadithPlace(view);
+                  }}
                   onToggleSaved={handleToggleSavedHadith}
                   onUpdateSettings={updateSettings}
                   onToast={showToast}
@@ -753,35 +764,31 @@ export default function App() {
               )}
               {tab === 'qibla' &&
                 (located ? (
-                  <QiblaScreen settings={settings} onOpenLocationModal={() => setLocationModalOpen(true)} />
+                  <QiblaScreen settings={settings} onOpenLocationModal={openLocationModal} />
                 ) : (
                   <div className="stack-lg">
-                    <h1 className="page-title">Qibla Compass</h1>
+                    <h1 className="page-title">{t('Qibla Compass')}</h1>
                     <LocationSetup
                       gpsStatus={gpsStatus}
                       onUseGps={() => requestFreshGps()}
-                      onChooseCity={() => setLocationModalOpen(true)}
-                      reason="The direction of the Kaaba depends on where you stand, so Noor needs your location first."
+                      onChooseCity={openLocationModal}
+                      reason={t('The direction of the Kaaba depends on where you stand, so Noor needs your location first.')}
                     />
                   </div>
                 ))}
               {tab === 'dhikr' && (
                 <DhikrScreen
-                  key={dhikrSubTab}
                   settings={settings}
-                  duaView={duaView}
-                  onDuaViewChange={view => {
-                    setDuaView(view);
-                    window.scrollTo({ top: 0 });
-                  }}
+                  tab={place.dhikrTab}
+                  onTabChange={dhikrTab => keep({ dhikrTab })}
+                  duaView={place.duaView}
+                  onDuaViewChange={view => (view ? open({ duaView: view }) : back())}
+                  search={place.search}
+                  onSearch={search => keep({ search })}
                   onUpdateSettings={updateSettings}
-                  onOpenHadith={view => {
-                    setTab('hadith');
-                    openHadithView(view);
-                  }}
-                  initialSubTab={dhikrSubTab}
+                  onOpenHadith={openHadith}
                   tracker={account ? tracker : null}
-                  onLogIn={() => handleNavigate('tracker')}
+                  onLogIn={() => open({ tab: 'tracker' })}
                   tasbih={tasbih}
                   onToast={showToast}
                 />
@@ -791,35 +798,26 @@ export default function App() {
                   account={account}
                   tracker={tracker}
                   finishingLogin={finishingLogin}
-                  view={trackerView}
-                  onViewChange={view => {
-                    setTrackerView(view);
-                    window.scrollTo({ top: 0 });
-                  }}
+                  view={place.trackerView}
+                  onViewChange={view => (view ? open({ trackerView: view }) : back())}
                   isAhead={isAhead}
-                  onOpenTasbih={() => handleNavigate('dhikr', 'tasbih')}
-                  onOpenDuas={() => handleNavigate('dhikr')}
+                  onOpenTasbih={() => open({ tab: 'dhikr', dhikrTab: 'tasbih' })}
+                  onOpenDuas={() => open({ tab: 'dhikr', dhikrTab: 'duas' })}
                   onToast={showToast}
                 />
               )}
               {tab === 'more' && (
                 <MoreScreen
-                  onOpenTracker={() => handleNavigate('tracker')}
+                  onOpenTracker={() => open({ tab: 'tracker' })}
                   settings={settings}
-                  view={moreView}
-                  onViewChange={view => {
-                    setMoreView(view);
-                    window.scrollTo({ top: 0 });
-                  }}
-                  onOpenShop={() => {
-                    setShowShop(true);
-                    window.scrollTo({ top: 0 });
-                  }}
+                  view={place.moreView}
+                  onViewChange={view => (view ? open({ moreView: view }) : back())}
+                  onOpenShop={openShop}
                   alertStatus={alertStatus}
                   onAlertStatusChange={setAlertStatus}
                   onToast={showToast}
                   onUpdateSettings={updateSettings}
-                  onOpenLocationModal={() => setLocationModalOpen(true)}
+                  onOpenLocationModal={openLocationModal}
                 />
               )}
             </>
@@ -827,20 +825,22 @@ export default function App() {
         </main>
       </div>
 
-      {/* Persistent Audio Player Bar */}
+      {/* The recitation and the menu stand on the same dock, so one can never cover the other */}
+      <div className="dock">
       {audioTrack && (
         <div className="audio-bar">
           <button
             className="btn btn-primary"
-            style={{ width: 38, height: 38, padding: 0, borderRadius: '50%', flexShrink: 0 }}
+            style={{ width: 44, height: 44, padding: 0, borderRadius: '50%', flexShrink: 0 }}
             onClick={togglePlayPause}
-            aria-label={audioPlaying ? 'Pause recitation' : 'Play recitation'}
+            aria-label={recitation === 'paused' ? t('Play recitation') : t('Pause recitation')}
+            aria-busy={recitation === 'loading'}
           >
-            {audioPlaying ? <Pause size={16} /> : <Play size={16} />}
+            {recitation === 'loading' ? <Loader2 size={18} className="spin" /> : recitation === 'playing' ? <Pause size={18} /> : <Play size={18} />}
           </button>
           <div style={{ flex: 1, minWidth: 0 }}>
             <div className="fw-600 text-sm" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-              Surah {audioTrack.name} • {getReciter(audioTrack.reciter).name}
+              {t('Surah {name}', { name: surahName({ number: audioTrack.surahNumber, englishName: audioTrack.name }) })} • {tr(getReciter(audioTrack.reciter).name)}
             </div>
             <input
               type="range"
@@ -849,7 +849,7 @@ export default function App() {
               max={100}
               step={0.5}
               value={audioProgress}
-              aria-label="Recitation position"
+              aria-label={t('Recitation position')}
               onChange={e => {
                 const audio = audioRef.current;
                 const ratio = Number(e.target.value) / 100;
@@ -859,21 +859,20 @@ export default function App() {
               style={{ ['--fill' as string]: `${audioProgress}%` }}
             />
           </div>
-          <button className="btn-icon" onClick={closeAudio} aria-label="Close audio player">
+          <button className="btn-icon" onClick={closeAudio} aria-label={t('Close audio player')}>
             <X size={18} />
           </button>
         </div>
       )}
-
-      {/* Mobile Bottom Nav */}
-      <nav className="bottom-nav" aria-label="Mobile navigation">
+      <nav className="bottom-nav" aria-label={t('Mobile navigation')}>
         {navItems.map(item => {
           const Icon = item.icon;
           return (
             <button
               key={item.id}
               className={`bottom-nav-btn ${bottomTab === item.id ? 'active' : ''}`}
-              onClick={() => handleNavigate(item.id)}
+              aria-current={bottomTab === item.id ? 'page' : undefined}
+                onClick={() => openTab(item.id)}
             >
               <Icon size={20} />
               <span>{item.label}</span>
@@ -881,52 +880,18 @@ export default function App() {
           );
         })}
       </nav>
+      </div>
 
       {/* Location Picker Modal */}
       {locationModalOpen && (
-        <div className="modal-backdrop" onClick={() => setLocationModalOpen(false)}>
-          <div
-            className="modal-card stack-md"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="location-dialog-title"
-            onClick={e => e.stopPropagation()}
-          >
-            <div className="row-between">
-              <h2 id="location-dialog-title" style={{ margin: 0, fontSize: 17, fontWeight: 700 }}>Select Prayer Location</h2>
-              <button className="btn-icon" onClick={() => setLocationModalOpen(false)} aria-label="Close" autoFocus>
-                <X size={18} />
-              </button>
-            </div>
-            <button
-              className={`btn ${located && settings.locationMode === 'gps' ? 'btn-primary' : 'btn-soft'}`}
-              style={{ width: '100%' }}
-              onClick={handleUseGps}
-            >
-              <LocateFixed size={15} />{' '}
-              {located && settings.locationMode === 'gps' ? 'Following your GPS location' : 'Use Current GPS Location'}
-            </button>
-            <div className="stack-sm">
-              {PRESET_CITIES.map(city => {
-                const active =
-                  settings.locationMode === 'manual' &&
-                  settings.location.name === city.name &&
-                  settings.location.country === city.country;
-                return (
-                  <button
-                    key={`${city.name}-${city.country}`}
-                    className={`btn ${active ? 'btn-primary' : 'btn-outline'}`}
-                    style={{ width: '100%', justifyContent: 'space-between', padding: '11px 14px' }}
-                    onClick={() => handleSelectCity(city)}
-                  >
-                    <span>{city.name}</span>
-                    <span style={{ fontSize: 12, opacity: 0.78 }}>{city.country}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </div>
+        <LocationDialog
+          settings={settings}
+          gpsStatus={gpsStatus}
+          failed={gpsFailedInModal}
+          onUseGps={() => void handleUseGps()}
+          onSelectCity={handleSelectCity}
+          onClose={() => setLocationModalOpen(false)}
+        />
       )}
 
       {/* Toast Notification */}

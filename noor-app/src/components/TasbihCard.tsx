@@ -1,4 +1,5 @@
 import { ChevronRight } from 'lucide-react';
+import { digits, num, t, tr } from '../lib/i18n';
 import { PRAYER_SET, type Tasbih } from '../lib/useTasbih';
 import type { PrayerItem } from '../types';
 import { TasbihRing } from './TasbihRing';
@@ -26,30 +27,30 @@ export function TasbihCard({ tasbih, prayers, now, onOpen }: TasbihCardProps) {
   const offer = idle && recent && tasbih.setDoneAt < recent.time.getTime() ? recent : null;
 
   return (
-    <section className="card tasbih-card" aria-label="Tasbih counter">
+    <section className="card tasbih-card" aria-label={t('Tasbih counter')}>
       <button type="button" className="tasbih-card-main" onClick={onOpen}>
         <span className="text-xs muted fw-600 tasbih-card-top">
-          {offer ? `After ${offer.name}` : step !== null ? `After prayer • ${step + 1} of ${PRAYER_SET.length}` : 'Tasbih'}
+          {offer ? t('After {name}', { name: tr(offer.name) }) : step !== null ? t('After prayer • {step} of {total}', { step: step + 1, total: PRAYER_SET.length }) : t('Tasbih')}
           <ChevronRight size={13} />
         </span>
-        <span className="fw-700 tasbih-card-title">{offer ? '33 • 33 • 34 tasbih' : preset.label}</span>
+        <span className="fw-700 tasbih-card-title">{offer ? t('33 • 33 • 34 tasbih') : tr(preset.label)}</span>
         <span className="text-xs muted">
           {offer
-            ? 'SubhanAllah, Alhamdulillah, Allahu Akbar'
+            ? t('SubhanAllah, Alhamdulillah, Allahu Akbar')
             : isDone
-              ? `Completed ${goal}, alhamdulillah`
+              ? t('Completed {goal}, alhamdulillah', { goal })
               : count === 0
-                ? `Tap the circle to count • ${tasbih.today.toLocaleString('en-US')} today`
-                : `${goal > 0 ? `${goal - count} to go` : 'Free count'} • ${tasbih.today.toLocaleString('en-US')} today`}
+                ? t('Tap the circle to count • {today} today', { today: num(tasbih.today) })
+                : goal > 0 ? t('{goal} to go • {today} today', { goal: goal - count, today: num(tasbih.today) }) : t('Free count • {today} today', { today: num(tasbih.today) })}
         </span>
       </button>
       {offer ? (
-        <button type="button" className="btn btn-primary" onClick={tasbih.startSet} aria-label={`Start the tasbih after ${offer.name}`}>
-          Start
+        <button type="button" className="btn btn-primary" onClick={tasbih.startSet} aria-label={t('Start the tasbih after {name}', { name: tr(offer.name) })}>
+          {t('Start')}
         </button>
       ) : (
-        <TasbihRing compact progress={tasbih.progress} label={`Count ${preset.label}, now ${count}`} onTap={tasbih.tap}>
-          <span className="tasbih-count tabular-nums">{count}</span>
+        <TasbihRing compact progress={tasbih.progress} label={t('Count {label}, now {count}', { label: tr(preset.label), count })} onTap={tasbih.tap}>
+          <span className="tasbih-count tabular-nums">{digits(count)}</span>
         </TasbihRing>
       )}
     </section>

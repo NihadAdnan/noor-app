@@ -1,5 +1,6 @@
 import { Browser } from '@capacitor/browser';
 import { Capacitor } from '@capacitor/core';
+import { num } from './i18n';
 
 /**
  * The Barakah online store (the Next.js site in /store of this repo).
@@ -129,5 +130,5 @@ export async function openInStore(pathOrUrl: string, placement: ShopPlacement) {
 }
 
 export function formatTaka(n: number): string {
-  return `৳${Math.round(n).toLocaleString('en-US')}`;
+  return `৳${num(Math.round(n))}`;
 }

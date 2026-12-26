@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CUSTOM_ICON, DEFAULT_TRACKERS, TRACKERS, type TrackerDef } from '../data/trackers';
 import type { AppSettings } from '../types';
 import { api, ApiError, type Account } from './account';
+import type { TKey } from './i18n';
 import { prayerTimesForDay, zonedYmd } from './prayerUtils';
 
 /*
@@ -52,8 +53,8 @@ export function addDays(day: string, n: number): string {
 }
 export const weekday = (day: string) => new Date(`${day}T12:00:00Z`).getUTCDay();
 
-const SALAH_NAMES: Record<SalahId, string> = { fajr: 'Fajr', dhuhr: 'Dhuhr', asr: 'Asr', maghrib: 'Maghrib', isha: 'Isha' };
-export const salahName = (id: SalahId, day: string) => (id === 'dhuhr' && weekday(day) === 5 ? "Jumu'ah" : SALAH_NAMES[id]);
+const SALAH_NAMES: Record<SalahId, TKey> = { fajr: 'Fajr', dhuhr: 'Dhuhr', asr: 'Asr', maghrib: 'Maghrib', isha: 'Isha' };
+export const salahName = (id: SalahId, day: string): TKey => (id === 'dhuhr' && weekday(day) === 5 ? "Jumu'ah" : SALAH_NAMES[id]);
 
 /** A day lasts from Fajr to Fajr, so Isha and Tahajjud after midnight still belong to the evening before. */
 export function trackerDay({ location, calcMethod, madhab }: Pick<AppSettings, 'location' | 'calcMethod' | 'madhab'>, now: Date): string {

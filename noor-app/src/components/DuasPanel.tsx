@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import {
-  ArrowLeft,
   Bookmark,
   BookmarkCheck,
   BookOpen,
@@ -13,7 +12,6 @@ import {
   Lightbulb,
   Moon,
   Plus,
-  Search,
   Sun,
   Users,
   Utensils,
@@ -22,13 +20,16 @@ import {
 import { feedback } from '../lib/feedback';
 import { DUAS } from '../data/duas';
 import type { HadithView } from '../lib/hadithApi';
+import { DUA_SOUNDS_BN } from '../i18n/bnData';
+import { gradeName, isBangla, reference, t, tr, type TKey } from '../lib/i18n';
 import type { Tracker } from '../lib/tracker';
-import type { AppSettings, DuaCategory, DuaItem, TranslationLang } from '../types';
+import type { AppSettings, DuaCategory, DuaItem } from '../types';
 import { CheckDraw } from './SalahBeads';
+import { BackTitle, Empty, ReadingOptions, SearchField } from './ui';
 
 const SAVED_KEY = 'noor_duas_saved_v1';
 
-const CATEGORIES: Array<{ id: DuaCategory; name: string; hint: string; icon: LucideIcon }> = [
+const CATEGORIES: Array<{ id: DuaCategory; name: TKey; hint: TKey; icon: LucideIcon }> = [
   { id: 'morning', name: 'Morning & evening', hint: 'Start and end the day', icon: Sun },
   { id: 'sleep', name: 'Sleep', hint: 'Before you sleep', icon: Moon },
   { id: 'prayer', name: 'Prayer & mosque', hint: 'Wudu, adhan and salah', icon: BookOpen },
@@ -64,6 +65,8 @@ interface DuasPanelProps {
   settings: AppSettings;
   view: DuaView | null;
   onViewChange: (view: DuaView | null) => void;
+  search: string;
+  onSearch: (search: string) => void;
   onUpdateSettings: (partial: Partial<AppSettings>) => void;
   onOpenHadith: (view: HadithView) => void;
   onToast: (msg: string) => void;
@@ -72,8 +75,7 @@ interface DuasPanelProps {
   onLogIn: () => void;
 }
 
-export function DuasPanel({ settings, view, onViewChange, onUpdateSettings, onOpenHadith, onToast, tracker, onLogIn }: DuasPanelProps) {
-  const [query, setQuery] = useState('');
+export function DuasPanel({ settings, view, onViewChange, search: query, onSearch, onUpdateSettings, onOpenHadith, onToast, tracker, onLogIn }: DuasPanelProps) {
   const [saved, setSaved] = useState<string[]>(loadSaved);
   const [suggested] = useState(() => duaForNow(new Date()));
 
@@ -82,12 +84,12 @@ export function DuasPanel({ settings, view, onViewChange, onUpdateSettings, onOp
   }, [saved]);
 
   const copy = async (d: DuaItem) => {
-    const text = [d.title, d.arabic, d.transliteration, settings.translationLang !== 'bn' && d.english, settings.translationLang !== 'en' && d.bangla, `[${d.reference}]`];
+    const text = [tr(d.title), d.arabic, isBangla() ? (DUA_SOUNDS_BN[d.id] ?? d.transliteration) : d.transliteration, settings.translationLang !== 'bn' && d.english, settings.translationLang !== 'en' && d.bangla, `[${reference(d.reference)}]`];
     try {
       await navigator.clipboard.writeText(text.filter(Boolean).join('\n\n'));
-      onToast('Dua copied with its reference');
+      onToast(t('Dua copied with its reference'));
     } catch {
-      onToast('Could not copy');
+      onToast(t('Could not copy'));
     }
   };
 
@@ -95,7 +97,7 @@ export function DuasPanel({ settings, view, onViewChange, onUpdateSettings, onOp
     const exists = saved.includes(d.id);
     feedback(exists ? 'unmark' : 'mark');
     setSaved(prev => (exists ? prev.filter(id => id !== d.id) : [d.id, ...prev]));
-    onToast(exists ? 'Removed from saved duas' : 'Dua saved');
+    onToast(exists ? t('Removed from saved duas') : t('Dua saved'));
   };
 
   const card = (d: DuaItem) => (
@@ -113,52 +115,28 @@ export function DuasPanel({ settings, view, onViewChange, onUpdateSettings, onOp
           feedback('mark');
           tracker.change(tracker.today, `dua:${d.id}`, n => n + 1);
         } else {
-          onToast('Log in to track the duas you read');
+          onToast(t('Log in to track the duas you read'));
           onLogIn();
         }
       }}
     />
   );
 
-  const readingOptions = (
-    <div className="row dua-options">
-      {(['en', 'bn', 'both'] as TranslationLang[]).map(lang => (
-        <button
-          key={lang}
-          className={`btn btn-sm ${settings.translationLang === lang ? 'btn-soft' : 'btn-outline'}`}
-          aria-pressed={settings.translationLang === lang}
-          onClick={() => onUpdateSettings({ translationLang: lang })}
-        >
-          {lang === 'en' ? 'English' : lang === 'bn' ? 'বাংলা' : 'Both'}
-        </button>
-      ))}
-      <button
-        className={`btn btn-sm ${settings.showTransliteration ? 'btn-soft' : 'btn-outline'}`}
-        aria-pressed={settings.showTransliteration}
-        onClick={() => onUpdateSettings({ showTransliteration: !settings.showTransliteration })}
-      >
-        Pronunciation
-      </button>
-    </div>
-  );
+  const readingOptions = <ReadingOptions settings={settings} onUpdateSettings={onUpdateSettings} pronunciation />;
 
   if (view) {
     const category = CATEGORIES.find(c => c.id === view);
     const list = view === 'saved' ? DUAS.filter(d => saved.includes(d.id)) : DUAS.filter(d => d.category === view);
     return (
       <div className="stack-md">
-        <div className="row" style={{ gap: 12 }}>
-          <button className="btn btn-outline" style={{ padding: '7px 11px' }} onClick={() => onViewChange(null)} aria-label="Back to all duas">
-            <ArrowLeft size={18} />
-          </button>
-          <div>
-            <h2 style={{ fontSize: 19, fontWeight: 700, margin: 0 }}>{category?.name ?? 'Saved duas'}</h2>
-            <div className="text-xs muted">{list.length} {list.length === 1 ? 'dua' : 'duas'}</div>
-          </div>
-        </div>
-        {readingOptions}
+        <BackTitle
+          title={t(category?.name ?? 'Saved duas')}
+          sub={t(list.length === 1 ? '{count} dua' : '{count} duas', { count: list.length })}
+          onBack={() => onViewChange(null)}
+        />
+        {list.length > 0 && readingOptions}
         {list.length ? list.map(card) : (
-          <div className="card muted text-sm" style={{ padding: 32, textAlign: 'center' }}>Tap the bookmark on a dua to keep it here.</div>
+          <Empty>{t('Tap the bookmark on a dua to keep it here.')}</Empty>
         )}
       </div>
     );
@@ -166,40 +144,31 @@ export function DuasPanel({ settings, view, onViewChange, onUpdateSettings, onOp
 
   const q = query.trim().toLowerCase();
   const results = DUAS.filter(d =>
-    [d.title, d.english, d.bangla, d.transliteration, d.reference, d.when ?? '', CATEGORIES.find(c => c.id === d.category)?.name ?? '']
+    [d.title, tr(d.title), d.english, d.bangla, d.transliteration, d.reference, reference(d.reference), d.when ?? '', tr(CATEGORIES.find(c => c.id === d.category)?.name ?? '')]
       .some(t => t.toLowerCase().includes(q))
   );
 
   return (
     <div className="stack-md">
-      <div style={{ position: 'relative' }}>
-        <Search size={16} style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-faint)' }} />
-        <input
-          className="input-field"
-          style={{ paddingLeft: 40 }}
-          placeholder="Search: travel, worry, ঘুম…"
-          aria-label="Search duas"
-          value={query}
-          onChange={e => setQuery(e.target.value)}
-        />
-      </div>
+      <SearchField value={query} onChange={onSearch} placeholder={t('Search: travel, worry, ঘুম…')} label={t('Search duas')} />
 
       {q ? (
         <>
-          <div className="text-sm muted" role="status">{results.length ? `${results.length} found` : `No duas match “${query.trim()}”.`}</div>
+          <div className="text-sm muted" role="status">{results.length ? t('{results} found', { results: results.length }) : t('No duas match “{query}”.', { query: query.trim() })}</div>
+          {results.length > 0 && readingOptions}
           {results.map(card)}
         </>
       ) : (
         <>
           <section className="hero-card dua-hero">
             <div className="hero-content">
-              <div style={{ fontSize: 12, opacity: 0.85 }}>A dua for now • {suggested.title}</div>
+              <div style={{ fontSize: 12, opacity: 0.85 }}>{t('A dua for now • {title}', { title: tr(suggested.title) })}</div>
               <p className="font-arabic dua-hero-arabic" lang="ar">{suggested.arabic}</p>
               <p style={{ margin: 0, fontSize: 14, lineHeight: 1.6, opacity: 0.94 }}>
                 {settings.translationLang === 'bn' ? suggested.bangla : suggested.english}
               </p>
               <button type="button" className="dua-hero-link" onClick={() => onViewChange(suggested.category)}>
-                {suggested.reference} <ChevronRight size={15} />
+                {reference(suggested.reference)} <ChevronRight size={15} />
               </button>
             </div>
           </section>
@@ -209,20 +178,20 @@ export function DuasPanel({ settings, view, onViewChange, onUpdateSettings, onOp
               <button type="button" key={id} className="card dua-tile" onClick={() => onViewChange(id)}>
                 <span className="dua-tile-icon"><Icon size={20} /></span>
                 <span style={{ minWidth: 0 }}>
-                  <span className="fw-600 text-sm" style={{ display: 'block' }}>{name}</span>
-                  <span className="text-xs muted" style={{ display: 'block' }}>{hint}</span>
-                  <span className="text-xs muted tabular-nums" style={{ display: 'block' }}>{DUAS.filter(d => d.category === id).length} duas</span>
+                  <span className="fw-600 text-sm" style={{ display: 'block' }}>{t(name)}</span>
+                  <span className="text-xs muted" style={{ display: 'block' }}>{t(hint)}</span>
+                  <span className="text-xs muted tabular-nums" style={{ display: 'block' }}>{t('{count} duas', { count: DUAS.filter(d => d.category === id).length })}</span>
                 </span>
               </button>
             ))}
           </div>
 
           <button type="button" className="card row-between dua-saved" onClick={() => onViewChange('saved')}>
-            <span className="row"><Bookmark size={18} color="var(--gold)" /> <span className="fw-600 text-sm">Saved duas ({saved.length})</span></span>
+            <span className="row"><Bookmark size={18} color="var(--gold)" /> <span className="fw-600 text-sm">{t('Saved duas ({saved})', { saved: saved.length })}</span></span>
             <ChevronRight size={18} color="var(--text-muted)" />
           </button>
           <p className="text-xs muted" style={{ margin: 0, lineHeight: 1.65 }}>
-            Every dua here comes from the Quran or from a hadith graded sahih or hasan.
+            {t('Every dua here comes from the Quran or from a hadith graded sahih or hasan.')}
           </p>
         </>
       )}
@@ -243,46 +212,47 @@ interface DuaCardProps {
 
 function DuaCard({ dua: d, settings, isSaved, onCopy, onToggleSaved, onOpenHadith, readToday, onRead }: DuaCardProps) {
   const lang = settings.translationLang;
+  const title = tr(d.title);
   return (
     <article className="card dua-card">
       <div className="row-between" style={{ alignItems: 'flex-start' }}>
         <div>
-          <h3 style={{ fontSize: 15, fontWeight: 700, margin: 0 }}>{d.title}</h3>
-          {d.when && <div className="text-xs" style={{ color: 'var(--gold)', marginTop: 2 }}>{d.when}</div>}
+          <h2 style={{ fontSize: 16, fontWeight: 700, margin: 0 }}>{title}</h2>
+          {d.when && <div className="text-xs" style={{ color: 'var(--gold-text)', marginTop: 2 }}>{tr(d.when)}</div>}
         </div>
         <div className="row" style={{ gap: 0, flexShrink: 0, margin: '-8px -8px 0 0' }}>
-          <button className="btn-icon" onClick={onCopy} aria-label={`Copy: ${d.title}`}><Copy size={16} /></button>
+          <button className="btn-icon" onClick={onCopy} aria-label={t('Copy: {title}', { title })}><Copy size={16} /></button>
           <button
             className="btn-icon"
             onClick={onToggleSaved}
-            aria-label={`Save: ${d.title}`}
+            aria-label={t('Save: {title}', { title })}
             aria-pressed={isSaved}
-            style={{ color: isSaved ? 'var(--gold)' : undefined }}
+            style={{ color: isSaved ? 'var(--gold-text)' : undefined }}
           >
             {isSaved ? <BookmarkCheck size={17} /> : <Bookmark size={17} />}
           </button>
         </div>
       </div>
       <p className="ayah-arabic" lang="ar" style={{ fontSize: Math.max(20, settings.arabicFontSize - 3), margin: '8px 0 12px' }}>{d.arabic}</p>
-      {settings.showTransliteration && <p className="text-sm dua-translit">{d.transliteration}</p>}
+      {settings.showTransliteration && <p className="text-sm dua-translit">{isBangla() ? (DUA_SOUNDS_BN[d.id] ?? d.transliteration) : d.transliteration}</p>}
       {lang !== 'bn' && <p className="text-sm dua-text">{d.english}</p>}
       {lang !== 'en' && <p className="text-sm dua-text" lang="bn">{d.bangla}</p>}
       <button type="button" className={`btn btn-soft btn-sm dua-read ${readToday > 0 ? 'is-read' : ''}`} onClick={onRead}>
         {readToday > 0 ? (
           <>
-            <CheckDraw key={readToday} size={16} /> Read {readToday === 1 ? 'today' : `${readToday} times today`} <Plus size={14} />
+            <CheckDraw key={readToday} size={16} /> {readToday === 1 ? t('Read today') : t('Read {readToday} times today', { readToday })} <Plus size={14} />
           </>
         ) : (
           <>
-            <HandHeart size={15} /> I read this
+            <HandHeart size={15} /> {t('I read this')}
           </>
         )}
       </button>
       <footer className="dua-ref text-xs muted">
-        <span>{d.reference}{d.grade && ` • ${d.grade}`}</span>
+        <span>{reference(d.reference)}{d.grade && ` • ${gradeName(d.grade)}`}</span>
         {d.hadith && (
           <button type="button" onClick={() => onOpenHadith(d.hadith!)}>
-            Read the hadith <ChevronRight size={13} />
+            {t('Read the hadith')} <ChevronRight size={13} />
           </button>
         )}
       </footer>

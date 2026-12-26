@@ -1,4 +1,6 @@
 import INDEX from '../data/hadithIndex.json';
+import { CHAPTERS_BN } from '../i18n/bnChapters';
+import { digits, isBangla, t, tr } from './i18n';
 
 /*
  * The hadith library ships inside the app, like the Quran: public/hadith/<book>/<chapter>.json.
@@ -67,18 +69,27 @@ export function getHadithBook(id: string): HadithBook | undefined {
   return HADITH_BOOKS.find(b => b.id === id);
 }
 
+/** The Bangla names are listed in the order of the book */
+export function chapterName(bookId: string, chapter: HadithChapter): string {
+  if (!isBangla()) return chapter.name;
+  const at = getHadithBook(bookId)?.chapters.findIndex(c => c.id === chapter.id) ?? -1;
+  return CHAPTERS_BN[bookId]?.[at] ?? chapter.name;
+}
+
 export function hadithKey(h: Hadith): string {
   return h.n[0] ?? `x${h.x}`;
 }
 
 /** "8a", "408, 409" or "7354 (continuous numbering)" */
 export function hadithNumber(h: Hadith): string {
-  return h.n.length ? h.n.join(', ') : `${h.x} (continuous numbering)`;
+  return h.n.length ? digits(h.n.join(', ')) : t('{number} (continuous numbering)', { number: h.x ?? 0 });
 }
 
 export function hadithReference(book: HadithBook, chapter: HadithChapter, h: Hadith): string {
-  const inBook = !h.r ? '' : h.r[0] === 0 ? `, Introduction, Hadith ${h.r[1]}` : `, Book ${h.r[0]}, Hadith ${h.r[1]}`;
-  return `${book.name} ${hadithNumber(h)} — ${chapter.name}${inBook}`;
+  const inBook = !h.r
+    ? ''
+    : `, ${h.r[0] === 0 ? t('Introduction, Hadith {n}', { n: h.r[1] }) : t('Book {book}, Hadith {n}', { book: h.r[0], n: h.r[1] })}`;
+  return `${tr(book.name)} ${hadithNumber(h)} — ${chapterName(book.id, chapter)}${inBook}`;
 }
 
 /** The same hadith on sunnah.com, so readers can check it. */

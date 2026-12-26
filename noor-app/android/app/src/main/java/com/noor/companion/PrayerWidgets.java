@@ -33,7 +33,6 @@ public class PrayerWidgets extends BroadcastReceiver {
     private static final int[] CELLS = {
         R.id.cell_fajr, R.id.cell_dhuhr, R.id.cell_asr, R.id.cell_maghrib, R.id.cell_isha
     };
-    private static final String[] NAMES = { "Fajr", "Dhuhr", "Asr", "Maghrib", "Isha" };
 
     /** All five prayer times */
     public static class Today extends AppWidgetProvider {
@@ -80,7 +79,7 @@ public class PrayerWidgets extends BroadcastReceiver {
             // Shown as "Open Noor", which writes it again
         }
         if (hasToday) manager.updateAppWidget(today, todayViews(context, schedule, segment, now));
-        if (hasNext) manager.updateAppWidget(next, nextViews(context, segment, now));
+        if (hasNext) manager.updateAppWidget(next, nextViews(context, schedule, segment, now));
         if (segment != null) {
             long end = segment.optLong("end");
             setAlarm(context, hasNext ? Math.min(end, now + RING_STEP_MS) : end);
@@ -99,8 +98,9 @@ public class PrayerWidgets extends BroadcastReceiver {
     }
 
     static RemoteViews todayViews(Context context, JSONObject schedule, JSONObject segment, long now) {
-        if (segment == null) return emptyViews(context);
+        if (segment == null) return emptyViews(context, schedule);
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_today);
+        JSONArray names = schedule.optJSONArray("names");
         JSONObject day = schedule.optJSONArray("days").optJSONObject(segment.optInt("day"));
         JSONArray times = day.optJSONArray("times");
         String states = segment.optString("cells");
@@ -109,7 +109,7 @@ public class PrayerWidgets extends BroadcastReceiver {
             // One layout per state, so that the colours follow the phone's light or dark mode
             RemoteViews cell = new RemoteViews(context.getPackageName(),
                 state == 'o' ? R.layout.widget_cell_now : state == 'p' ? R.layout.widget_cell_past : R.layout.widget_cell_coming);
-            cell.setTextViewText(R.id.cell_name, NAMES[i]);
+            cell.setTextViewText(R.id.cell_name, names == null ? "" : names.optString(i));
             cell.setTextViewText(R.id.cell_time, times.optString(i));
             views.removeAllViews(CELLS[i]);
             views.addView(CELLS[i], cell);
@@ -117,18 +117,18 @@ public class PrayerWidgets extends BroadcastReceiver {
         views.setTextViewText(R.id.title, segment.optString("title"));
         views.setTextViewText(R.id.hijri, day.optString("hijri"));
         views.setTextViewText(R.id.warn, segment.optString("warn"));
-        setCountdown(views, segment, now, segment.optString("next") + " in %s");
+        setCountdown(views, segment, now, segment.optString("countdown", "%s"));
         views.setOnClickPendingIntent(android.R.id.background, open(context, "noor://today"));
         return views;
     }
 
-    static RemoteViews nextViews(Context context, JSONObject segment, long now) {
-        if (segment == null) return emptyViews(context);
+    static RemoteViews nextViews(Context context, JSONObject schedule, JSONObject segment, long now) {
+        if (segment == null) return emptyViews(context, schedule);
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_next);
         long from = segment.optLong("from");
         long at = segment.optLong("nextAt");
         views.setTextViewText(R.id.title, segment.optString("next"));
-        views.setTextViewText(R.id.time, "at " + segment.optString("nextTime"));
+        views.setTextViewText(R.id.time, segment.optString("nextTime"));
         // Empties as the time runs out, like the ring in the app
         views.setImageViewBitmap(R.id.ring, WidgetRing.draw((float) (at - now) / Math.max(1, at - from)));
         setCountdown(views, segment, now, "%s");
@@ -136,8 +136,11 @@ public class PrayerWidgets extends BroadcastReceiver {
         return views;
     }
 
-    private static RemoteViews emptyViews(Context context) {
+    private static RemoteViews emptyViews(Context context, JSONObject schedule) {
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_empty);
+        // In the language of the app; before the first schedule in that of the phone
+        String text = schedule == null ? "" : schedule.optString("empty");
+        if (!text.isEmpty()) views.setTextViewText(R.id.empty_text, text);
         views.setOnClickPendingIntent(android.R.id.background, open(context, "noor://today"));
         return views;
     }
