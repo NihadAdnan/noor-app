@@ -56,12 +56,16 @@ In production the app shows only the ways to log in that work. Add the keys to t
 
 | Log in with | What it needs | Keys |
 | --- | --- | --- |
-| Passkey | Nothing. Passkeys belong to the store's web address, so changing the address makes old ones useless | none |
 | Email code | A free [Brevo](https://www.brevo.com) account and a verified sender | `BREVO_API_KEY`, `EMAIL_FROM` |
 | Mobile code | The same SMS provider as the shop | `SMS_MODE=live` |
 | Google | An OAuth client of type "Web application" in the Google Cloud console | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` |
-| Facebook | A Meta developer app with Facebook Login | `FACEBOOK_APP_ID`, `FACEBOOK_APP_SECRET` |
-| Apple | A paid Apple Developer account, a Services ID and a Sign in with Apple key | `APPLE_CLIENT_ID`, `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` |
+| Facebook (off) | A Meta developer app with Facebook Login | `FACEBOOK_APP_ID`, `FACEBOOK_APP_SECRET` |
+| Apple (off) | A paid Apple Developer account, a Services ID and a Sign in with Apple key | `APPLE_CLIENT_ID`, `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` |
+| Passkey (off) | Nothing. Passkeys belong to the store's web address, so changing the address makes old ones useless | none |
+
+Facebook, Apple and passkeys are turned off for now. To bring one back, change its line in `loginOptions()`
+(`src/lib/app-auth.ts`; `oauthReady("apple")`, `oauthReady("facebook")` or `true`) and add its button to `PROVIDERS` in the
+app's `LoginPanel.tsx`.
 
 Redirect address to register with each provider: `<store address>/api/app/auth/oauth/<google, facebook or apple>/callback`.
 

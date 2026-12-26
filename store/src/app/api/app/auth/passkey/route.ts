@@ -10,7 +10,7 @@ import {
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema } from "@/db";
-import { fail, putOnce, readBrowserLogin, readJson, reply, returnWithUser, takeOnce, tooMany } from "@/lib/app-auth";
+import { fail, loginOptions, putOnce, readBrowserLogin, readJson, reply, returnWithUser, takeOnce, tooMany } from "@/lib/app-auth";
 import { baseUrl } from "@/lib/base-url";
 
 /*
@@ -29,6 +29,7 @@ const body = z.object({
 });
 
 export async function POST(req: Request) {
+  if (!loginOptions().passkey) return fail("This way to log in is not available.", 503);
   const input = body.safeParse(await readJson(req));
   if (!input.success) return fail("Please start again from Noor.");
   const { step, name, ticket, response } = input.data;

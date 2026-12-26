@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { ArrowLeft, ArrowRight, BookOpen, Fingerprint, HandHeart, ListChecks, Loader2, RotateCw } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BookOpen, HandHeart, ListChecks, Loader2, RotateCw } from 'lucide-react';
 import {
   loadLoginOptions, logInWithCode, loginExpired, savedLoginOptions, sendLoginCode, startBrowserLogin,
   type BrowserProvider, type CodeChannel, type LoginOptions
@@ -20,26 +20,7 @@ const PROVIDERS: Array<{ id: BrowserProvider; name: string; logo: ReactNode }> =
         <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
       </svg>
     )
-  },
-  {
-    id: 'apple',
-    name: 'Apple',
-    logo: (
-      <svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor" aria-hidden="true">
-        <path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701" />
-      </svg>
-    )
-  },
-  {
-    id: 'facebook',
-    name: 'Facebook',
-    logo: (
-      <svg viewBox="0 0 24 24" width="19" height="19" fill="#0866FF" aria-hidden="true">
-        <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z" />
-      </svg>
-    )
-  },
-  { id: 'passkey', name: 'Passkey', logo: <Fingerprint size={20} color="var(--primary)" /> }
+  }
 ];
 
 const STARS = [
@@ -129,7 +110,7 @@ export function LoginPanel({ finishing }: LoginPanelProps) {
   };
 
   const shown = options ? PROVIDERS.filter(p => options[p.id] || SHOW_MISSING) : [];
-  const missing = !!options && Object.values(options).some(on => !on);
+  const missing = !!options && shown.some(p => !options[p.id]);
 
   return (
     <div className="login">
@@ -175,7 +156,7 @@ export function LoginPanel({ finishing }: LoginPanelProps) {
 
             {!options && loading && (
               <div className="login-providers" role="status" aria-label="Loading">
-                {[0, 1, 2, 3].map(i => <span key={i} className="login-skeleton" />)}
+                {[0, 1].map(i => <span key={i} className="login-skeleton" />)}
               </div>
             )}
             {!options && slow && <p className="text-xs muted" style={{ margin: 0 }}>Waking up the server, this can take up to a minute…</p>}
@@ -208,7 +189,7 @@ export function LoginPanel({ finishing }: LoginPanelProps) {
                         onClick={() => void openBrowser(p.id)}
                       >
                         {busy === p.id ? <Loader2 size={19} className="spin" /> : p.logo}
-                        <span>{p.name}{!options[p.id] && <small>Needs setup</small>}</span>
+                        <span>Continue with {p.name}{!options[p.id] && <small>Needs setup</small>}</span>
                       </button>
                     ))}
                   </div>
@@ -239,7 +220,7 @@ export function LoginPanel({ finishing }: LoginPanelProps) {
             )}
             {error && <p className="login-error" role="alert">{error}</p>}
             {SHOW_MISSING && missing && (
-              <p className="text-xs muted login-note">Test build: “Needs setup” buttons wait for their keys and are hidden in the public app.</p>
+              <p className="text-xs muted login-note">Test build: a “Needs setup” button waits for its keys and is hidden in the public app.</p>
             )}
             <p className="text-xs muted login-note">Only the tracker needs an account. Everything else in Noor works without one.</p>
           </>

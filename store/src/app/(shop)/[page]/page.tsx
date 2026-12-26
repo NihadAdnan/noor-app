@@ -46,6 +46,15 @@ const pages: Record<string, InfoPage> = {
           "To see or delete the information we hold about you, contact us on WhatsApp.",
         ],
       },
+      {
+        heading: "Noor app accounts",
+        body: [
+          "The Noor app works without an account. Only its daily tracker asks you to log in, with Google or with a code sent to your email.",
+          "For a tracker account we store your name and email address, and what you mark in the tracker, such as prayers, Quran, dhikr and duas. We use this only to log you in and to show your tracker on your devices.",
+          "If you log in with Google, we receive your name and email address, and never your password. Login codes are sent through our email provider, Brevo.",
+          "We do not sell this information, share it with advertisers or use it for the shop. You can delete your account and everything in your tracker at any time in the app: open the tracker, then My account.",
+        ],
+      },
     ],
   },
   about: {

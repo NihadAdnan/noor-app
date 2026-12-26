@@ -11,7 +11,7 @@ import { sendSms, smsSandbox } from "./sms";
 /*
  * Log-in for the Noor app (only its tracker needs an account).
  * - Email or phone: a 6-digit code, no password.
- * - Google, Apple, Facebook and passkeys: in the phone's browser. This site then returns to the app
+ * - Google (and, turned off for now, Apple, Facebook and passkeys): in the phone's browser. This site then returns to the app
  *   with a one-time code, which only the app that started the log-in can exchange (PKCE).
  * The app keeps a random session token and sends it as "Authorization: Bearer …".
  */
@@ -23,13 +23,16 @@ const CODE_TTL_MS = 10 * 60 * 1000;
 const isDev = process.env.NODE_ENV !== "production";
 const sha256 = (v: string) => crypto.createHash("sha256").update(v).digest("base64url");
 
-/** Which ways to log in work on this server. Test codes are never offered in production. */
+/**
+ * Which ways to log in work on this server. Test codes are never offered in production.
+ * Apple, Facebook and passkeys are turned off for now; see "Noor app accounts" in README.md.
+ */
 export function loginOptions() {
   return {
     google: oauthReady("google"),
-    apple: oauthReady("apple"),
-    facebook: oauthReady("facebook"),
-    passkey: true,
+    apple: false,
+    facebook: false,
+    passkey: false,
     email: emailReady() || isDev,
     phone: !smsSandbox() || isDev,
   };

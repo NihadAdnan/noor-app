@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { readBrowserLogin } from "@/lib/app-auth";
+import { notFound } from "next/navigation";
+import { loginOptions, readBrowserLogin } from "@/lib/app-auth";
 import { PasskeyLogin } from "./passkey-login";
 import styles from "./login.module.css";
 
@@ -7,6 +8,7 @@ export const metadata: Metadata = { title: { absolute: "Log in to Noor" }, robot
 
 /** Passkey log-in for the Noor app. The app opens it in the phone's browser. */
 export default async function AppLogin({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  if (!loginOptions().passkey) notFound();
   const params = await searchParams;
   const get = (name: string) => (typeof params[name] === "string" ? params[name] : null);
   const login = readBrowserLogin({ get });
