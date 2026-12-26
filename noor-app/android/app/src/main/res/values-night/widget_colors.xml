@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Midnight Indigo for the home screen widgets, the same values as in src/index.css -->
+<resources>
+    <color name="widget_surface">#171C30</color>
+    <color name="widget_text">#ECEEF8</color>
+    <color name="widget_muted">#9CA3C2</color>
+    <color name="widget_primary">#8E9BEA</color>
+    <color name="widget_on_primary">#10142A</color>
+    <color name="widget_soft">#252C4F</color>
+    <color name="widget_gold">#DDBB74</color>
+    <color name="widget_danger">#E98484</color>
+</resources>

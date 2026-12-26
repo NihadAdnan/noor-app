@@ -5,6 +5,7 @@ import {
   Grid2x2,
   Home,
   Library,
+  ListChecks,
   LocateFixed,
   Moon,
   Pause,
@@ -25,13 +26,17 @@ import { QiblaScreen } from './components/QiblaScreen';
 import { QuranScreen } from './components/QuranScreen';
 import { ShopScreen } from './components/Shop';
 import { TodayScreen } from './components/TodayScreen';
+import { TrackerScreen, type TrackerView } from './components/TrackerScreen';
 import { PRESET_CITIES } from './data/islamicData';
+import { finishBrowserLogin, isLoginReturn, useAccount } from './lib/account';
 import type { HadithView, SavedHadith } from './lib/hadithApi';
 import { reverseGeocodeArea } from './lib/mosqueApi';
 import { requestAlertPermission, syncPrayerAlerts, type AlertStatus } from './lib/prayerAlerts';
 import { computePrayerSchedule, deviceTimeZone } from './lib/prayerUtils';
 import { clearOldQuranCache, getReciter, getSurahAudioUrl } from './lib/quranApi';
+import { isSalahAhead, trackerDay, useTracker, type SalahId } from './lib/tracker';
 import { useTasbih } from './lib/useTasbih';
+import { syncWidgetSchedule } from './lib/widgets';
 import type { AlertId, AppSettings, CityLocation, GpsPosition, TabId } from './types';
 
 const SETTINGS_KEY = 'noor_settings_v1';
@@ -75,12 +80,15 @@ function loadJson<T>(key: string, fallback: T): T {
 }
 
 export default function App() {
-  const [tab, setTab] = useState<TabId>('today');
+  // On the web a login comes back as a page load; it belongs to the tracker
+  const [finishingLogin, setFinishingLogin] = useState(() => isLoginReturn(window.location.href));
+  const [tab, setTab] = useState<TabId>(finishingLogin ? 'tracker' : 'today');
   const [dhikrSubTab, setDhikrSubTab] = useState<'tasbih' | 'duas'>('duas');
   const [duaView, setDuaView] = useState<DuaView | null>(null);
   const [showMosques, setShowMosques] = useState(false);
   const [showShop, setShowShop] = useState(false);
   const [moreView, setMoreView] = useState<MoreView | null>(null);
+  const [trackerView, setTrackerView] = useState<TrackerView | null>(null);
 
   const [settings, setSettings] = useState<AppSettings>(() => {
     const saved = loadJson<Partial<AppSettings>>(SETTINGS_KEY, {});
@@ -274,6 +282,21 @@ export default function App() {
     };
   }, [location, calcMethod, madhab, prayerAlerts, translationLang]);
 
+  // The home screen widgets need no notification permission, so they are updated separately
+  const { hijriOffset } = settings;
+  useEffect(() => {
+    const sync = () => {
+      if (document.visibilityState !== 'visible') return;
+      syncWidgetSchedule({ location, calcMethod, madhab, hijriOffset }).catch(() => undefined);
+    };
+    const timer = window.setTimeout(sync, 600);
+    document.addEventListener('visibilitychange', sync);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', sync);
+    };
+  }, [location, calcMethod, madhab, hijriOffset]);
+
   const schedule = useMemo(
     () => computePrayerSchedule(settings.location, settings.calcMethod, settings.madhab, now),
     [settings.location, settings.calcMethod, settings.madhab, now]
@@ -287,7 +310,15 @@ export default function App() {
   };
   useEffect(() => () => window.clearTimeout(toastTimer.current), []);
 
-  const tasbih = useTasbih(showToast);
+  const account = useAccount();
+  const today = useMemo(() => trackerDay({ location, calcMethod, madhab }, now), [location, calcMethod, madhab, now]);
+  const tracker = useTracker(account, today);
+  const isAhead = (id: SalahId) => isSalahAhead(settings, today, id, now);
+
+  // Every tasbih counts for the day it was made on
+  const tasbih = useTasbih(showToast, (at, count) =>
+    tracker.change(trackerDay(settings, new Date(at)), 'dhikr', n => n + count)
+  );
 
   const updateSettings = (partial: Partial<AppSettings>) => {
     setSettings(prev => ({ ...prev, ...partial }));
@@ -346,6 +377,7 @@ export default function App() {
     setTab(nextTab);
     window.scrollTo({ top: 0, behavior: 'smooth' });
     if (nextTab === 'more') setMoreView(null);
+    if (nextTab === 'tracker') setTrackerView(null);
   };
 
   const handleSelectCity = (city: CityLocation) => {
@@ -360,10 +392,10 @@ export default function App() {
     showToast(position ? 'Prayer times now follow your GPS location' : 'Could not access GPS — pick a city instead');
   };
 
-  const backState = useRef({ locationModalOpen, showMosques, showShop, tab, moreView, hadithView, duaView });
+  const backState = useRef({ locationModalOpen, showMosques, showShop, tab, moreView, trackerView, hadithView, duaView });
   useEffect(() => {
-    backState.current = { locationModalOpen, showMosques, showShop, tab, moreView, hadithView, duaView };
-  }, [locationModalOpen, showMosques, showShop, tab, moreView, hadithView, duaView]);
+    backState.current = { locationModalOpen, showMosques, showShop, tab, moreView, trackerView, hadithView, duaView };
+  }, [locationModalOpen, showMosques, showShop, tab, moreView, trackerView, hadithView, duaView]);
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
     const sub = CapApp.addListener('backButton', () => {
@@ -372,6 +404,7 @@ export default function App() {
       else if (s.showShop) setShowShop(false);
       else if (s.showMosques) setShowMosques(false);
       else if (s.tab === 'more' && s.moreView) setMoreView(null);
+      else if (s.tab === 'tracker' && s.trackerView) setTrackerView(null);
       else if (s.tab === 'hadith' && s.hadithView) {
         // Chapter → its book → all books
         setHadithView(s.hadithView.chapter !== undefined ? { book: s.hadithView.book } : null);
@@ -380,6 +413,45 @@ export default function App() {
       else if (s.tab === 'dhikr' && s.duaView) setDuaView(null);
       else if (s.tab !== 'today') setTab('today');
       else void CapApp.exitApp();
+    });
+    return () => {
+      void sub.then(h => h.remove());
+    };
+  }, []);
+
+  // Opened from a home screen widget (noor://today or noor://tasbih)
+  const openFromWidget = useRef(handleNavigate);
+  // …or a login that comes back from the browser
+  const finishLogin = async (url: string) => {
+    handleNavigate('tracker');
+    setFinishingLogin(true);
+    try {
+      await finishBrowserLogin(url);
+      showToast('Welcome! You are logged in');
+    } catch (err) {
+      showToast((err as Error).message);
+    }
+    setFinishingLogin(false);
+  };
+  const openFromLogin = useRef(finishLogin);
+  useEffect(() => {
+    openFromWidget.current = handleNavigate;
+    openFromLogin.current = finishLogin;
+  });
+  useEffect(() => {
+    const { href, origin, pathname } = window.location;
+    if (!isLoginReturn(href)) return;
+    // The code works only once, so a reload must not send it again
+    window.history.replaceState(null, '', origin + pathname);
+    void openFromLogin.current(href);
+  }, []);
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+    const sub = CapApp.addListener('appUrlOpen', ({ url }) => {
+      setLocationModalOpen(false);
+      if (url === 'noor://tasbih') openFromWidget.current('dhikr', 'tasbih');
+      else if (url === 'noor://today') openFromWidget.current('today');
+      else if (isLoginReturn(url)) void openFromLogin.current(url);
     });
     return () => {
       void sub.then(h => h.remove());
@@ -443,6 +515,9 @@ export default function App() {
     { id: 'dhikr', label: 'Duas', icon: Sparkles },
     { id: 'more', label: 'More', icon: Grid2x2 }
   ];
+  // The bar on phones has room for six; there the tracker opens from Today and More
+  const sidebarItems = navItems.toSpliced(1, 0, { id: 'tracker', label: 'Tracker', icon: ListChecks });
+  const bottomTab = tab === 'tracker' ? 'today' : tab;
 
   return (
     <div className="app-shell">
@@ -467,7 +542,7 @@ export default function App() {
         </button>
 
         <nav className="sidebar-nav" aria-label="Main navigation">
-          {navItems.map(item => {
+          {sidebarItems.map(item => {
             const Icon = item.icon;
             return (
               <button
@@ -555,6 +630,8 @@ export default function App() {
             <>
               {tab === 'today' && (
                 <TodayScreen
+                  tracker={account ? tracker : null}
+                  isAhead={isAhead}
                   tasbih={tasbih}
                   settings={settings}
                   gpsStatus={gpsStatus}
@@ -624,12 +701,31 @@ export default function App() {
                     openHadithView(view);
                   }}
                   initialSubTab={dhikrSubTab}
+                  tracker={account ? tracker : null}
+                  onLogIn={() => handleNavigate('tracker')}
                   tasbih={tasbih}
+                  onToast={showToast}
+                />
+              )}
+              {tab === 'tracker' && (
+                <TrackerScreen
+                  account={account}
+                  tracker={tracker}
+                  finishingLogin={finishingLogin}
+                  view={trackerView}
+                  onViewChange={view => {
+                    setTrackerView(view);
+                    window.scrollTo({ top: 0 });
+                  }}
+                  isAhead={isAhead}
+                  onOpenTasbih={() => handleNavigate('dhikr', 'tasbih')}
+                  onOpenDuas={() => handleNavigate('dhikr')}
                   onToast={showToast}
                 />
               )}
               {tab === 'more' && (
                 <MoreScreen
+                  onOpenTracker={() => handleNavigate('tracker')}
                   settings={settings}
                   view={moreView}
                   onViewChange={view => {
@@ -697,7 +793,7 @@ export default function App() {
           return (
             <button
               key={item.id}
-              className={`bottom-nav-btn ${tab === item.id ? 'active' : ''}`}
+              className={`bottom-nav-btn ${bottomTab === item.id ? 'active' : ''}`}
               onClick={() => handleNavigate(item.id)}
             >
               <Icon size={20} />

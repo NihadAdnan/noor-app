@@ -46,6 +46,28 @@ These are simulated until you connect real accounts. Everything else works as-is
 
 Don't set either to `live` until the code for it is added, because checkout will fail.
 
+## Noor app accounts
+
+The daily tracker in the Noor app needs an account. The store hosts it: `/api/app/auth/*` (log in), `/api/app/me`
+and `/api/app/tracker`. App accounts (`app_users`) are separate from shop customers. The code is in
+`src/lib/app-auth.ts` and `src/lib/oauth.ts`.
+
+In production the app shows only the ways to log in that work. Add the keys to the environment to switch one on:
+
+| Log in with | What it needs | Keys |
+| --- | --- | --- |
+| Passkey | Nothing. Passkeys belong to the store's web address, so changing the address makes old ones useless | none |
+| Email code | A free [Brevo](https://www.brevo.com) account and a verified sender | `BREVO_API_KEY`, `EMAIL_FROM` |
+| Mobile code | The same SMS provider as the shop | `SMS_MODE=live` |
+| Google | An OAuth client of type "Web application" in the Google Cloud console | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` |
+| Facebook | A Meta developer app with Facebook Login | `FACEBOOK_APP_ID`, `FACEBOOK_APP_SECRET` |
+| Apple | A paid Apple Developer account, a Services ID and a Sign in with Apple key | `APPLE_CLIENT_ID`, `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` |
+
+Redirect address to register with each provider: `<store address>/api/app/auth/oauth/<google, facebook or apple>/callback`.
+
+During `npm run dev`, email and mobile codes are shown in the app instead of being sent. If the web version of the app
+runs at another address, list it in `APP_WEB_URLS` (separated by commas).
+
 ## Before launch
 
 - Replace the sample products and prices from the admin panel, and upload real photos.

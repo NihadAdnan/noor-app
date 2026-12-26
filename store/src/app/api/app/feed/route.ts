@@ -1,3 +1,4 @@
+import { baseUrl } from "@/lib/base-url";
 import { getCategories, getHeroCollection, listProducts } from "@/lib/catalog";
 import { store } from "@/lib/config";
 import { discountPct } from "@/lib/format";
@@ -9,14 +10,6 @@ export const dynamic = "force-dynamic";
  * The app shows these natively and opens the store's pages for browsing and buying.
  * Only public catalogue data; no customer data.
  */
-function baseUrl(req: Request) {
-  if (store.siteUrl && !store.siteUrl.includes("localhost")) return store.siteUrl.replace(/\/$/, "");
-  const h = req.headers;
-  const host = h.get("x-forwarded-host") ?? h.get("host");
-  if (host) return `${h.get("x-forwarded-proto") ?? "https"}://${host}`;
-  return new URL(req.url).origin;
-}
-
 export async function GET(req: Request) {
   const base = baseUrl(req);
   const abs = (p: string) => (p.startsWith("http") ? p : `${base}${p}`);

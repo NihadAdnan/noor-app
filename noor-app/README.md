@@ -25,6 +25,16 @@ for example `VITE_STORE_URL=http://10.0.2.2:3000` for the Android emulator.
 `node scripts/build-hadith.mjs` rebuilds them. The selection rules (what counts as authentic),
 source and corrections are described at the top of that script.
 
+## Tracker
+
+`TrackerScreen` tracks the five prayers, good deeds and duas per day. It is the only part that needs an account
+(`src/lib/account.ts`; the server is in the store, see "Noor app accounts" in `store/README.md`).
+
+- A day runs from Fajr to Fajr (`trackerDay` in `src/lib/tracker.ts`), then the next one starts empty.
+- Changes are saved on the phone first and sent to the account when there is a connection. If two phones differ, the
+  newest change wins.
+- The deeds people can choose from are in `src/data/trackers.ts`. Tasbih counts and "I read this" on a dua feed it.
+
 ## Android
 
 Capacitor CLI 9 needs Node 24 or newer.
@@ -43,6 +53,9 @@ Needs JDK 21 and the Android SDK (platform 37, build-tools 36). Set `sdk.dir` in
 
 - `MainActivity.java`: compass sensor fusion, screen-rotation remap, and pausing sensors
   when the Qibla screen is not open (`NoorCompassPlugin`).
+- Home screen widgets: `PrayerWidgets` (Today's prayers, Next prayer) and `TasbihWidget`. The app sends them
+  30 days of prayer periods and the tasbih count (`src/lib/widgets.ts`), so they work while it is closed. Taps on
+  the tasbih widget are kept in `TasbihStore` and added to the app's own count when it opens.
 - Prayer alerts (prayer times, the three forbidden times and Tahajjud) are scheduled 30 days ahead and
   re-synced when the app opens (`src/lib/prayerAlerts.ts`). `NoorAlertsPlugin` / `AlertScheduler` set the
   alarms and `AlertNotification` draws a verse or hadith about salah (`src/data/salahReminders.ts`) on a

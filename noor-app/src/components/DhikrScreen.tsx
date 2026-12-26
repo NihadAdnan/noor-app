@@ -3,6 +3,7 @@ import { DUAS } from '../data/duas';
 import type { HadithView } from '../lib/hadithApi';
 import type { AppSettings } from '../types';
 import { DuasPanel, type DuaView } from './DuasPanel';
+import type { Tracker } from '../lib/tracker';
 import type { Tasbih } from '../lib/useTasbih';
 import { TasbihPanel } from './TasbihPanel';
 
@@ -14,6 +15,9 @@ interface DhikrScreenProps {
   onOpenHadith: (view: HadithView) => void;
   initialSubTab?: 'tasbih' | 'duas';
   tasbih: Tasbih;
+  /** null = not logged in */
+  tracker: Tracker | null;
+  onLogIn: () => void;
   onToast: (msg: string) => void;
 }
 
@@ -25,6 +29,8 @@ export function DhikrScreen({
   onOpenHadith,
   initialSubTab = 'duas',
   tasbih,
+  tracker,
+  onLogIn,
   onToast
 }: DhikrScreenProps) {
   const [subTab, setSubTab] = useState<'tasbih' | 'duas'>(initialSubTab);
@@ -60,6 +66,8 @@ export function DhikrScreen({
           onUpdateSettings={onUpdateSettings}
           onOpenHadith={onOpenHadith}
           onToast={onToast}
+          tracker={tracker}
+          onLogIn={onLogIn}
         />
       )}
     </div>

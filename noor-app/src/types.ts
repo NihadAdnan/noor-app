@@ -1,4 +1,4 @@
-export type TabId = 'today' | 'quran' | 'hadith' | 'qibla' | 'dhikr' | 'more';
+export type TabId = 'today' | 'quran' | 'hadith' | 'qibla' | 'dhikr' | 'tracker' | 'more';
 export type ThemeMode = 'light' | 'dark';
 export type CalcMethodId = 'Karachi' | 'MWL' | 'ISNA' | 'Egypt' | 'UmmAlQura';
 export type MadhabId = 'Hanafi' | 'Shafi';

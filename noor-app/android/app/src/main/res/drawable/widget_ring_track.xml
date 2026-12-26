@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Outer radius 49% and thickness 6% of the width, as in WidgetRing.java -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="ring" android:innerRadiusRatio="2.3256" android:thicknessRatio="16.667" android:useLevel="false">
+    <size android:width="120dp" android:height="120dp" />
+    <solid android:color="@color/widget_soft" />
+</shape>

@@ -11,6 +11,7 @@ import {
   Palette,
   Scale,
   ShoppingBag,
+  ListChecks,
   Sparkles,
   Sun,
   Timer
@@ -30,6 +31,7 @@ interface MoreScreenProps {
   settings: AppSettings;
   view: MoreView | null;
   onViewChange: (view: MoreView | null) => void;
+  onOpenTracker: () => void;
   alertStatus: AlertStatus | null;
   onAlertStatusChange: (status: AlertStatus) => void;
   onToast: (msg: string) => void;
@@ -65,7 +67,8 @@ function MoreHome({
   onToast,
   onUpdateSettings,
   onOpenLocationModal,
-  onOpenShop
+  onOpenShop,
+  onOpenTracker
 }: MoreScreenProps) {
   const tz = settings.location.timeZone;
   const hijriOffset = effectiveHijriOffset(settings.hijriOffset, settings.location);
@@ -135,6 +138,7 @@ function MoreHome({
       <section>
         <h2 className="settings-heading">Tools</h2>
         <div className="tool-grid">
+          <ToolTile icon={<ListChecks size={20} />} title="My Tracker" subtitle="Salah, Quran, dhikr and duas, day by day" onClick={onOpenTracker} wide />
           <ToolTile
             icon={<Calendar size={20} />}
             title="Islamic Calendar"
@@ -272,16 +276,18 @@ function ToolTile({
   title,
   subtitle,
   onClick,
-  accent
+  accent,
+  wide
 }: {
   icon: ReactNode;
   title: string;
   subtitle: string;
   onClick: () => void;
   accent?: boolean;
+  wide?: boolean;
 }) {
   return (
-    <button type="button" className={`tool-tile${accent ? ' tool-tile-accent' : ''}`} onClick={onClick}>
+    <button type="button" className={`tool-tile${accent ? ' tool-tile-accent' : ''}${wide ? ' tool-tile-wide' : ''}`} onClick={onClick}>
       <span className="tool-tile-icon">{icon}</span>
       <span className="tool-tile-title">{title}</span>
       <span className="tool-tile-sub">{subtitle}</span>

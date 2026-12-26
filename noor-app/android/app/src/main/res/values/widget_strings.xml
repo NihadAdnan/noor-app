@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_today_name">Today\'s prayers</string>
+    <string name="widget_today_info">All five prayer times, with the current one lit up</string>
+    <string name="widget_next_name">Next prayer</string>
+    <string name="widget_next_info">Countdown to the next prayer</string>
+    <string name="widget_tasbih_name">Tasbih counter</string>
+    <string name="widget_tasbih_info">Tap to count, together with the tasbih in Noor</string>
+    <string name="widget_tasbih_open">Open the tasbih in Noor</string>
+    <string name="widget_empty">Open Noor to show your prayer times</string>
+</resources>

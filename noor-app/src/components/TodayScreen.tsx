@@ -8,7 +8,9 @@ import type { AlertId, AppSettings, GpsPosition, MosqueItem, PrayerItem, TabId }
 import { MosqueArtwork } from './MosqueArtwork';
 import { PrayerDay } from './PrayerDay';
 import { ShopStrip } from './Shop';
+import type { SalahId, Tracker } from '../lib/tracker';
 import { TasbihCard } from './TasbihCard';
+import { TrackerCard } from './TrackerCard';
 
 // TEST ONLY, remove before the public release (with NotificationTester.tsx). Public builds leave it out
 // unless they are made with VITE_TEST_TOOLS=1, for a test APK.
@@ -32,6 +34,9 @@ function Countdown({ target, onDone }: { target: Date; onDone: () => void }) {
 }
 
 interface TodayScreenProps {
+  /** null = not logged in */
+  tracker: Tracker | null;
+  isAhead: (id: SalahId) => boolean;
   tasbih: Tasbih;
   settings: AppSettings;
   gpsStatus: 'locating' | 'ready' | 'error';
@@ -64,7 +69,9 @@ export function TodayScreen({
   onOpenShop,
   onPrayerTime,
   onOpenLocationModal,
-  onRetryGps
+  onRetryGps,
+  tracker,
+  isAhead
 }: TodayScreenProps) {
   const dayIndex = Math.floor(now.getTime() / (1000 * 60 * 60 * 24));
   const dailyVerse = DAILY_VERSES[dayIndex % DAILY_VERSES.length];
@@ -167,6 +174,8 @@ export function TodayScreen({
           </div>
         </div>
       </div>
+
+      <TrackerCard tracker={tracker} isAhead={isAhead} onOpen={() => onNavigate('tracker')} />
 
       <TasbihCard tasbih={tasbih} prayers={prayers} now={now} onOpen={() => onNavigate('dhikr', 'tasbih')} />
 

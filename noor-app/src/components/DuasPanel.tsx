@@ -8,9 +8,11 @@ import {
   ChevronRight,
   CloudRain,
   Copy,
+  HandHeart,
   HeartHandshake,
   Lightbulb,
   Moon,
+  Plus,
   Search,
   Sun,
   Users,
@@ -19,7 +21,9 @@ import {
 } from 'lucide-react';
 import { DUAS } from '../data/duas';
 import type { HadithView } from '../lib/hadithApi';
+import type { Tracker } from '../lib/tracker';
 import type { AppSettings, DuaCategory, DuaItem, TranslationLang } from '../types';
+import { CheckDraw } from './SalahBeads';
 
 const SAVED_KEY = 'noor_duas_saved_v1';
 
@@ -62,9 +66,12 @@ interface DuasPanelProps {
   onUpdateSettings: (partial: Partial<AppSettings>) => void;
   onOpenHadith: (view: HadithView) => void;
   onToast: (msg: string) => void;
+  /** null = not logged in */
+  tracker: Tracker | null;
+  onLogIn: () => void;
 }
 
-export function DuasPanel({ settings, view, onViewChange, onUpdateSettings, onOpenHadith, onToast }: DuasPanelProps) {
+export function DuasPanel({ settings, view, onViewChange, onUpdateSettings, onOpenHadith, onToast, tracker, onLogIn }: DuasPanelProps) {
   const [query, setQuery] = useState('');
   const [saved, setSaved] = useState<string[]>(loadSaved);
   const [suggested] = useState(() => duaForNow(new Date()));
@@ -98,6 +105,14 @@ export function DuasPanel({ settings, view, onViewChange, onUpdateSettings, onOp
       onCopy={() => copy(d)}
       onToggleSaved={() => toggleSaved(d)}
       onOpenHadith={onOpenHadith}
+      readToday={tracker?.get(tracker.today, `dua:${d.id}`) ?? 0}
+      onRead={() => {
+        if (tracker) tracker.change(tracker.today, `dua:${d.id}`, n => n + 1);
+        else {
+          onToast('Log in to track the duas you read');
+          onLogIn();
+        }
+      }}
     />
   );
 
@@ -218,9 +233,11 @@ interface DuaCardProps {
   onCopy: () => void;
   onToggleSaved: () => void;
   onOpenHadith: (view: HadithView) => void;
+  readToday: number;
+  onRead: () => void;
 }
 
-function DuaCard({ dua: d, settings, isSaved, onCopy, onToggleSaved, onOpenHadith }: DuaCardProps) {
+function DuaCard({ dua: d, settings, isSaved, onCopy, onToggleSaved, onOpenHadith, readToday, onRead }: DuaCardProps) {
   const lang = settings.translationLang;
   return (
     <article className="card dua-card">
@@ -246,6 +263,17 @@ function DuaCard({ dua: d, settings, isSaved, onCopy, onToggleSaved, onOpenHadit
       {settings.showTransliteration && <p className="text-sm dua-translit">{d.transliteration}</p>}
       {lang !== 'bn' && <p className="text-sm dua-text">{d.english}</p>}
       {lang !== 'en' && <p className="text-sm dua-text" lang="bn">{d.bangla}</p>}
+      <button type="button" className={`btn btn-soft btn-sm dua-read ${readToday > 0 ? 'is-read' : ''}`} onClick={onRead}>
+        {readToday > 0 ? (
+          <>
+            <CheckDraw key={readToday} size={16} /> Read {readToday === 1 ? 'today' : `${readToday} times today`} <Plus size={14} />
+          </>
+        ) : (
+          <>
+            <HandHeart size={15} /> I read this
+          </>
+        )}
+      </button>
       <footer className="dua-ref text-xs muted">
         <span>{d.reference}{d.grade && ` • ${d.grade}`}</span>
         {d.hadith && (

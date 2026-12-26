@@ -213,3 +213,67 @@ export type Order = typeof orders.$inferSelect;
 export type OrderItem = typeof orderItems.$inferSelect;
 export type OrderEvent = typeof orderEvents.$inferSelect;
 export type Customer = typeof customers.$inferSelect;
+
+/* ------------------------------------------------------------------ Noor app
+ * Accounts for the Noor app's tracker (src/lib/app-auth.ts). They are separate from shop customers.
+ */
+
+/** What the person tracks and their goals: chosen in the app, stored as it is. */
+export type TrackerPrefs = { value: unknown; at: number };
+/** Tracker entry: [value, when it was set in ms]. The newest one wins when two phones differ. */
+export type TrackerEntries = Record<string, [number, number]>;
+
+export const appUsers = pgTable("app_users", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull().default(""),
+  email: text("email"),
+  prefs: jsonb("prefs").$type<TrackerPrefs>(),
+  createdAt: createdAt(),
+});
+
+const appUserId = () =>
+  integer("user_id")
+    .notNull()
+    .references(() => appUsers.id, { onDelete: "cascade" });
+
+/** Ways to log in to one account: google/apple/facebook id, verified email or verified phone. */
+export const appIdentities = pgTable(
+  "app_identities",
+  { provider: text("provider").notNull(), subject: text("subject").notNull(), userId: appUserId(), createdAt: createdAt() },
+  (t) => [primaryKey({ columns: [t.provider, t.subject] }), index("app_identities_user_idx").on(t.userId)],
+);
+
+export const appPasskeys = pgTable(
+  "app_passkeys",
+  {
+    id: text("id").primaryKey(), // credential id
+    userId: appUserId(),
+    publicKey: bytea("public_key").notNull(),
+    counter: integer("counter").notNull().default(0),
+    transports: jsonb("transports").$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+    createdAt: createdAt(),
+  },
+  (t) => [index("app_passkeys_user_idx").on(t.userId)],
+);
+
+/** Logged-in phones. Only a hash of the token is kept. */
+export const appSessions = pgTable(
+  "app_sessions",
+  { tokenHash: text("token_hash").primaryKey(), userId: appUserId(), expiresAt: ts("expires_at").notNull(), createdAt: createdAt() },
+  (t) => [index("app_sessions_user_idx").on(t.userId)],
+);
+
+/** Short-lived, single-use values: passkey challenges, and the code that hands a browser login to the app. */
+export const appCodes = pgTable("app_codes", {
+  codeHash: text("code_hash").primaryKey(),
+  data: jsonb("data").$type<Record<string, unknown>>().notNull(),
+  expiresAt: ts("expires_at").notNull(),
+});
+
+export const trackerDays = pgTable(
+  "tracker_days",
+  { userId: appUserId(), day: text("day").notNull(), entries: jsonb("entries").$type<TrackerEntries>().notNull() },
+  (t) => [primaryKey({ columns: [t.userId, t.day] })],
+);
+
+export type AppUser = typeof appUsers.$inferSelect;

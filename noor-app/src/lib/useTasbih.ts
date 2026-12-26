@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { TASBIH_PRESETS } from '../data/islamicData';
 import type { TasbihPreset } from '../types';
+import { showOnTasbihWidget, takeWidgetTaps, type WidgetTap } from './widgets';
 
 /*
  * One counter for the whole app: App owns it, and both the Today card and the Tasbih page use it,
@@ -31,12 +32,12 @@ interface TasbihState {
   days: Record<string, number>;
 }
 
-function dayKey(daysAgo: number): string {
-  const d = new Date();
+function dayKey(daysAgo: number, from = Date.now()): string {
+  const d = new Date(from);
   d.setDate(d.getDate() - daysAgo);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
-const lastWeek = () => [0, 1, 2, 3, 4, 5, 6].map(dayKey);
+const lastWeek = () => [0, 1, 2, 3, 4, 5, 6].map(ago => dayKey(ago));
 
 function load(): TasbihState {
   const fresh: TasbihState = {
@@ -61,7 +62,31 @@ function load(): TasbihState {
   }
 }
 
-export function useTasbih(onToast: (msg: string) => void) {
+/** The state after one more tap. The tasbih widget counts by the same rules (TasbihStore.java). */
+function countOne(state: TasbihState, at: number): TasbihState {
+  const { count, goal, step } = state;
+  const next = goal > 0 && count >= goal ? 1 : count + 1;
+  const day = dayKey(0, at);
+  const counted = { ...state, count: next, total: state.total + 1, days: { ...state.days, [day]: (state.days[day] ?? 0) + 1 } };
+  if (step === null || next !== goal) return counted;
+  const following = PRAYER_SET[step + 1];
+  return following
+    ? { ...counted, count: 0, presetId: following.preset.id, goal: following.goal, step: step + 1 }
+    : { ...counted, step: null, setDoneAt: at };
+}
+
+function addWidgetTaps(state: TasbihState, taps: WidgetTap[]): TasbihState {
+  let next = state;
+  for (const { at, count } of taps) for (let i = 0; i < count; i++) next = countOne(next, at);
+  return next;
+}
+
+/** onCounted hears about every count, also those made earlier on the home screen widget */
+export function useTasbih(onToast: (msg: string) => void, onCounted: (at: number, count: number) => void) {
+  const counted = useRef(onCounted);
+  useEffect(() => {
+    counted.current = onCounted;
+  });
   const [state, setState] = useState<TasbihState>(load);
   const { count, goal, step } = state;
   const preset = TASBIH_PRESETS.find(p => p.id === state.presetId) ?? TASBIH_PRESETS[0];
@@ -74,6 +99,27 @@ export function useTasbih(onToast: (msg: string) => void) {
     } catch { /* ignore */ }
   }, [state]);
 
+  // Android widget: first add what was counted there, then keep it showing the same count as the app
+  const [widgetRead, setWidgetRead] = useState(false);
+  useEffect(() => {
+    const read = () => {
+      if (document.visibilityState !== 'visible') return;
+      void takeWidgetTaps().then(taps => {
+        if (taps.length > 0) setState(prev => addWidgetTaps(prev, taps));
+        taps.forEach(t => counted.current(t.at, t.count));
+        setWidgetRead(true);
+      });
+    };
+    read();
+    document.addEventListener('visibilitychange', read);
+    return () => document.removeEventListener('visibilitychange', read);
+  }, []);
+  useEffect(() => {
+    if (!widgetRead) return;
+    const set = PRAYER_SET.map(s => ({ label: s.preset.label, goal: s.goal }));
+    showOnTasbihWidget({ count, goal, label: preset.label, step, set }).catch(() => undefined);
+  }, [widgetRead, count, goal, step, preset.label]);
+
   const week = lastWeek();
   const isDone = goal > 0 && count >= goal;
 
@@ -81,24 +127,16 @@ export function useTasbih(onToast: (msg: string) => void) {
     count === 0 || isDone || window.confirm(`${what} Your current count of ${count} will be reset (your totals are kept).`);
 
   const tap = () => {
-    const next = isDone ? 1 : count + 1;
-    const reached = goal > 0 && next === goal;
+    const reached = goal > 0 && (isDone ? 1 : count + 1) === goal;
+    // Only the last week is kept
     const days = Object.fromEntries(week.filter(d => state.days[d]).map(d => [d, state.days[d]]));
-    days[week[0]] = (days[week[0]] ?? 0) + 1;
-    const counted = { ...state, count: next, total: state.total + 1, days };
-
+    setState(countOne({ ...state, days }, Date.now()));
+    onCounted(Date.now(), 1);
     if (step !== null && reached) {
       const following = PRAYER_SET[step + 1];
-      if (following) {
-        setState({ ...counted, count: 0, presetId: following.preset.id, goal: following.goal, step: step + 1 });
-        onToast(`Now ${following.preset.label} × ${following.goal}`);
-      } else {
-        setState({ ...counted, step: null, setDoneAt: Date.now() });
-        onToast('After-prayer tasbih complete, alhamdulillah');
-      }
-    } else {
-      setState(counted);
-      if (reached) onToast(`MashaAllah! Completed ${goal} × ${preset.label}`);
+      onToast(following ? `Now ${following.preset.label} × ${following.goal}` : 'After-prayer tasbih complete, alhamdulillah');
+    } else if (reached) {
+      onToast(`MashaAllah! Completed ${goal} × ${preset.label}`);
     }
     if ('vibrate' in navigator) navigator.vibrate(reached ? [40, 60, 40] : 18);
   };

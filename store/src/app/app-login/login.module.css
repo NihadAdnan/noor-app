@@ -1,0 +1,22 @@
+/* Noor's own colours (Midnight Indigo), not the shop's */
+.page {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 24px 16px;
+  color: #fff;
+  background: radial-gradient(circle at 80% 8%, #6d7bd0 0, transparent 38%), linear-gradient(165deg, #1c2356, #3d4a92);
+}
+.card { width: min(100%, 380px); text-align: center; animation: rise 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+.logo { margin: 0 auto 20px; }
+.card h1 { font-size: 26px; font-weight: 700; line-height: 1.2; }
+.card p { margin: 10px 0 22px; line-height: 1.6; color: #d9def8; }
+.card p[role="alert"] { margin: 16px 0 0; color: #ffd0d0; }
+.card form { display: grid; }
+.card label { text-align: left; font-size: 14px; margin-bottom: 6px; }
+.card input { height: 50px; padding: 0 16px; margin-bottom: 14px; border-radius: 14px; font-size: 16px; color: #1b2038; background: #fff; }
+.card button, .card a { display: grid; place-items: center; width: 100%; min-height: 50px; border-radius: 14px; font-weight: 600; cursor: pointer; }
+.card button:disabled { opacity: 0.65; cursor: default; }
+.card [data-main] { background: #e8c97f; color: #171c30; margin-bottom: 8px; }
+@keyframes rise { from { opacity: 0; transform: translateY(16px); } }
+@media (prefers-reduced-motion: reduce) { .card { animation: none; } }
