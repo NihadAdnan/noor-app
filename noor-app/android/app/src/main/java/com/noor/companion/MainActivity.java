@@ -44,6 +44,8 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
     protected void onCreate(Bundle savedInstanceState) {
         // Local plugin the web app uses to switch the compass on/off (see NoorCompassPlugin)
         registerPlugin(NoorCompassPlugin.class);
+        // Sound and vibration for taps (see NoorFeedbackPlugin)
+        registerPlugin(NoorFeedbackPlugin.class);
         // Prayer alerts with a picture (see NoorAlertsPlugin)
         registerPlugin(NoorAlertsPlugin.class);
         // Home screen widgets (see NoorWidgetsPlugin)

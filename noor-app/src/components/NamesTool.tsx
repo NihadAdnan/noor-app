@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { Check, Search } from 'lucide-react';
+import { feedback } from '../lib/feedback';
 import { NAMES_OF_ALLAH } from '../data/namesOfAllah';
 import { fetchSurahDetail, surahMeta } from '../lib/quranApi';
 import type { AppSettings, AyahDetail, NameOfAllah } from '../types';
@@ -48,8 +49,10 @@ export function NamesTool({ settings }: { settings: AppSettings }) {
     return !q || String(n.number) === q || [n.transliteration, n.meaning, n.bangla, plainArabic(n.arabic)].some(t => simplify(t).includes(q));
   });
 
-  const toggleLearned = (n: number) =>
+  const toggleLearned = (n: number) => {
+    feedback(learned.includes(n) ? 'unmark' : 'mark');
     setLearned(prev => (prev.includes(n) ? prev.filter(x => x !== n) : [...prev, n]));
+  };
 
   const total = NAMES_OF_ALLAH.length;
   // Search results are shown together; everything else is paged

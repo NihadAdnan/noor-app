@@ -1,14 +1,19 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
-import { Library, BookOpen, Footprints, MapPin } from 'lucide-react';
+import { lazy, Suspense } from 'react';
+import { ChevronRight, MapPin } from 'lucide-react';
 import { DAILY_HADITHS, DAILY_VERSES } from '../data/islamicData';
-import { fetchNearbyMosques, formatDistance, formatWalkingLabel } from '../lib/mosqueApi';
-import { effectiveHijriOffset, formatCountdown, formatGregorianDate, formatHijriDate } from '../lib/prayerUtils';
+import type { HadithView } from '../lib/hadithApi';
+import { hasLocation } from '../lib/location';
+import type { AlertPermission } from '../lib/prayerAlerts';
+import { effectiveHijriOffset, formatGregorianDate, formatHijriDate } from '../lib/prayerUtils';
+import type { SalahId, Tracker } from '../lib/tracker';
 import type { Tasbih } from '../lib/useTasbih';
-import type { AlertId, AppSettings, GpsPosition, MosqueItem, PrayerItem, TabId } from '../types';
-import { MosqueArtwork } from './MosqueArtwork';
+import type { AlertId, AppSettings, GpsPosition, PrayerItem, TabId } from '../types';
+import { KhatamRule } from './Khatam';
+import { LocationSetup } from './LocationSetup';
+import { NearbyMosques } from './NearbyMosques';
+import { NowCard } from './NowCard';
 import { PrayerDay } from './PrayerDay';
 import { ShopStrip } from './Shop';
-import type { SalahId, Tracker } from '../lib/tracker';
 import { TasbihCard } from './TasbihCard';
 import { TrackerCard } from './TrackerCard';
 
@@ -17,36 +22,23 @@ import { TrackerCard } from './TrackerCard';
 const NotificationTester =
   import.meta.env.DEV || import.meta.env.VITE_TEST_TOOLS === '1' ? lazy(() => import('./NotificationTester')) : null;
 
-/** Ticks once a second on its own, so the rest of the app doesn't re-render every second. */
-function Countdown({ target, onDone }: { target: Date; onDone: () => void }) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const id = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(id);
-  }, []);
-  const secs = Math.max(0, Math.floor((target.getTime() - now) / 1000));
-  // Refresh the schedule just after the prayer time arrives
-  useEffect(() => {
-    const t = window.setTimeout(onDone, Math.max(0, target.getTime() - Date.now() + 500));
-    return () => window.clearTimeout(t);
-  }, [target, onDone]);
-  return <>in {formatCountdown(secs)}</>;
-}
-
 interface TodayScreenProps {
   /** null = not logged in */
   tracker: Tracker | null;
   isAhead: (id: SalahId) => boolean;
   tasbih: Tasbih;
   settings: AppSettings;
-  gpsStatus: 'locating' | 'ready' | 'error';
+  gpsStatus: 'idle' | 'locating' | 'ready' | 'error';
   gpsError: string | null;
   gpsPosition: GpsPosition | null;
+  alertPermission: AlertPermission | null;
   prayers: PrayerItem[];
-  nextPrayer: PrayerItem;
   now: Date;
   onToggleAlert: (prayerId: AlertId) => void;
+  onAllowAlerts: () => void;
   onNavigate: (tab: TabId, sub?: string) => void;
+  onOpenVerse: (surah: number, ayah: number) => void;
+  onOpenHadith: (view: HadithView) => void;
   onOpenMosques: () => void;
   onOpenShop: () => void;
   onPrayerTime: () => void;
@@ -55,269 +47,122 @@ interface TodayScreenProps {
 }
 
 export function TodayScreen({
+  tracker,
+  isAhead,
   tasbih,
   settings,
   gpsStatus,
   gpsError,
   gpsPosition,
+  alertPermission,
   prayers,
-  nextPrayer,
   now,
   onToggleAlert,
+  onAllowAlerts,
   onNavigate,
+  onOpenVerse,
+  onOpenHadith,
   onOpenMosques,
   onOpenShop,
   onPrayerTime,
   onOpenLocationModal,
-  onRetryGps,
-  tracker,
-  isAhead
+  onRetryGps
 }: TodayScreenProps) {
   const dayIndex = Math.floor(now.getTime() / (1000 * 60 * 60 * 24));
-  const dailyVerse = DAILY_VERSES[dayIndex % DAILY_VERSES.length];
-  const dailyHadith = DAILY_HADITHS[dayIndex % DAILY_HADITHS.length];
-
-  const [nearbyMosques, setNearbyMosques] = useState<MosqueItem[]>([]);
-  const [mosquesLoading, setMosquesLoading] = useState(true);
-
-  useEffect(() => {
-    if (gpsStatus !== 'ready' || !gpsPosition) {
-      setNearbyMosques([]);
-      setMosquesLoading(gpsStatus === 'locating');
-      return;
-    }
-    let active = true;
-    setMosquesLoading(true);
-    // Same request (and cache entry) as the Mosques screen, so opening it costs nothing extra
-    fetchNearbyMosques(gpsPosition.lat, gpsPosition.lng, 5, {
-      onUpdate: list => {
-        if (active) setNearbyMosques(list.slice(0, 3));
-      }
-    })
-      .then(({ mosques }) => {
-        if (active) setNearbyMosques(mosques.slice(0, 3));
-      })
-      .catch(() => {
-        if (active) setNearbyMosques([]);
-      })
-      .finally(() => {
-        if (active) setMosquesLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [gpsStatus, gpsPosition]);
+  const verse = DAILY_VERSES[dayIndex % DAILY_VERSES.length];
+  const hadith = DAILY_HADITHS[dayIndex % DAILY_HADITHS.length];
+  const { location, translationLang } = settings;
+  const located = hasLocation(settings);
+  const english = translationLang !== 'bn';
+  const bangla = translationLang !== 'en';
 
   return (
-    <div className="stack-lg">
-      {/* Page Header */}
-      <div className="page-header" style={{ marginBottom: 4 }}>
+    <div className="today">
+      <header className="today-top">
+        <p>As-salamu alaykum</p>
+        <h1>{formatHijriDate(now, effectiveHijriOffset(settings.hijriOffset, location), location.timeZone)}</h1>
         <div>
-          <div className="text-xs muted fw-600" style={{ marginBottom: 2 }}>As-salamu alaykum</div>
-          <h1 className="page-title">
-            {formatHijriDate(now, effectiveHijriOffset(settings.hijriOffset, settings.location), settings.location.timeZone)}
-          </h1>
-          <p className="page-subtitle">{formatGregorianDate(now, settings.location.timeZone)}</p>
+          <p>{formatGregorianDate(now, location.timeZone)}</p>
+          {located && (
+            <button type="button" className="today-place" onClick={onOpenLocationModal} aria-label={`Location: ${location.name}. Change it`}>
+              <MapPin size={16} aria-hidden="true" />
+              <span>
+                {location.name}
+                {location.country !== 'GPS' && `, ${location.country === 'Bangladesh' ? 'BD' : location.country}`}
+              </span>
+            </button>
+          )}
         </div>
-        <button className="pill" onClick={onOpenLocationModal} aria-label="Change location">
-          <MapPin size={14} />
-          <span>
-            {settings.location.name}
-            {settings.location.country === 'GPS'
-              ? ''
-              : `, ${settings.location.country === 'Bangladesh' ? 'BD' : settings.location.country}`}
-          </span>
-        </button>
+      </header>
+
+      {located ? (
+        <NowCard settings={settings} prayers={prayers} onPrayerTime={onPrayerTime} />
+      ) : (
+        <LocationSetup
+          gpsStatus={gpsStatus}
+          onUseGps={onRetryGps}
+          onChooseCity={onOpenLocationModal}
+          reason="Prayer times are different in every place. Noor uses your location to work out yours, and to find mosques near you."
+        />
+      )}
+
+      <div className={`today-columns${located ? '' : ' no-times'}`}>
+        {located && (
+          <PrayerDay
+            settings={settings}
+            prayers={prayers}
+            alertPermission={alertPermission}
+            onToggleAlert={onToggleAlert}
+            onAllowAlerts={onAllowAlerts}
+            onOpenSettings={() => onNavigate('more')}
+          />
+        )}
+
+        <TasbihCard tasbih={tasbih} prayers={located ? prayers : []} now={now} onOpen={() => onNavigate('dhikr', 'tasbih')} />
+
+        <div className="reading">
+          <section aria-labelledby="verse-title">
+            <h2 id="verse-title" className="today-title">Verse of the day</h2>
+            <p className="reading-arabic" lang="ar" dir="rtl">{verse.arabic}</p>
+            {english && <p>“{verse.english}”</p>}
+            {bangla && <p lang="bn">“{verse.bangla}”</p>}
+            <button type="button" className="today-link" onClick={() => onOpenVerse(verse.surah, verse.ayah)}>
+              {verse.reference} <ChevronRight size={16} />
+            </button>
+          </section>
+          <KhatamRule />
+          <section aria-labelledby="hadith-title">
+            <h2 id="hadith-title" className="today-title">Hadith of the day</h2>
+            <p className="reading-arabic is-hadith" lang="ar" dir="rtl">{hadith.arabic}</p>
+            {english && <p>“{hadith.text}”</p>}
+            {bangla && <p lang="bn">“{hadith.bangla}”</p>}
+            <button type="button" className="today-link" onClick={() => onOpenHadith(hadith.view)}>
+              {hadith.source} <ChevronRight size={16} />
+            </button>
+          </section>
+        </div>
+
+        <TrackerCard tracker={tracker} isAhead={isAhead} onOpen={() => onNavigate('tracker')} />
       </div>
+
+      {located && (
+        <NearbyMosques
+          gpsStatus={gpsStatus}
+          gpsError={gpsError}
+          gpsPosition={gpsPosition}
+          onRetryGps={onRetryGps}
+          onOpenMosques={onOpenMosques}
+        />
+      )}
+
+      {/* Products from the Barakah store */}
+      <ShopStrip onOpenShop={onOpenShop} />
 
       {NotificationTester && (
         <Suspense fallback={null}>
           <NotificationTester settings={settings} />
         </Suspense>
       )}
-
-      {/* Hero Next Prayer Card */}
-      <div className="hero-card">
-        <div className="hero-content row-between" style={{ flexWrap: 'wrap', gap: 16 }}>
-          <div>
-            <div style={{ fontSize: 12, textTransform: 'uppercase', letterSpacing: '0.06em', opacity: 0.82 }}>
-              Next Prayer • {settings.calcMethod} • {settings.madhab}
-            </div>
-            <div style={{ fontSize: 32, fontWeight: 700, letterSpacing: '-0.02em', marginTop: 4, lineHeight: 1.15 }}>
-              {nextPrayer.name}
-            </div>
-            <div style={{ fontSize: 14, opacity: 0.9, marginTop: 4 }}>
-              Starts at <strong>{nextPrayer.formatted}</strong>
-            </div>
-          </div>
-          <div style={{ textAlign: 'right' }}>
-            <div className="font-arabic" style={{ fontSize: 28, opacity: 0.92, lineHeight: 1.3 }}>
-              {nextPrayer.arabic}
-            </div>
-            <div
-              className="tabular-nums"
-              style={{
-                marginTop: 8,
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 6,
-                padding: '6px 14px',
-                borderRadius: 12,
-                fontSize: 14,
-                fontWeight: 700,
-                background: 'rgba(255,255,255,0.16)',
-                border: '1px solid rgba(255,255,255,0.24)'
-              }}
-            >
-              <Countdown target={nextPrayer.time} onDone={onPrayerTime} />
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <TrackerCard tracker={tracker} isAhead={isAhead} onOpen={() => onNavigate('tracker')} />
-
-      <TasbihCard tasbih={tasbih} prayers={prayers} now={now} onOpen={() => onNavigate('dhikr', 'tasbih')} />
-
-      {/* Today's prayer times, with forbidden & makruh windows woven in */}
-      <PrayerDay settings={settings} prayers={prayers} onToggleAlert={onToggleAlert} />
-
-      {/* Products from the Barakah store */}
-      <ShopStrip onOpenShop={onOpenShop} />
-
-      {/* Daily Verse & Hadith */}
-      <div className="stack-md">
-        <section className="card" style={{ padding: 18 }}>
-          <div className="row-between" style={{ marginBottom: 10 }}>
-            <span className="text-xs fw-700" style={{ color: 'var(--gold)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-              Verse of the Day
-            </span>
-            <span className="text-xs muted">{dailyVerse.reference}</span>
-          </div>
-          <p className="ayah-arabic" style={{ fontSize: 22, margin: '6px 0 12px' }}>
-            {dailyVerse.arabic}
-          </p>
-          {(settings.translationLang === 'en' || settings.translationLang === 'both') && (
-            <p className="text-sm muted" style={{ margin: 0, lineHeight: 1.6 }}>
-              “{dailyVerse.english}”
-            </p>
-          )}
-          {(settings.translationLang === 'bn' || settings.translationLang === 'both') && (
-            <p className="text-sm muted" style={{ margin: settings.translationLang === 'both' ? '8px 0 0' : 0, lineHeight: 1.6 }}>
-              “{dailyVerse.bangla}”
-            </p>
-          )}
-          <div style={{ marginTop: 12 }}>
-            <button className="btn btn-soft" onClick={() => onNavigate('quran')} style={{ padding: '7px 12px', fontSize: 12 }}>
-              <BookOpen size={14} /> Open Al-Quran
-            </button>
-          </div>
-        </section>
-
-        <section className="card" style={{ padding: 18 }}>
-          <div className="row-between" style={{ marginBottom: 8 }}>
-            <span className="text-xs fw-700" style={{ color: 'var(--primary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-              Hadith of the Day
-            </span>
-            <span className="text-xs muted">{dailyHadith.source}</span>
-          </div>
-          <p className="text-sm" style={{ margin: 0, lineHeight: 1.65 }}>
-            “{dailyHadith.text}”
-          </p>
-          <div style={{ marginTop: 12 }}>
-            <button className="btn btn-soft" onClick={() => onNavigate('hadith')} style={{ padding: '7px 12px', fontSize: 12 }}>
-              <Library size={14} /> Open Hadith books
-            </button>
-          </div>
-        </section>
-      </div>
-
-      {/* Nearest Mosques Preview Card */}
-      <section className="card" style={{ padding: 18 }}>
-        <div className="row-between" style={{ marginBottom: 12 }}>
-          <div className="row" style={{ gap: 8 }}>
-            <MapPin size={16} color="var(--primary)" />
-            <span className="fw-700" style={{ fontSize: 15 }}>Nearest Mosques</span>
-          </div>
-          <button
-            className="btn btn-soft"
-            style={{ padding: '6px 12px', fontSize: 12 }}
-            onClick={onOpenMosques}
-          >
-            View top 5 →
-          </button>
-        </div>
-
-        {mosquesLoading ? (
-          <div className="text-sm muted" style={{ padding: '10px 0' }}>
-            {gpsStatus === 'locating'
-              ? 'Getting your exact GPS location…'
-              : 'Finding nearest mosques to you…'}
-          </div>
-        ) : gpsStatus === 'error' ? (
-          <div className="row-between" style={{ flexWrap: 'wrap', gap: 10 }}>
-            <span className="text-sm muted">{gpsError || 'Enable GPS to find mosques near you.'}</span>
-            <button className="btn btn-primary" style={{ fontSize: 12, padding: '6px 12px' }} onClick={onRetryGps}>
-              Retry GPS
-            </button>
-          </div>
-        ) : nearbyMosques.length === 0 ? (
-          <div className="row-between" style={{ flexWrap: 'wrap', gap: 10 }}>
-            <span className="text-sm muted">Tap “View top 5” to search near your exact GPS location.</span>
-            <button className="btn btn-outline" style={{ fontSize: 12, padding: '6px 12px' }} onClick={onOpenMosques}>
-              Open Mosque Finder
-            </button>
-          </div>
-        ) : (
-          <div className="stack-sm">
-            {nearbyMosques.map((m, idx) => {
-              const walkKm = m.walkingDistanceKm ?? m.distanceKm;
-              return (
-                <div
-                  key={m.id}
-                  className={`mosque-card mosque-card-delay-${idx % 5} row-between`}
-                  style={{
-                    padding: '8px 10px',
-                    borderRadius: 14,
-                    background: 'var(--bg)',
-                    border: '1px solid var(--border-subtle)',
-                    gap: 12
-                  }}
-                >
-                  <div className="row" style={{ gap: 12, minWidth: 0 }}>
-                    <MosqueArtwork index={idx} name={m.name} imageUrl={m.imageUrl} compact />
-                    <div style={{ minWidth: 0 }}>
-                      <div
-                        className="fw-600 text-sm"
-                        style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
-                      >
-                        {idx === 0 ? '#1 ' : `#${idx + 1} `}{m.name}
-                      </div>
-                      <div className="row text-xs muted tabular-nums" style={{ gap: 5, marginTop: 3 }}>
-                        <Footprints size={12} color={idx === 0 ? 'var(--primary)' : 'var(--gold)'} />
-                        <span style={{ fontWeight: 600, color: idx === 0 ? 'var(--primary)' : 'var(--text)' }}>
-                          {formatDistance(walkKm)}
-                        </span>
-                        <span>• {m.isEstimatedWalk ? '~' : ''}{formatWalkingLabel(m)}</span>
-                      </div>
-                    </div>
-                  </div>
-                  <a
-                    href={`https://www.google.com/maps/dir/?api=1&destination=${m.lat},${m.lng}&travelmode=walking`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="btn btn-soft"
-                    style={{ padding: '6px 10px', fontSize: 12, textDecoration: 'none', flexShrink: 0 }}
-                    aria-label={`Walking directions to ${m.name}`}
-                  >
-                    Walk
-                  </a>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </section>
     </div>
   );
 }

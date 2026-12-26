@@ -4,6 +4,7 @@ import {
   loadLoginOptions, logInWithCode, loginExpired, savedLoginOptions, sendLoginCode, startBrowserLogin,
   type BrowserProvider, type CodeChannel, type LoginOptions
 } from '../lib/account';
+import { feedback } from '../lib/feedback';
 
 // Local builds and test APKs also show the ways to log in that still need their keys (store/README.md)
 const SHOW_MISSING = import.meta.env.DEV || import.meta.env.VITE_TEST_TOOLS === '1';
@@ -264,7 +265,9 @@ function CodeStep({ sent, sending, sendError, onBack, onResend }: CodeStepProps)
     try {
       // When it works the whole page changes to the tracker
       await logInWithCode(sent.channel, sent.to, digits);
+      feedback('goal');
     } catch (err) {
+      feedback('error');
       setError(err instanceof Error ? err.message : 'Something went wrong. Please try again.');
       setCode('');
       setChecking(false);

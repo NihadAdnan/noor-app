@@ -4,6 +4,7 @@ import {
 } from 'lucide-react';
 import { TRACKERS, type TrackerDef } from '../data/trackers';
 import { DUAS } from '../data/duas';
+import { feedback } from '../lib/feedback';
 import { deleteAccount, logOut, renameAccount, type Account } from '../lib/account';
 import { addDays, allTrackers, PRAYED, SALAH, salahName, weekday, type SalahId, type Tracker } from '../lib/tracker';
 import { LoginPanel } from './LoginPanel';
@@ -81,15 +82,14 @@ function Day({ account, tracker, onViewChange, isAhead, onOpenTasbih, onOpenDuas
   const score = tracker.score(day);
   const shownPercent = useCountUp(percent(score));
   const streak = tracker.streak();
-  const buzz = (pattern: number | number[]) => 'vibrate' in navigator && navigator.vibrate(pattern);
 
   const mark = (id: SalahId, value: number) => {
     const old = tracker.get(day, `salah:${id}`);
     tracker.change(day, `salah:${id}`, () => value);
     if (old === 0 && value > 0 && prayed === 4) {
       setBurst(n => n + 1);
-      buzz([40, 60, 40, 60, 80]);
-    } else buzz(18);
+      feedback('complete');
+    } else feedback(value > 0 ? 'mark' : 'unmark');
   };
   const tapBead = (id: SalahId) => {
     if (tracker.get(day, `salah:${id}`) === 0) {
@@ -261,6 +261,10 @@ function Deed({ deed, index, value, onChange, onOpen }: DeedProps) {
   const { icon: Icon, goal, step = 1 } = deed;
   const done = value >= goal;
   const isCheck = goal === 1 && !deed.source;
+  const press = (next: number) => {
+    feedback(next < value ? 'unmark' : next >= goal && !done && !isCheck ? 'goal' : 'mark');
+    onChange(() => next);
+  };
   return (
     <div className={`card deed ${done ? 'is-done' : ''}`} style={{ animationDelay: `${index * 45}ms` }}>
       <ProgressRing progress={value / goal} size={44} width={3.5}><Icon size={18} /></ProgressRing>
@@ -292,7 +296,7 @@ function Deed({ deed, index, value, onChange, onOpen }: DeedProps) {
           className={`deed-check ${done ? 'is-on' : ''}`}
           aria-pressed={done}
           aria-label={deed.name}
-          onClick={() => onChange(v => (v > 0 ? 0 : 1))}
+          onClick={() => press(value > 0 ? 0 : 1)}
         >
           {done && <CheckDraw />}
         </button>
@@ -304,8 +308,8 @@ function Deed({ deed, index, value, onChange, onOpen }: DeedProps) {
         )
       ) : (
         <div className="deed-steps">
-          <button type="button" onClick={() => onChange(v => v - step)} disabled={value === 0} aria-label={`${deed.name}: ${step} less`}><Minus size={16} /></button>
-          <button type="button" onClick={() => onChange(v => v + step)} aria-label={`${deed.name}: ${step} more`}>
+          <button type="button" onClick={() => press(Math.max(0, value - step))} disabled={value === 0} aria-label={`${deed.name}: ${step} less`}><Minus size={16} /></button>
+          <button type="button" onClick={() => press(value + step)} aria-label={`${deed.name}: ${step} more`}>
             {step > 1 ? <span className="tabular-nums">+{step}</span> : <Plus size={16} />}
           </button>
         </div>

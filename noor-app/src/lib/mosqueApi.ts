@@ -342,6 +342,8 @@ async function loadFromNetwork(lat: number, lng: number, limit: number, cacheKey
 
 export interface MosqueFetchOptions {
   force?: boolean;
+  /** Wait for the real walking distances, so the list never changes order after it is shown. */
+  settled?: boolean;
   /** Called later with a better list: real walking distances, or a background refresh of an old cache. */
   onUpdate?: (mosques: MosqueItem[]) => void;
 }
@@ -378,6 +380,13 @@ export async function fetchNearbyMosques(
         })
         .then(list => onUpdate?.(list))
         .catch(() => undefined);
+    } else if (unrefined && options.settled) {
+      const list = await addWalkingDistances(lat, lng, cached.mosques);
+      if (list.some(m => !m.isEstimatedWalk)) {
+        const out = sortByWalk(list).slice(0, limit);
+        writeCache(cacheKey, out);
+        return { mosques: out, fromCache: false };
+      }
     } else if (unrefined && onUpdate) {
       // Walking routes failed last time: retry just that step
       addWalkingDistances(lat, lng, cached.mosques)
@@ -395,6 +404,7 @@ export async function fetchNearbyMosques(
   try {
     const result = await startRequest(lat, lng, limit, cacheKey);
     if (result.quick.length > 0) {
+      if (options.settled) return { mosques: await result.refined, fromCache: false };
       result.refined.then(list => onUpdate?.(list)).catch(() => undefined);
       return { mosques: result.quick, fromCache: false };
     }

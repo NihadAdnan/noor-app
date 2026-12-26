@@ -2,6 +2,7 @@ import { useEffect, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { Capacitor } from '@capacitor/core';
 import { Bell, ChevronDown, ChevronUp, Moon, X } from 'lucide-react';
+import { playAlertSound } from '../lib/feedback';
 import { requestAlertPermission, sampleAlert, showAlert, type NativeAlert } from '../lib/prayerAlerts';
 import type { AlertId, AppSettings } from '../types';
 
@@ -128,13 +129,15 @@ export default function NotificationTester({ settings }: { settings: AppSettings
     const alert = sampleAlert(settings, id);
     if (!Capacitor.isNativePlatform()) {
       setShown({ alert, picture: await drawPicture(alert) });
+      // The browser can't use the phone's own sound, so it only plays Noor's
+      if (alert.channelId.endsWith('-noor')) playAlertSound(`alert_${alert.channelId.slice(0, -5)}` as 'alert_prayer');
       return;
     }
     if ((await requestAlertPermission()) !== 'granted') {
       setNote('Notifications are blocked for Noor. Allow them in your phone settings.');
       return;
     }
-    await showAlert(alert, 3);
+    await showAlert(alert, settings.alertSound, 3);
     setNote('Coming in 3 seconds. Swipe it down to open it.');
   };
 

@@ -59,6 +59,10 @@ Needs JDK 21 and the Android SDK (platform 37, build-tools 36). Set `sdk.dir` in
 - Prayer alerts (prayer times, the three forbidden times and Tahajjud) are scheduled 30 days ahead and
   re-synced when the app opens (`src/lib/prayerAlerts.ts`). `NoorAlertsPlugin` / `AlertScheduler` set the
   alarms and `AlertNotification` draws a verse or hadith about salah (`src/data/salahReminders.ts`) on a
-  picture for the time of day. `@capacitor/local-notifications` handles permissions, the channel and
-  browser notifications.
+  picture for the time of day. `@capacitor/local-notifications` handles permissions and browser
+  notifications. `AlertChannels` holds the sounds: Android fixes the sound of a channel, so a changed sound needs a
+  new channel id.
+- Taps: `feedback('mark')` in `src/lib/feedback.ts` plays a sound and vibrates (`NoorFeedbackPlugin` on Android,
+  quiet on silent mode and during recitation). Buttons without their own feedback vibrate lightly.
+  `node scripts/build-sounds.mjs` makes every sound (`res/raw/*.wav`).
 - `node scripts/build-alert-images.mjs` redraws those pictures (`res/drawable-nodpi/alert_*.webp`).

@@ -19,6 +19,7 @@ import {
   Utensils,
   type LucideIcon
 } from 'lucide-react';
+import { feedback } from '../lib/feedback';
 import { DUAS } from '../data/duas';
 import type { HadithView } from '../lib/hadithApi';
 import type { Tracker } from '../lib/tracker';
@@ -92,6 +93,7 @@ export function DuasPanel({ settings, view, onViewChange, onUpdateSettings, onOp
 
   const toggleSaved = (d: DuaItem) => {
     const exists = saved.includes(d.id);
+    feedback(exists ? 'unmark' : 'mark');
     setSaved(prev => (exists ? prev.filter(id => id !== d.id) : [d.id, ...prev]));
     onToast(exists ? 'Removed from saved duas' : 'Dua saved');
   };
@@ -107,8 +109,10 @@ export function DuasPanel({ settings, view, onViewChange, onUpdateSettings, onOp
       onOpenHadith={onOpenHadith}
       readToday={tracker?.get(tracker.today, `dua:${d.id}`) ?? 0}
       onRead={() => {
-        if (tracker) tracker.change(tracker.today, `dua:${d.id}`, n => n + 1);
-        else {
+        if (tracker) {
+          feedback('mark');
+          tracker.change(tracker.today, `dua:${d.id}`, n => n + 1);
+        } else {
           onToast('Log in to track the duas you read');
           onLogIn();
         }

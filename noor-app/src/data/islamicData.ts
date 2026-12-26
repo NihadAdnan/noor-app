@@ -7,6 +7,9 @@ export const PRESET_CITIES: CityLocation[] = [
   { name: 'Sylhet', country: 'Bangladesh', lat: 24.8949, lng: 91.8687, timeZone: 'Asia/Dhaka' },
   { name: 'Rajshahi', country: 'Bangladesh', lat: 24.3745, lng: 88.6042, timeZone: 'Asia/Dhaka' },
   { name: 'Khulna', country: 'Bangladesh', lat: 22.8456, lng: 89.5403, timeZone: 'Asia/Dhaka' },
+  { name: 'Barishal', country: 'Bangladesh', lat: 22.7010, lng: 90.3535, timeZone: 'Asia/Dhaka' },
+  { name: 'Rangpur', country: 'Bangladesh', lat: 25.7439, lng: 89.2752, timeZone: 'Asia/Dhaka' },
+  { name: 'Mymensingh', country: 'Bangladesh', lat: 24.7471, lng: 90.4203, timeZone: 'Asia/Dhaka' },
   { name: 'Makkah', country: 'Saudi Arabia', lat: 21.4225, lng: 39.8262, timeZone: 'Asia/Riyadh' },
   { name: 'Madinah', country: 'Saudi Arabia', lat: 24.4672, lng: 39.6112, timeZone: 'Asia/Riyadh' },
   { name: 'London', country: 'United Kingdom', lat: 51.5072, lng: -0.1276, timeZone: 'Europe/London' },
@@ -19,44 +22,65 @@ export const DAILY_VERSES = [
     arabic: 'فَإِنَّ مَعَ الْعُسْرِ يُسْرًا ۝ إِنَّ مَعَ الْعُسْرِ يُسْرًا',
     english: 'For indeed, with hardship [will be] ease. Indeed, with hardship [will be] ease.',
     bangla: 'নিশ্চয়ই কষ্টের সাথেই রয়েছে স্বস্তি। অবশ্যই কষ্টের সাথে রয়েছে স্বস্তি।',
-    reference: 'Ash-Sharh 94:5–6'
+    reference: 'Ash-Sharh 94:5–6',
+    surah: 94,
+    ayah: 5
   },
   {
     arabic: 'أَلَا بِذِكْرِ اللَّهِ تَطْمَئِنُّ الْقُلُوبُ',
     english: 'Unquestionably, by the remembrance of Allah hearts are assured.',
     bangla: 'জেনে রাখো, আল্লাহর স্মরণেই অন্তরসমূহ প্রশান্তি লাভ করে।',
-    reference: 'Ar-Ra\'d 13:28'
+    reference: 'Ar-Ra\'d 13:28',
+    surah: 13,
+    ayah: 28
   },
   {
     arabic: 'وَمَن يَتَوَكَّلْ عَلَى اللَّهِ فَهُوَ حَسْبُهُ',
     english: 'And whoever relies upon Allah — then He is sufficient for him.',
     bangla: 'আর যে ব্যক্তি আল্লাহর ওপর ভরসা করে, তার জন্য তিনিই যথেষ্ট।',
-    reference: 'At-Talaq 65:3'
+    reference: 'At-Talaq 65:3',
+    surah: 65,
+    ayah: 3
   },
   {
     arabic: 'رَبَّنَا آتِنَا فِي الدُّنْيَا حَسَنَةً وَفِي الْآخِرَةِ حَسَنَةً وَقِنَا عَذَابَ النَّارِ',
     english: 'Our Lord, give us in this world [that which is] good and in the Hereafter [that which is] good and protect us from the punishment of the Fire.',
     bangla: 'হে আমাদের রব, আমাদেরকে দুনিয়াতে কল্যাণ দান করুন এবং আখিরাতেও কল্যাণ দান করুন এবং আমাদেরকে জাহান্নামের আজাব থেকে রক্ষা করুন।',
-    reference: 'Al-Baqarah 2:201'
+    reference: 'Al-Baqarah 2:201',
+    surah: 2,
+    ayah: 201
   }
 ];
 
+/** Arabic and Bangla are the passages of the same hadiths in public/hadith */
 export const DAILY_HADITHS = [
   {
     text: 'The best among you are those who have the best manners and character.',
-    source: 'Sahih al-Bukhari 3559'
+    source: 'Sahih al-Bukhari 3559',
+    arabic: 'إِنَّ مِنْ خِيَارِكُمْ أَحْسَنَكُمْ أَخْلاَقًا',
+    bangla: 'তোমাদের মধ্যে সেই ব্যক্তিই সর্বোত্তম যে নৈতিকতায় সর্বোত্তম।',
+    view: { book: 'bukhari', chapter: 61, target: '3559' }
   },
   {
     text: 'Purity is half of faith, and praise be to Allah fills the scale.',
-    source: 'Sahih Muslim 223'
+    source: 'Sahih Muslim 223',
+    arabic: 'الطُّهُورُ شَطْرُ الإِيمَانِ وَالْحَمْدُ لِلَّهِ تَمْلأُ الْمِيزَانَ',
+    bangla: 'পবিত্রতা হল ঈমানের অর্ধেক অংশ। আলহামদু লিল্লা-হ মিযানের পরিমাপকে পরিপূর্ণ করে দিবে।',
+    view: { book: 'muslim', chapter: 2, target: '223' }
   },
   {
     text: 'The most beloved deeds to Allah are those that are most consistent, even if they are small.',
-    source: 'Sahih al-Bukhari 6464'
+    source: 'Sahih al-Bukhari 6464',
+    arabic: 'وَأَنَّ أَحَبَّ الأَعْمَالِ أَدْوَمُهَا إِلَى اللَّهِ، وَإِنْ قَلَّ',
+    bangla: 'আল্লাহর কাছে সর্বাধিক প্রিয় ‘আমল হলো, যা সদাসর্বদা নিয়মিত করা হয় যদিও তা অল্প হয়।',
+    view: { book: 'bukhari', chapter: 81, target: '6464' }
   },
   {
     text: 'Whoever relieves a believer’s distress of the distressful aspects of this world, Allah will rescue him from a difficulty of the difficulties of the Hereafter.',
-    source: 'Sahih Muslim 2699'
+    source: 'Sahih Muslim 2699',
+    arabic: 'مَنْ نَفَّسَ عَنْ مُؤْمِنٍ كُرْبَةً مِنْ كُرَبِ الدُّنْيَا نَفَّسَ اللَّهُ عَنْهُ كُرْبَةً مِنْ كُرَبِ يَوْمِ الْقِيَامَةِ',
+    bangla: 'যে লোক কোন ঈমানদারের দুনিয়া থেকে কোন মুসীবাত দূর করে দিবে, আল্লাহ তা’আলা বিচার দিবসে তার থেকে মুসীবাত সরিয়ে দিবেন।',
+    view: { book: 'muslim', chapter: 48, target: '2699a' }
   }
 ];
 

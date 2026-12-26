@@ -24,14 +24,24 @@ import { MoreScreen, type MoreView } from './components/MoreScreen';
 import { MosquesScreen } from './components/MosquesScreen';
 import { QiblaScreen } from './components/QiblaScreen';
 import { QuranScreen } from './components/QuranScreen';
+import { LocationSetup } from './components/LocationSetup';
 import { ShopScreen } from './components/Shop';
 import { TodayScreen } from './components/TodayScreen';
 import { TrackerScreen, type TrackerView } from './components/TrackerScreen';
 import { PRESET_CITIES } from './data/islamicData';
 import { finishBrowserLogin, isLoginReturn, useAccount } from './lib/account';
+import { feedback, setFeedback, watchTaps } from './lib/feedback';
 import type { HadithView, SavedHadith } from './lib/hadithApi';
+import { hasLocation, unsetLocation } from './lib/location';
 import { reverseGeocodeArea } from './lib/mosqueApi';
-import { requestAlertPermission, syncPrayerAlerts, type AlertStatus } from './lib/prayerAlerts';
+import {
+  checkAlertPermission,
+  openAlertSettings,
+  requestAlertPermission,
+  syncPrayerAlerts,
+  type AlertPermission,
+  type AlertStatus
+} from './lib/prayerAlerts';
 import { computePrayerSchedule, deviceTimeZone } from './lib/prayerUtils';
 import { clearOldQuranCache, getReciter, getSurahAudioUrl } from './lib/quranApi';
 import { isSalahAhead, trackerDay, useTracker, type SalahId } from './lib/tracker';
@@ -44,10 +54,12 @@ const BOOKMARKS_KEY = 'noor_bookmarks_v1';
 const LAST_READ_KEY = 'noor_last_read_v1';
 const HADITH_SAVED_KEY = 'noor_hadith_saved_v1';
 const HADITH_LAST_KEY = 'noor_hadith_last_v1';
+/** Set once the phone has given us its position: from then on we may ask for it without explaining why */
+const GPS_OK_KEY = 'noor_gps_ok_v1';
 
 const DEFAULT_SETTINGS: AppSettings = {
   theme: 'light',
-  location: PRESET_CITIES[0], // Dhaka, Bangladesh
+  location: unsetLocation(PRESET_CITIES[0]),
   locationMode: 'gps',
   hijriOffset: null,
   calcMethod: 'Karachi',
@@ -67,7 +79,10 @@ const DEFAULT_SETTINGS: AppSettings = {
     zawal: true,
     sunset: true,
     tahajjud: false
-  }
+  },
+  alertSound: 'noor',
+  sounds: true,
+  vibration: true
 };
 
 function loadJson<T>(key: string, fallback: T): T {
@@ -102,6 +117,10 @@ export default function App() {
       // Older versions had no mode: a saved preset city means the user picked it by hand
       merged.locationMode = saved.location && saved.location.country !== 'GPS' ? 'manual' : 'gps';
     }
+    if (!hasLocation(merged)) {
+      // Older versions quietly showed Dhaka's times when GPS was refused
+      merged.location = unsetLocation(PRESET_CITIES[0]);
+    }
     if (merged.locationMode === 'gps' && !merged.location.timeZone) {
       merged.location = { ...merged.location, timeZone: deviceTimeZone() };
     }
@@ -128,11 +147,13 @@ export default function App() {
   const [now, setNow] = useState(() => new Date());
   const [locationModalOpen, setLocationModalOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
-  const [gpsStatus, setGpsStatus] = useState<'locating' | 'ready' | 'error'>('locating');
+  const [gpsStatus, setGpsStatus] = useState<'idle' | 'locating' | 'ready' | 'error'>('idle');
   const [gpsError, setGpsError] = useState<string | null>(null);
   // The phone's real position (used for nearby mosques even when prayer times use a picked city)
   const [gpsPosition, setGpsPosition] = useState<GpsPosition | null>(null);
   const [alertStatus, setAlertStatus] = useState<AlertStatus | null>(null);
+  const [alertPermission, setAlertPermission] = useState<AlertPermission | null>(null);
+  const [verseTarget, setVerseTarget] = useState<{ surah: number; ayah: number } | null>(null);
   const settingsRef = useRef(settings);
   useEffect(() => {
     settingsRef.current = settings;
@@ -153,6 +174,11 @@ export default function App() {
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', settings.theme);
   }, [settings.theme]);
+
+  useEffect(() => {
+    setFeedback({ sounds: settings.sounds, vibration: settings.vibration });
+  }, [settings.sounds, settings.vibration]);
+  useEffect(watchTaps, []);
 
   // Persist state
   useEffect(() => {
@@ -213,6 +239,7 @@ export default function App() {
             setGpsPosition(position);
             setGpsStatus('ready');
             setGpsError(null);
+            try { localStorage.setItem(GPS_OK_KEY, '1'); } catch { /* ignore */ }
 
             const apply = applyToPrayerLocation ?? settingsRef.current.locationMode === 'gps';
             if (apply) {
@@ -242,7 +269,7 @@ export default function App() {
             setGpsStatus('error');
             setGpsError(
               err.code === 1
-                ? 'Location permission denied. Enable Location permission for Noor to find mosques near you.'
+                ? 'Location is blocked for Noor. Allow it in your phone settings to find mosques near you.'
                 : 'Could not get your exact GPS location. Turn on GPS/Location and try again.'
             );
             resolve(null);
@@ -254,17 +281,24 @@ export default function App() {
     []
   );
 
+  // The first request waits for a tap, so the phone never asks for the location before Noor has said why
   useEffect(() => {
-    requestFreshGps();
+    if (settingsRef.current.location.country === 'GPS' || localStorage.getItem(GPS_OK_KEY)) requestFreshGps();
   }, [requestFreshGps]);
 
   // Keep scheduled prayer alerts in step with the settings, and roll the 7-day window
   // forward whenever the app comes back to the foreground.
-  const { location, calcMethod, madhab, prayerAlerts, translationLang } = settings;
+  const { location, calcMethod, madhab, prayerAlerts, alertSound, translationLang } = settings;
+  const located = hasLocation(settings);
   useEffect(() => {
     let cancelled = false;
     const sync = () => {
-      syncPrayerAlerts({ location, calcMethod, madhab, prayerAlerts, translationLang })
+      void checkAlertPermission().then(permission => {
+        if (!cancelled) setAlertPermission(permission);
+      });
+      // No alerts for a place we only guessed
+      if (!located) return;
+      syncPrayerAlerts({ location, calcMethod, madhab, prayerAlerts, alertSound, translationLang })
         .then(status => {
           if (!cancelled) setAlertStatus(status);
         })
@@ -280,13 +314,13 @@ export default function App() {
       window.clearTimeout(timer);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [location, calcMethod, madhab, prayerAlerts, translationLang]);
+  }, [located, location, calcMethod, madhab, prayerAlerts, alertSound, translationLang]);
 
   // The home screen widgets need no notification permission, so they are updated separately
   const { hijriOffset } = settings;
   useEffect(() => {
     const sync = () => {
-      if (document.visibilityState !== 'visible') return;
+      if (document.visibilityState !== 'visible' || !located) return;
       syncWidgetSchedule({ location, calcMethod, madhab, hijriOffset }).catch(() => undefined);
     };
     const timer = window.setTimeout(sync, 600);
@@ -295,7 +329,7 @@ export default function App() {
       window.clearTimeout(timer);
       document.removeEventListener('visibilitychange', sync);
     };
-  }, [location, calcMethod, madhab, hijriOffset]);
+  }, [located, location, calcMethod, madhab, hijriOffset]);
 
   const schedule = useMemo(
     () => computePrayerSchedule(settings.location, settings.calcMethod, settings.madhab, now),
@@ -313,7 +347,7 @@ export default function App() {
   const account = useAccount();
   const today = useMemo(() => trackerDay({ location, calcMethod, madhab }, now), [location, calcMethod, madhab, now]);
   const tracker = useTracker(account, today);
-  const isAhead = (id: SalahId) => isSalahAhead(settings, today, id, now);
+  const isAhead = (id: SalahId) => located && isSalahAhead(settings, today, id, now);
 
   // Every tasbih counts for the day it was made on
   const tasbih = useTasbih(showToast, (at, count) =>
@@ -326,9 +360,12 @@ export default function App() {
 
   const handleToggleAlert = async (prayerId: AlertId) => {
     const label = prayerId.charAt(0).toUpperCase() + prayerId.slice(1);
-    const turningOn = !settings.prayerAlerts[prayerId];
+    // Without permission every bell shows as off, so a tap turns that one reminder on
+    const allOff = alertPermission !== null && alertPermission !== 'granted';
+    const turningOn = allOff || !settings.prayerAlerts[prayerId];
     if (turningOn) {
       const permission = await requestAlertPermission();
+      setAlertPermission(permission);
       if (permission === 'unsupported') {
         showToast('This browser cannot show notifications. Install the Noor app for prayer alerts.');
         return;
@@ -340,12 +377,32 @@ export default function App() {
     }
     setSettings(prev => ({
       ...prev,
-      prayerAlerts: { ...prev.prayerAlerts, [prayerId]: turningOn }
+      prayerAlerts: {
+        ...(allOff ? Object.fromEntries(Object.keys(prev.prayerAlerts).map(id => [id, false])) : prev.prayerAlerts),
+        [prayerId]: turningOn
+      }
     }));
+    feedback(turningOn ? 'mark' : 'unmark');
     showToast(`${label} reminder ${turningOn ? 'on' : 'off'}`);
   };
 
+  /** The "Turn on" button above the prayer times */
+  const handleAllowAlerts = async () => {
+    if (alertPermission === 'denied' && (await openAlertSettings())) return;
+    const permission = await requestAlertPermission();
+    setAlertPermission(permission);
+    if (permission === 'granted') {
+      // A new object, so the alerts are scheduled now
+      setSettings(prev => ({ ...prev, prayerAlerts: { ...prev.prayerAlerts } }));
+      feedback('mark');
+      showToast('Reminders are on. Tap a bell to turn one off.');
+    } else {
+      showToast('Notifications are blocked for Noor. Allow them in your settings.');
+    }
+  };
+
   const handleToggleBookmark = (surahNumber: number) => {
+    feedback(bookmarks.includes(surahNumber) ? 'unmark' : 'mark');
     setBookmarks(prev => {
       const exists = prev.includes(surahNumber);
       showToast(exists ? 'Removed from bookmarks' : 'Saved to bookmarks');
@@ -362,6 +419,7 @@ export default function App() {
   const handleToggleSavedHadith = (item: SavedHadith) => {
     const isSame = (s: SavedHadith) => s.book === item.book && s.key === item.key;
     const exists = savedHadiths.some(isSame);
+    feedback(exists ? 'unmark' : 'mark');
     setSavedHadiths(prev => (exists ? prev.filter(s => !isSame(s)) : [item, ...prev]));
     showToast(exists ? 'Removed from saved hadiths' : 'Hadith saved');
   };
@@ -374,6 +432,7 @@ export default function App() {
       setDuaView(null);
     }
     if (nextTab === 'hadith') setHadithView(null);
+    if (nextTab === 'quran') setVerseTarget(null);
     setTab(nextTab);
     window.scrollTo({ top: 0, behavior: 'smooth' });
     if (nextTab === 'more') setMoreView(null);
@@ -427,8 +486,10 @@ export default function App() {
     setFinishingLogin(true);
     try {
       await finishBrowserLogin(url);
+      feedback('goal');
       showToast('Welcome! You are logged in');
     } catch (err) {
+      feedback('error');
       showToast((err as Error).message);
     }
     setFinishingLogin(false);
@@ -637,11 +698,20 @@ export default function App() {
                   gpsStatus={gpsStatus}
                   gpsError={gpsError}
                   gpsPosition={gpsPosition}
+                  alertPermission={alertPermission}
                   prayers={schedule.prayers}
-                  nextPrayer={schedule.nextPrayer}
                   now={now}
                   onToggleAlert={handleToggleAlert}
+                  onAllowAlerts={handleAllowAlerts}
                   onNavigate={handleNavigate}
+                  onOpenVerse={(surah, ayah) => {
+                    setVerseTarget({ surah, ayah });
+                    setTab('quran');
+                  }}
+                  onOpenHadith={view => {
+                    setTab('hadith');
+                    openHadithView(view);
+                  }}
                   onOpenMosques={() => setShowMosques(true)}
                   onOpenShop={() => {
                     setShowShop(true);
@@ -654,6 +724,7 @@ export default function App() {
               )}
               {tab === 'quran' && (
                 <QuranScreen
+                  openAt={verseTarget}
                   settings={settings}
                   bookmarks={bookmarks}
                   lastRead={lastRead}
@@ -680,12 +751,20 @@ export default function App() {
                   onToast={showToast}
                 />
               )}
-              {tab === 'qibla' && (
-                <QiblaScreen
-                  settings={settings}
-                  onOpenLocationModal={() => setLocationModalOpen(true)}
-                />
-              )}
+              {tab === 'qibla' &&
+                (located ? (
+                  <QiblaScreen settings={settings} onOpenLocationModal={() => setLocationModalOpen(true)} />
+                ) : (
+                  <div className="stack-lg">
+                    <h1 className="page-title">Qibla Compass</h1>
+                    <LocationSetup
+                      gpsStatus={gpsStatus}
+                      onUseGps={() => requestFreshGps()}
+                      onChooseCity={() => setLocationModalOpen(true)}
+                      reason="The direction of the Kaaba depends on where you stand, so Noor needs your location first."
+                    />
+                  </div>
+                ))}
               {tab === 'dhikr' && (
                 <DhikrScreen
                   key={dhikrSubTab}
@@ -820,12 +899,12 @@ export default function App() {
               </button>
             </div>
             <button
-              className={`btn ${settings.locationMode === 'gps' ? 'btn-primary' : 'btn-soft'}`}
+              className={`btn ${located && settings.locationMode === 'gps' ? 'btn-primary' : 'btn-soft'}`}
               style={{ width: '100%' }}
               onClick={handleUseGps}
             >
               <LocateFixed size={15} />{' '}
-              {settings.locationMode === 'gps' ? 'Following your GPS location' : 'Use Current GPS Location'}
+              {located && settings.locationMode === 'gps' ? 'Following your GPS location' : 'Use Current GPS Location'}
             </button>
             <div className="stack-sm">
               {PRESET_CITIES.map(city => {
@@ -851,7 +930,7 @@ export default function App() {
       )}
 
       {/* Toast Notification */}
-      {toast && <div className="toast">{toast}</div>}
+      <div role="status">{toast && <div className="toast">{toast}</div>}</div>
     </div>
   );
 }

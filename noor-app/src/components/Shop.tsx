@@ -110,20 +110,17 @@ export function ShopStrip({ onOpenShop }: { onOpenShop: () => void }) {
   const { feed, status } = useShopFeed();
   if (status === 'error' || (!feed && status !== 'loading')) return null;
   return (
-    <section className="card" style={{ padding: '16px 0 14px' }} aria-label="From the shop">
-      <div className="row-between" style={{ padding: '0 18px', marginBottom: 10 }}>
-        <div className="row" style={{ gap: 8 }}>
-          <ShoppingBag size={16} color="var(--primary)" />
-          <span className="fw-700" style={{ fontSize: 15 }}>From the {feed?.store.name ?? 'Barakah'} shop</span>
-        </div>
-        <button className="btn btn-soft" style={{ padding: '6px 12px', fontSize: 12 }} onClick={onOpenShop}>
-          See all →
+    <section className="shop-strip" aria-labelledby="shop-strip-title">
+      <div className="today-head">
+        <h2 id="shop-strip-title" className="today-title">From the {feed?.store.name ?? 'Barakah'} shop</h2>
+        <button type="button" className="today-link" onClick={onOpenShop}>
+          See all <ChevronRight size={16} />
         </button>
       </div>
       {!feed ? (
-        <div className="text-sm muted" style={{ padding: '6px 18px' }}>Loading products…</div>
+        <div className="text-sm muted" style={{ padding: '6px 0' }}>Loading products…</div>
       ) : (
-        <div className="h-scroll" style={{ padding: '2px 18px 4px', gap: 10 }}>
+        <div className="h-scroll shop-strip-row">
           {feed.products.slice(0, 8).map(p => (
             <ProductTile key={p.id} p={p} placement="today-strip" compact />
           ))}

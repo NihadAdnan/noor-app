@@ -9,6 +9,8 @@ import { ShopPromo } from './Shop';
 type SurahFilter = 'all' | 'meccan' | 'medinan' | 'bookmarks';
 
 interface QuranScreenProps {
+  /** Open at this verse, e.g. from the verse of the day */
+  openAt: { surah: number; ayah: number } | null;
   settings: AppSettings;
   bookmarks: number[];
   lastRead: { surahNumber: number; name: string } | null;
@@ -20,6 +22,7 @@ interface QuranScreenProps {
 }
 
 export function QuranScreen({
+  openAt,
   settings,
   bookmarks,
   lastRead,
@@ -67,7 +70,15 @@ export function QuranScreen({
     cameFrom.current = null;
   }, [activeSurah]);
 
-  const openSurah = async (surah: SurahSummary) => {
+  // Once the verses are on the page, go to the one that was asked for
+  const scrollToAyah = useRef<number | null>(null);
+  useEffect(() => {
+    if (!surahDetail || scrollToAyah.current === null) return;
+    document.getElementById(`ayah-${scrollToAyah.current}`)?.scrollIntoView({ block: 'start' });
+    scrollToAyah.current = null;
+  }, [surahDetail]);
+
+  const openSurah = async (surah: SurahSummary, ayah?: number) => {
     // Only the latest tap may fill the reader (a slow earlier request must not overwrite it)
     const request = ++openRequest.current;
     setActiveSurah(surah);
@@ -75,13 +86,24 @@ export function QuranScreen({
     cameFrom.current = surah.number;
     setLoadingDetail(true);
     setSurahDetail(null);
-    onUpdateLastRead(surah.number, surah.englishName);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    // A look at one verse does not move the reader's own place
+    if (!ayah) onUpdateLastRead(surah.number, surah.englishName);
+    scrollToAyah.current = ayah ?? null;
+    window.scrollTo({ top: 0, behavior: ayah ? 'auto' : 'smooth' });
     const detail = await fetchSurahDetail(surah.number, surah);
     if (request !== openRequest.current) return;
     setSurahDetail(detail);
     setLoadingDetail(false);
   };
+
+  const openVerse = useRef(openSurah);
+  useEffect(() => {
+    openVerse.current = openSurah;
+  });
+  useEffect(() => {
+    const surah = openAt && surahs.find(s => s.number === openAt.surah);
+    if (surah) void openVerse.current(surah, openAt.ayah);
+  }, [openAt, surahs]);
 
   if (activeSurah) {
     const isBm = bookmarks.includes(activeSurah.number);
@@ -203,7 +225,12 @@ export function QuranScreen({
               </div>
             )}
             {surahDetail?.ayahs.map(ayah => (
-              <article key={ayah.numberInSurah} className="card" style={{ padding: '18px 20px' }}>
+              <article
+                key={ayah.numberInSurah}
+                id={`ayah-${ayah.numberInSurah}`}
+                className={`card ayah${openAt?.surah === activeSurah.number && openAt.ayah === ayah.numberInSurah ? ' is-target' : ''}`}
+                style={{ padding: '18px 20px' }}
+              >
                 <div className="row-between" style={{ marginBottom: 10 }}>
                   <span
                     className="tabular-nums"
@@ -224,7 +251,7 @@ export function QuranScreen({
                   </span>
                   <span className="text-xs muted">{activeSurah.number}:{ayah.numberInSurah}</span>
                 </div>
-                <p className="ayah-arabic" style={{ fontSize: settings.arabicFontSize, margin: '4px 0 14px' }}>
+                <p className="ayah-arabic" lang="ar" style={{ fontSize: settings.arabicFontSize, margin: '4px 0 14px' }}>
                   {ayah.arabic}
                 </p>
                 {(settings.translationLang === 'en' || settings.translationLang === 'both') && ayah.english && (

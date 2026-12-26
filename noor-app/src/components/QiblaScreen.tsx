@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Compass, MapPin, Navigation, Sun } from 'lucide-react';
+import { feedback } from '../lib/feedback';
 import {
   formatPrayerTime,
   getBearingLabel,
@@ -17,7 +18,6 @@ import { ShopPromo } from './Shop';
 // Local Android plugin (android/.../NoorCompassPlugin.java)
 const NoorCompass = registerPlugin<{
   setActive(options: { active: boolean }): Promise<{ active: boolean }>;
-  softTick(): Promise<void>;
 }>('NoorCompass');
 
 /** Seconds for the dial to cover ~63% of a change: low enough to feel live, high enough to hide sensor jitter. */
@@ -32,14 +32,6 @@ const wrap180 = (deg: number) => ((deg % 360) + 540) % 360 - 180;
 function turnText(clockwise: number) {
   const turn = Math.round(wrap180(clockwise));
   return turn === 0 ? 'stay facing that way' : `turn ${Math.abs(turn)}° ${turn > 0 ? 'right' : 'left'}`;
-}
-
-function softHaptic() {
-  if (Capacitor.getPlatform() === 'android') {
-    void NoorCompass.softTick().catch(() => undefined);
-  } else if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
-    navigator.vibrate(8);
-  }
 }
 
 interface QiblaScreenProps {
@@ -117,7 +109,7 @@ export function QiblaScreen({ settings, onOpenLocationModal }: QiblaScreenProps)
           if (next !== alignedRef.current) {
             alignedRef.current = next;
             setAligned(next);
-            if (next) softHaptic();
+            if (next) feedback('qibla');
           }
         }
       }

@@ -35,7 +35,14 @@ export interface AppSettings {
   showTransliteration: boolean;
   currency: 'BDT' | 'USD' | 'GBP' | 'SAR';
   prayerAlerts: Partial<Record<AlertId, boolean>>;
+  /** Sound of notifications: Noor's own, the phone's usual one, or only vibration */
+  alertSound: AlertSound;
+  /** Sound and vibration for taps in the app */
+  sounds: boolean;
+  vibration: boolean;
 }
+
+export type AlertSound = 'noor' | 'phone' | 'vibrate';
 
 /** Everything a reminder can be set for: the prayer times, the forbidden times and Tahajjud */
 export type AlertId = PrayerItem['id'] | 'zawal' | 'sunset' | 'tahajjud';

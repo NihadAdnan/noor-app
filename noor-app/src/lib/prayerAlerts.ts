@@ -1,7 +1,7 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { SALAH_REMINDERS, type SalahReminder } from '../data/salahReminders';
-import type { AlertId, AppSettings } from '../types';
+import type { AlertId, AlertSound, AppSettings } from '../types';
 import { formatPrayerTime, prayerTimesForDay, tahajjudTime } from './prayerUtils';
 import { restrictedWindowsForDay } from './restrictedTimes';
 
@@ -10,7 +10,7 @@ import { restrictedWindowsForDay } from './restrictedTimes';
  * salah and a random picture that suits the time of day.
  * - Android app: system alarms that fire even when Noor is closed (and survive reboots). Our own
  *   plugin (android/.../NoorAlertsPlugin.java) shows them, because LocalNotifications can't show pictures.
- *   LocalNotifications still handles the permissions and the channel.
+ *   LocalNotifications still handles the permissions.
  * - Web/PWA: plain browser notifications that fire only while the page is open.
  *
  * We schedule the next DAYS_AHEAD days and re-sync whenever the app is opened,
@@ -37,11 +37,18 @@ export interface NativeAlert {
 }
 
 const NoorAlerts = registerPlugin<{
-  replaceAll(options: { alerts: NativeAlert[] }): Promise<void>;
-  show(options: { alert: NativeAlert }): Promise<void>;
+  replaceAll(options: { alerts: NativeAlert[]; sound: AlertSound }): Promise<void>;
+  show(options: { alert: NativeAlert; sound: AlertSound }): Promise<void>;
+  openSettings(): Promise<void>;
 }>('NoorAlerts');
 
-const CHANNEL_ID = 'prayer-times';
+/** Android ties the sound to a channel; AlertChannels.java makes these. */
+function channelFor(id: AlertId, sound: AlertSound): string {
+  if (sound !== 'noor') return `alerts-${sound}`;
+  if (id === 'tahajjud') return 'tahajjud-noor';
+  return id === 'sunrise' || id === 'zawal' || id === 'sunset' ? 'forbidden-noor' : 'prayer-noor';
+}
+
 const ID_MIN = 1000; // ids 1000-1999 belong to prayer alerts
 const ID_MAX = 1999;
 // 30 days x 9 times stays far below Android's 500-alarm limit, and keeps alerts coming
@@ -85,6 +92,17 @@ export async function requestAlertPermission(): Promise<AlertPermission> {
   }
 }
 
+/** Opens the phone's notification settings for Noor: once refused, only they can turn notifications on. */
+export async function openAlertSettings(): Promise<boolean> {
+  if (!isNative()) return false;
+  try {
+    await NoorAlerts.openSettings();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function hasExactAlarms(): Promise<boolean> {
   if (!isNative()) return true; // not applicable on web
   try {
@@ -107,21 +125,6 @@ export async function openExactAlarmSettings(): Promise<boolean> {
   }
 }
 
-let channelReady = false;
-async function ensureChannel() {
-  if (channelReady || Capacitor.getPlatform() !== 'android') return;
-  await LocalNotifications.createChannel({
-    id: CHANNEL_ID,
-    name: 'Prayer times',
-    description: 'Reminders for prayer times, forbidden times and Tahajjud',
-    importance: 5,
-    visibility: 1,
-    vibration: true,
-    lights: true
-  });
-  channelReady = true;
-}
-
 /** Browser alerts, and on Android the ones that older versions set through LocalNotifications. */
 async function cancelOurAlerts() {
   const pending = await LocalNotifications.getPending();
@@ -131,7 +134,7 @@ async function cancelOurAlerts() {
   }
 }
 
-export type AlertSettings = Pick<AppSettings, 'location' | 'calcMethod' | 'madhab' | 'prayerAlerts' | 'translationLang'>;
+export type AlertSettings = Pick<AppSettings, 'location' | 'calcMethod' | 'madhab' | 'prayerAlerts' | 'alertSound' | 'translationLang'>;
 
 interface AlertTime {
   id: AlertId;
@@ -218,7 +221,7 @@ function reminderPicker(): (key: string) => SalahReminder {
 
 const IMAGES_PER_TIME = 3;
 
-function toNativeAlert(a: AlertTime, id: number, reminder: SalahReminder, lang: AppSettings['translationLang']): NativeAlert {
+function toNativeAlert(a: AlertTime, id: number, reminder: SalahReminder, { translationLang: lang, alertSound }: AlertSettings): NativeAlert {
   const quote = lang === 'en' ? reminder.en : reminder.bn;
   // With both languages on, the picture is in Bangla and the line above it in English
   const text = lang === 'both' ? reminder.en : quote;
@@ -226,7 +229,7 @@ function toNativeAlert(a: AlertTime, id: number, reminder: SalahReminder, lang: 
     id,
     at: a.at.getTime(),
     until: a.until?.getTime(),
-    channelId: CHANNEL_ID,
+    channelId: channelFor(a.id, alertSound),
     title: a.title,
     text,
     summary: a.info,
@@ -250,7 +253,7 @@ function buildAlerts(settings: AlertSettings, now: Date): NativeAlert[] {
       const friday =
         a.id === 'dhuhr' &&
         a.at.toLocaleDateString('en-US', { weekday: 'short', timeZone: settings.location.timeZone }) === 'Fri';
-      out.push(toNativeAlert(a, id, pick(friday ? 'friday' : a.id), settings.translationLang));
+      out.push(toNativeAlert(a, id, pick(friday ? 'friday' : a.id), settings));
     }
   }
   return out;
@@ -282,8 +285,7 @@ export function syncPrayerAlerts(settings: AlertSettings): Promise<AlertStatus> 
     const exact = await hasExactAlarms();
     const alerts = buildAlerts(settings, new Date());
     if (native) {
-      await ensureChannel();
-      await NoorAlerts.replaceAll({ alerts });
+      await NoorAlerts.replaceAll({ alerts, sound: settings.alertSound });
     } else if (alerts.length > 0) {
       await LocalNotifications.schedule({ notifications: alerts.map(toWebNotification) });
     }
@@ -302,7 +304,7 @@ export function syncPrayerAlerts(settings: AlertSettings): Promise<AlertStatus> 
 export async function sendTestAlert(settings: AlertSettings, seconds = 5): Promise<AlertPermission> {
   const permission = await checkAlertPermission();
   if (permission !== 'granted') return permission;
-  await showAlert(sampleAlert(settings), seconds);
+  await showAlert(sampleAlert(settings), settings.alertSound, seconds);
   return permission;
 }
 
@@ -313,15 +315,14 @@ export function sampleAlert(settings: AlertSettings, id?: AlertId): NativeAlert 
     .flatMap(day => alertsForDay(settings, now, day))
     .filter(a => a.at > now && (id ? a.id === id : !a.until && a.id !== 'tahajjud'))
     .sort((a, b) => a.at.getTime() - b.at.getTime())[0];
-  return toNativeAlert({ ...coming, until: undefined }, TEST_ID, reminderPicker()(coming.id), settings.translationLang);
+  return toNativeAlert({ ...coming, until: undefined }, TEST_ID, reminderPicker()(coming.id), settings);
 }
 
 /** Shows one alert after a few seconds, without touching the scheduled ones. */
-export async function showAlert(sample: NativeAlert, seconds: number): Promise<void> {
+export async function showAlert(sample: NativeAlert, sound: AlertSound, seconds: number): Promise<void> {
   const alert = { ...sample, at: Date.now() + seconds * 1000, title: `Test • ${sample.title}` };
   if (isNative()) {
-    await ensureChannel();
-    await NoorAlerts.show({ alert });
+    await NoorAlerts.show({ alert, sound });
   } else {
     await LocalNotifications.schedule({ notifications: [toWebNotification(alert)] });
   }

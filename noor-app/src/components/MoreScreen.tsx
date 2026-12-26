@@ -14,13 +14,17 @@ import {
   ListChecks,
   Sparkles,
   Sun,
-  Timer
+  Timer,
+  Vibrate,
+  Volume2
 } from 'lucide-react';
 import { ISLAMIC_EVENTS } from '../data/islamicData';
 import { APP_VERSION } from '../lib/appInfo';
+import { feedback, playAlertSound, setFeedback } from '../lib/feedback';
 import { DAYS_AHEAD, openExactAlarmSettings, requestAlertPermission, sendTestAlert, type AlertStatus } from '../lib/prayerAlerts';
+import { hasLocation } from '../lib/location';
 import { effectiveHijriOffset, formatHijriDate, getUpcomingIslamicEvents } from '../lib/prayerUtils';
-import type { AppSettings, CalcMethodId } from '../types';
+import type { AlertSound, AppSettings, CalcMethodId } from '../types';
 import { CalendarTool } from './CalendarTool';
 import { NamesTool } from './NamesTool';
 import { ZakatTool } from './ZakatTool';
@@ -46,6 +50,12 @@ const CALC_METHODS: Array<{ id: CalcMethodId; label: string }> = [
   { id: 'ISNA', label: 'ISNA (North America)' },
   { id: 'Egypt', label: 'Egyptian General Authority' },
   { id: 'UmmAlQura', label: 'Umm al-Qura, Makkah' }
+];
+
+const ALERT_SOUNDS: Array<{ id: AlertSound; label: string; detail: string }> = [
+  { id: 'noor', label: 'Noor', detail: 'A soft tone, different for forbidden times and Tahajjud' },
+  { id: 'phone', label: 'Phone', detail: "Your phone's usual notification sound" },
+  { id: 'vibrate', label: 'Vibrate', detail: 'No sound, only vibration' }
 ];
 
 export function MoreScreen(props: MoreScreenProps) {
@@ -162,7 +172,9 @@ function MoreHome({
             icon={<MapPin size={16} />}
             title="Location"
             detail={
-              settings.locationMode === 'gps'
+              !hasLocation(settings)
+                ? 'Not set yet. Tap to choose'
+                : settings.locationMode === 'gps'
                 ? `${settings.location.name} • follows GPS`
                 : `${settings.location.name}, ${settings.location.country}`
             }
@@ -201,6 +213,48 @@ function MoreHome({
             </div>
           </SettingRow>
         </div>
+      </section>
+
+      <section>
+        <h2 className="settings-heading">Sound and vibration</h2>
+        <div className="settings-group">
+          <SettingRow
+            icon={<Bell size={16} />}
+            title="Notification sound"
+            detail={ALERT_SOUNDS.find(s => s.id === settings.alertSound)?.detail}
+            stacked
+          >
+            <div className="segmented">
+              {ALERT_SOUNDS.map(s => (
+                <button
+                  key={s.id}
+                  className={settings.alertSound === s.id ? 'active' : ''}
+                  aria-pressed={settings.alertSound === s.id}
+                  onClick={() => {
+                    onUpdateSettings({ alertSound: s.id });
+                    if (s.id === 'noor') playAlertSound('alert_prayer');
+                  }}
+                >
+                  {s.label}
+                </button>
+              ))}
+            </div>
+          </SettingRow>
+          <SettingRow icon={<Volume2 size={16} />} title="Sounds in the app" detail="Tasbih, tracker and saving">
+            <OnOff label="Sounds in the app" on={settings.sounds} onChange={sounds => {
+              setFeedback({ sounds, vibration: settings.vibration });
+              if (sounds) feedback('mark');
+              onUpdateSettings({ sounds });
+            }} />
+          </SettingRow>
+          <SettingRow icon={<Vibrate size={16} />} title="Vibration" detail="A light touch when you tap a button">
+            <OnOff label="Vibration" on={settings.vibration} onChange={vibration => {
+              setFeedback({ sounds: settings.sounds, vibration });
+              onUpdateSettings({ vibration });
+            }} />
+          </SettingRow>
+        </div>
+        <p className="settings-note">When your phone is on silent, Noor makes no sound.</p>
       </section>
 
       <section>
@@ -253,8 +307,6 @@ function MoreHome({
   );
 }
 
-/* ---------------------------------------------------------------- tools */
-
 /* ---------------------------------------------------------------- building blocks */
 
 function SubPage({ title, onBack, children }: { title: string; onBack: () => void; children: ReactNode }) {
@@ -267,6 +319,18 @@ function SubPage({ title, onBack, children }: { title: string; onBack: () => voi
         <h1 className="page-title" style={{ margin: 0 }}>{title}</h1>
       </div>
       {children}
+    </div>
+  );
+}
+
+function OnOff({ label, on, onChange }: { label: string; on: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <div className="segmented" role="group" aria-label={label}>
+      {[false, true].map(value => (
+        <button key={String(value)} className={on === value ? 'active' : ''} aria-pressed={on === value} onClick={() => on !== value && onChange(value)}>
+          {value ? 'On' : 'Off'}
+        </button>
+      ))}
     </div>
   );
 }

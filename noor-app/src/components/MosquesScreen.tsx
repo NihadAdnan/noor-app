@@ -5,7 +5,7 @@ import type { GpsPosition, MosqueItem } from '../types';
 import { MosqueArtwork } from './MosqueArtwork';
 
 interface MosquesScreenProps {
-  gpsStatus: 'locating' | 'ready' | 'error';
+  gpsStatus: 'idle' | 'locating' | 'ready' | 'error';
   gpsError: string | null;
   gpsPosition: GpsPosition | null;
   onBack?: () => void;

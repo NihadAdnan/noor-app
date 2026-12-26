@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { TASBIH_PRESETS } from '../data/islamicData';
 import type { TasbihPreset } from '../types';
+import { feedback } from './feedback';
 import { showOnTasbihWidget, takeWidgetTaps, type WidgetTap } from './widgets';
 
 /*
@@ -138,7 +139,7 @@ export function useTasbih(onToast: (msg: string) => void, onCounted: (at: number
     } else if (reached) {
       onToast(`MashaAllah! Completed ${goal} × ${preset.label}`);
     }
-    if ('vibrate' in navigator) navigator.vibrate(reached ? [40, 60, 40] : 18);
+    feedback(!reached ? 'bead' : step === PRAYER_SET.length - 1 ? 'complete' : 'goal');
   };
 
   const choose = (id: string) => {
