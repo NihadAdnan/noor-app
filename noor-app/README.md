@@ -2,7 +2,7 @@
 
 React 19 + Vite web app, packaged for Android with Capacitor 9.
 
-Features: prayer times with alerts, Al-Quran with audio, authentic hadiths from 7 books, Qibla compass (true north),
+Features: prayer times with alerts, Al-Quran with audio and tafsir, authentic hadiths from 7 books, Qibla compass (true north),
 Tasbih, Duas, Hijri calendar and Islamic events, Names of Allah, Zakat estimator, nearby
 mosques, and the **Barakah shop** (the store in `../store`).
 
@@ -19,11 +19,15 @@ browser. The store address comes from `VITE_STORE_URL` (default
 `https://noor-store.onrender.com`); put it in `.env.local` to point at a local store,
 for example `VITE_STORE_URL=http://10.0.2.2:3000` for the Android emulator.
 
-## Hadith library
+## Hadith and tafsir library
 
-`public/hadith/` and `src/data/hadithIndex.json` are generated; don't edit them by hand.
-`node scripts/build-hadith.mjs` rebuilds them. The selection rules (what counts as authentic),
-source and corrections are described at the top of that script.
+Hadiths, tafsir and the search index are small files on Cloudflare Pages (`VITE_LIBRARY_URL` in `.env.production`), loaded a few at
+a time by `src/lib/library.ts` and kept on the phone. The Quran text itself is inside the app.
+
+`npm run library` builds them into `../library/v1`, with `src/data/hadithIndex.json` and `src/data/tafsirParts.json`; don't edit these
+by hand. The selection rules (what counts as authentic), sources and corrections are described at the top of the
+`scripts/build-*.mjs` files. During `npm run dev` the app reads `../library`, unless `VITE_LIBRARY_URL` is set in
+`.env.development.local`. Read "The library on Cloudflare" in `../HANDOVER.md` before uploading.
 
 ## Tracker
 
