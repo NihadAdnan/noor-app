@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { ISLAMIC_EVENTS } from '../data/islamicData';
 import { APP_VERSION } from '../lib/appInfo';
+import { AboutPage } from './AboutPage';
 import { feedback, playAlertSound, setFeedback } from '../lib/feedback';
 import { digits, t, tr, type TKey } from '../lib/i18n';
 import { DAYS_AHEAD, openExactAlarmSettings, requestAlertPermission, sendTestAlert, type AlertStatus } from '../lib/prayerAlerts';
@@ -33,7 +34,7 @@ import { NamesTool } from './NamesTool';
 import { PageTop, type Art } from './PageTop';
 import { ZakatTool } from './ZakatTool';
 
-export type MoreView = 'calendar' | 'zakat' | 'names';
+export type MoreView = 'calendar' | 'zakat' | 'names' | 'about';
 
 interface MoreScreenProps {
   settings: AppSettings;
@@ -68,6 +69,7 @@ export function MoreScreen(props: MoreScreenProps) {
   if (view === 'calendar') return <SubPage art="calendar" title={t('Islamic Calendar')} onBack={back} live={<HijriMonthName settings={props.settings} />}><CalendarTool {...props} /></SubPage>;
   if (view === 'zakat') return <SubPage art="zakat" title={t('Zakat Calculator')} onBack={back}><ZakatTool {...props} /></SubPage>;
   if (view === 'names') return <SubPage art="names" title={t('99 Names of Allah')} onBack={back}><NamesTool {...props} /></SubPage>;
+  if (view === 'about') return <AboutPage onBack={back} />;
   return <MoreHome {...props} />;
 }
 
@@ -158,8 +160,8 @@ function MoreHome({
             }
             onClick={() => onViewChange('calendar')}
           />
-          <ToolTile icon={<Calculator size={20} />} title={t('Zakat')} subtitle={t('2.5% calculator with nisab')} onClick={() => onViewChange('zakat')} />
-          <ToolTile icon={<Sparkles size={20} />} title={t('99 Names')} subtitle={t('Asma ul Husna, English & Bangla')} onClick={() => onViewChange('names')} />
+          <ToolTile icon={<Calculator size={20} />} title={t('Zakat')} subtitle={t('Work out what you owe')} onClick={() => onViewChange('zakat')} />
+          <ToolTile icon={<Sparkles size={20} />} title={t('99 Names')} subtitle={t('Learn them with their meanings')} onClick={() => onViewChange('names')} />
           <ToolTile icon={<ShoppingBag size={20} />} title={t('Barakah Shop')} subtitle={t('Prayer mats, Qurans, attar')} onClick={onOpenShop} accent />
         </div>
       </section>
@@ -183,7 +185,7 @@ function MoreHome({
         </div>
       </section>
 
-      <section>
+      <section id="prayer-settings">
         <h2 className="settings-heading">{t('Prayer times')}</h2>
         <div className="settings-group">
           <SettingRow
@@ -303,7 +305,7 @@ function MoreHome({
 
       <section>
         <div className="settings-group">
-          <SettingRow icon={<Info size={16} />} title={t('About Noor')} detail={t('Version {version} • Ad-free • Bangla & English', { version: digits(APP_VERSION) })} />
+          <SettingRow icon={<Info size={16} />} title={t('About and privacy')} detail={t('Version {version} • No outside ads', { version: digits(APP_VERSION) })} onClick={() => onViewChange('about')} />
         </div>
       </section>
     </div>

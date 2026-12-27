@@ -37,6 +37,10 @@ export interface AppSettings {
   arabicFontSize: number;
   /** Quran reciter id, see RECITERS in lib/quranApi */
   reciter: string;
+  /** The tafsir that was read last, see TAFSIRS in lib/tafsirApi */
+  tafsir?: string;
+  /** The detailed one the reader prefers */
+  tafsirFull?: string;
   showTransliteration: boolean;
   currency: 'BDT' | 'USD' | 'GBP' | 'SAR';
   prayerAlerts: Partial<Record<AlertId, boolean>>;

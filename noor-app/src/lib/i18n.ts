@@ -167,13 +167,21 @@ export const surahName = (s: { number: number; englishName: string }) =>
 export const surahMeaning = (s: { number: number; englishNameTranslation: string }) =>
   isBangla() ? (SURAHS_BN[s.number - 1]?.[1] ?? s.englishNameTranslation) : s.englishNameTranslation;
 
+/** Parts of a hadith number: 596a is ৫৯৬ক in Bangla */
+const PARTS_BN = 'কখগঘঙচছজঝঞটঠডঢণতথদধনপফবভমযর';
+export const refNumber = (value: string) =>
+  isBangla() ? digits(value.replace(/(\d)([a-z])(?![a-z])/g, (_, n: string, part: string) => n + PARTS_BN[part.charCodeAt(0) - 97])) : value;
+/** A number typed in Bangla, as it is stored */
+export const plainRefNumber = (text: string) =>
+  latin(text).replace(/(\d)([ক-র])$/, (all, n: string, part: string) => (PARTS_BN.includes(part) ? n + String.fromCharCode(97 + PARTS_BN.indexOf(part)) : all));
+
 /** "Sahih Muslim 596a", "Quran 2:43" or "Ar-Ra'd 13:28" */
 export function reference(ref: string): string {
   if (!isBangla()) return ref;
   const [, book, number] = /^(.*?) (\d.*)$/.exec(ref) ?? [];
   if (!book) return tr(ref);
   const surah = number.includes(':') && book !== 'Quran' ? SURAHS_BN[parseInt(number) - 1]?.[0] : undefined;
-  return `${surah ?? tr(book)} ${digits(number)}`;
+  return `${surah ?? tr(book)} ${refNumber(number)}`;
 }
 
 const GRADE_WORDS: Array<[RegExp, string]> = [

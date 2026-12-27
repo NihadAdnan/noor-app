@@ -6,7 +6,7 @@ export type Art =
   | 'today' | 'quran' | 'hadith' | 'qibla' | 'duas' | 'tasbih' | 'names'
   | 'calendar' | 'zakat' | 'mosques' | 'tracker' | 'shop' | 'more';
 
-/* Drawn by scripts/page-art. Every page has one file for phones and one for wide screens. */
+/* Drawn by scripts/page-art */
 const FILES = import.meta.glob<string>('../assets/art/*.svg', { eager: true, query: '?url', import: 'default' });
 const file = (name: string) => FILES[`../assets/art/${name}.svg`];
 
@@ -14,10 +14,14 @@ const file = (name: string) => FILES[`../assets/art/${name}.svg`];
 export function SceneArt({ art }: { art: Art }) {
   return (
     <div className="scene-art" aria-hidden="true">
-      <picture>
-        <source media="(min-width: 440px)" srcSet={file(`${art}-wide`)} />
-        <img src={file(art)} alt="" decoding="async" />
-      </picture>
+      {art === 'today' ? (
+        <picture>
+          <source media="(min-width: 440px)" srcSet={file('today-wide')} />
+          <img src={file('today')} alt="" decoding="async" />
+        </picture>
+      ) : (
+        <img src={file(`${art}-wide`)} alt="" decoding="async" />
+      )}
     </div>
   );
 }

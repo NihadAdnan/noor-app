@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Bookmark, BookmarkCheck, ChevronLeft, ChevronRight, Loader2, Pause, Play, RotateCw } from 'lucide-react';
-import { digits, surahMeaning, surahName, t, tr } from '../lib/i18n';
+import { Bookmark, BookmarkCheck, BookOpenText, ChevronLeft, ChevronRight, Copy, Loader2, Pause, Play, RotateCw } from 'lucide-react';
+import { digits, reference, surahMeaning, surahName, t, tr } from '../lib/i18n';
 import { fetchSurahDetail, RECITERS, surahMeta } from '../lib/quranApi';
 import type { OpenSurah } from '../lib/usePlace';
-import type { AppSettings, SurahDetail, SurahSummary } from '../types';
-import { ShopPromo } from './Shop';
+import type { AppSettings, AyahDetail, SurahDetail, SurahSummary } from '../types';
+import { TafsirSheet } from './TafsirSheet';
 import { BackButton, Empty, ReadingOptions, Skeleton } from './ui';
 
 /** Ayahs added at a time: the longest surah has 286 */
@@ -19,20 +19,30 @@ interface SurahReaderProps {
   isSaved: boolean;
   /** The recitation of this surah; null = not started */
   recitation: Recitation | null;
+  /** The ayah being recited; null = none */
+  playingAyah: number | null;
+  savedAyahs: number[];
+  onPlayAyah: (ayah: number) => void;
+  onToggleAyah: (ayah: number) => void;
+  onToast: (msg: string) => void;
   onBack: () => void;
   onOpenSurah: (surah: number) => void;
   onToggleSaved: () => void;
   /** The ayah at the top of the screen, once the scrolling stops */
   onRead: (ayah: number) => void;
   onListen: () => void;
+  /** Pause the recitation, if there is one */
+  onQuiet: () => void;
   onChangeReciter: (id: string) => void;
   onUpdateSettings: (partial: Partial<AppSettings>) => void;
 }
 
-export function SurahReader({ surah, at, settings, isSaved, recitation, onBack, onOpenSurah, onToggleSaved, onRead, onListen, onChangeReciter, onUpdateSettings }: SurahReaderProps) {
+export function SurahReader({ surah, at, settings, isSaved, recitation, playingAyah, savedAyahs, onPlayAyah, onToggleAyah, onToast, onBack, onOpenSurah, onToggleSaved, onRead, onListen, onQuiet, onChangeReciter, onUpdateSettings }: SurahReaderProps) {
   const start = at.ayah ?? 1;
   const [detail, setDetail] = useState<SurahDetail | null>(null);
   const [attempt, setAttempt] = useState(0);
+  /** The ayah whose tafsir is open */
+  const [explained, setExplained] = useState<number | null>(null);
   const [range, setRange] = useState(() => ({ from: start <= 10 ? 0 : start - 1, to: start - 1 + PART }));
   /** An ayah to go to as soon as it is on the page */
   const goal = useRef<number | null>(start > 1 ? start : null);
@@ -95,6 +105,33 @@ export function SurahReader({ surah, at, settings, isSaved, recitation, onBack, 
       window.removeEventListener('scroll', onScroll);
     };
   }, [peek]);
+
+  // The page follows the voice, unless the reader has scrolled away from it
+  const heard = useRef<number | null>(null);
+  useEffect(() => {
+    const before = heard.current;
+    heard.current = playingAyah;
+    if (!playingAyah || !detail || before === playingAyah) return;
+    const box = (n: number) => document.getElementById(`ayah-${n}`)?.getBoundingClientRect();
+    const last = before ? box(before) : undefined;
+    if (before && !(last && last.bottom > 0 && last.top < window.innerHeight - 150)) return;
+    const now = box(playingAyah);
+    if (!now) goTo(playingAyah);
+    else if (now.top < 0 || now.bottom > window.innerHeight - 150) {
+      const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      window.scrollTo({ top: window.scrollY + now.top - 16, behavior: calm ? 'auto' : 'smooth' });
+    }
+  }, [playingAyah, detail]);
+
+  const copy = async (a: AyahDetail) => {
+    const text = [a.arabic, lang !== 'bn' && a.english, lang !== 'en' && a.bangla, `[${reference(`${surah.englishName} ${surah.number}:${a.numberInSurah}`)}]`];
+    try {
+      await navigator.clipboard.writeText(text.filter(Boolean).join('\n\n'));
+      onToast(t('Ayah copied with its reference'));
+    } catch {
+      onToast(t('Could not copy'));
+    }
+  };
 
   const lang = settings.translationLang;
   const before = surahMeta(surah.number - 1);
@@ -179,18 +216,37 @@ export function SurahReader({ surah, at, settings, isSaved, recitation, onBack, 
             surah.number !== 1 && surah.number !== 9 && <p className="font-arabic basmala" lang="ar" dir="rtl">بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ</p>
           )}
           {detail.isOfflineFallback && <p className="notice">{t('Showing offline preview copy')}</p>}
-          {detail.ayahs.slice(range.from, range.to).map(a => (
-            <article key={a.numberInSurah} id={`ayah-${a.numberInSurah}`} className={`card ayah${peek && start === a.numberInSurah ? ' is-target' : ''}`}>
-              <span className="ayah-number tabular-nums">{digits(`${surah.number}:${a.numberInSurah}`)}</span>
+          {detail.ayahs.slice(range.from, range.to).map(a => {
+            const n = a.numberInSurah;
+            const ref = digits(`${surah.number}:${n}`);
+            const heardNow = playingAyah === n && recitation !== 'paused';
+            const kept = savedAyahs.includes(n);
+            return (
+            <article key={n} id={`ayah-${n}`} className={`card ayah${peek && start === n ? ' is-target' : ''}${playingAyah === n ? ' is-playing' : ''}`} aria-current={playingAyah === n ? 'true' : undefined}>
+              <div className="ayah-top">
+                <span className="ayah-number tabular-nums">{ref}</span>
+                <button type="button" className="btn-icon" onClick={() => onPlayAyah(n)} aria-label={heardNow ? t('Pause recitation') : t('Listen from ayah {ref}', { ref })}>
+                  {heardNow ? <Pause size={18} /> : <Play size={18} />}
+                </button>
+                <button type="button" className={`btn-icon${kept ? ' is-kept' : ''}`} onClick={() => onToggleAyah(n)} aria-pressed={kept} aria-label={t('Save ayah {ref}', { ref })}>
+                  {kept ? <BookmarkCheck size={18} /> : <Bookmark size={18} />}
+                </button>
+                <button type="button" className="btn-icon" onClick={() => void copy(a)} aria-label={t('Copy ayah {ref}', { ref })}>
+                  <Copy size={17} />
+                </button>
+              </div>
               <p className="ayah-arabic" lang="ar" style={{ fontSize: settings.arabicFontSize }}>{a.arabic}</p>
               {lang !== 'bn' && a.english && <p className="ayah-translation" lang="en">{a.english}</p>}
               {lang !== 'en' && a.bangla && <p className="ayah-translation" lang="bn">{a.bangla}</p>}
+              <button type="button" className="ayah-tafsir" onClick={() => setExplained(n)} aria-label={t('Tafsir of ayah {ref}', { ref })}>
+                <BookOpenText size={16} aria-hidden="true" /> {t('Tafsir')}
+              </button>
             </article>
-          ))}
+            );
+          })}
           {hasMore ? (
             <div ref={moreRef}><Skeleton rows={1} height={180} /></div>
           ) : (
-            <>
               <nav className="reader-nav" aria-label={t('Other surahs')}>
                 {before ? (
                   <button type="button" className="btn btn-outline" onClick={() => onOpenSurah(before.number)} aria-label={t('Previous surah: {name}', { name: surahName(before) })}>
@@ -203,10 +259,22 @@ export function SurahReader({ surah, at, settings, isSaved, recitation, onBack, 
                   </button>
                 )}
               </nav>
-              <ShopPromo category="quran-books" title={t('Read it in print')} subtitle={t('Al-Quran with Bangla translation & more')} placement="quran-reader" />
-            </>
           )}
         </div>
+      )}
+
+      {explained !== null && detail && (
+        <TafsirSheet
+          surah={surah}
+          ayahs={detail.ayahs}
+          ayah={explained}
+          settings={settings}
+          onAyah={setExplained}
+          onUpdateSettings={onUpdateSettings}
+          onToast={onToast}
+          onSpeak={onQuiet}
+          onClose={() => setExplained(null)}
+        />
       )}
     </div>
   );

@@ -1,5 +1,6 @@
 /**
- * Builds the bundled hadith library: public/hadith/<book>/<chapter>.json and src/data/hadithIndex.json.
+ * Builds the hadith library: library/v1/hadith/<book>/<chapter>/ and src/data/hadithIndex.json.
+ * A chapter has 0.json, 1.json … (six hadiths each), all.json (for offline reading) and keys.json (the numbers).
  * Run: node scripts/build-hadith.mjs [cacheDir]     (needs internet unless cacheDir already has the files)
  *
  * Source: https://github.com/fawazahmed0/hadith-api (public domain).
@@ -17,12 +18,15 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { gzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const cache = path.resolve(process.argv[2] ?? path.join(root, 'node_modules/.cache/hadith'));
 const API = 'https://cdn.jsdelivr.net/gh/fawazahmed0/hadith-api@1';
-const OUT = path.join(root, 'public/hadith');
+const OUT = path.join(root, '../library/v1/hadith');
+/** Hadiths in one file, the same as PART in src/lib/hadithApi.ts */
+const PART = 6;
 
 const BOOKS = [
   { id: 'bukhari', name: 'Sahih al-Bukhari', arabic: 'صحيح البخاري', author: 'Imam al-Bukhari (d. 256 AH)', rule: 'sahih' },
@@ -156,15 +160,24 @@ for (const book of BOOKS) {
   const dir = path.join(OUT, book.id);
   fs.mkdirSync(dir, { recursive: true });
   const names = eng.metadata.sections;
+  let bytes = 0;
   const meta = [...chapters].sort((x, y) => x[0] - y[0]).map(([id, items]) => {
-    fs.writeFileSync(path.join(dir, `${id}.json`), JSON.stringify(items));
+    const write = (name, data) => {
+      const json = JSON.stringify(data);
+      fs.writeFileSync(path.join(dir, String(id), `${name}.json`), json);
+      return json;
+    };
+    fs.mkdirSync(path.join(dir, String(id)), { recursive: true });
+    for (let p = 0; p * PART < items.length; p++) write(p, items.slice(p * PART, (p + 1) * PART));
+    write('keys', items.map(it => (it.n.length ? it.n : [`x${it.x}`])));
+    bytes += gzipSync(write('all', items)).length;
     const nums = items.flatMap(it => it.n).map(n => parseInt(n, 10));
     const name = id === 0 ? 'Introduction (Al-Muqaddimah)' : names[id];
     if (!name) throw new Error(`${book.id}: chapter ${id} has no name`);
     return { id, name: name.replace(/`/g, '‘').trim(), count: items.length, from: Math.min(...nums), to: Math.max(...nums) };
   });
   const count = meta.reduce((s, c) => s + c.count, 0);
-  index.push({ id: book.id, name: book.name, arabic: book.arabic, author: book.author, count, scholars, chapters: meta });
+  index.push({ id: book.id, name: book.name, arabic: book.arabic, author: book.author, count, mb: Math.max(0.1, Math.round(bytes / 1e5) / 10), scholars, chapters: meta });
   console.log(book.id.padEnd(9), 'source', list.length, '→ kept', count, JSON.stringify(left), 'chapters', meta.length);
 }
 

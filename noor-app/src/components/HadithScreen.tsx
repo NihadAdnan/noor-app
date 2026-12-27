@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type Ref } from 'react';
+import { useCallback, useEffect, useRef, useState, type Ref } from 'react';
 import {
   Bookmark,
   BookmarkCheck,
@@ -9,27 +9,34 @@ import {
   ShieldCheck
 } from 'lucide-react';
 import {
+  bookDownload,
+  bookFiles,
   chapterName,
+  findHadith,
   getHadithBook,
   HADITH_BOOKS,
+  HADITH_PART,
   HADITH_TOTAL,
   hadithKey,
   hadithNumber,
   hadithReference,
-  loadHadithChapter,
-  SEARCH_LIMIT,
+  loadHadith,
+  loadHadithPart,
   searchHadithBook,
   sunnahUrl,
   type Hadith,
   type HadithBook,
   type HadithChapter,
   type HadithHit,
+  type HadithPlace,
   type HadithView,
   type SavedHadith
 } from '../lib/hadithApi';
 import { digits, gradeName, num, t, tr } from '../lib/i18n';
 import { useListPageSize } from '../lib/useListPageSize';
+import { useParts } from '../lib/useParts';
 import type { AppSettings } from '../types';
+import { OfflineButton } from './OfflineButton';
 import { PageTop } from './PageTop';
 import { Pager } from './Pager';
 import { BackButton, Empty, ReadingOptions, SearchField, Skeleton } from './ui';
@@ -77,7 +84,7 @@ function Library({ lastRead, saved, onOpen }: HadithScreenProps) {
 
   return (
     <div className="stack-md">
-      <PageTop art="hadith" title={t('Hadith')} sub={t('{count} authentic hadiths • Arabic, English & Bangla', { count: num(HADITH_TOTAL) })} />
+      <PageTop art="hadith" title={t('Hadith')} sub={t('{count} authentic hadiths', { count: num(HADITH_TOTAL) })} />
 
       {lastBook && lastChapter && (
         <button
@@ -181,6 +188,15 @@ function AboutSelection() {
 
 /* ---------------------------------------------------------------- book */
 
+interface SearchResult {
+  query: string;
+  places: HadithPlace[];
+  /** The ones that are open: the first of `places` */
+  hits: HadithHit[];
+  /** 'common' = the words are in nearly every hadith */
+  state: 'searching' | 'done' | 'error' | 'common';
+}
+
 function BookScreen({
   book,
   search,
@@ -190,7 +206,8 @@ function BookScreen({
   onBack,
   lastRead
 }: HadithScreenProps & { book: HadithBook }) {
-  const [result, setResult] = useState<{ query: string; hits: HadithHit[]; state: 'searching' | 'done' | 'error' } | null>(null);
+  const [result, setResult] = useState<SearchResult | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const query = search.trim();
   // A single letter would match nearly everything
   const searching = query.length >= 2 || /^[\d০-৯]$/.test(query);
@@ -208,26 +225,38 @@ function BookScreen({
   ) : [];
   const openChapter = (c: HadithChapter) => onOpen({ book: book.id, chapter: c.id });
 
+  // Finding the places is quick; the hadiths themselves are opened a page at a time
+  const showMore = useCallback(async (found: SearchResult) => {
+    const next = found.places.slice(found.hits.length, found.hits.length + PAGE);
+    setResult({ ...found, state: 'searching' });
+    try {
+      const hits = await Promise.all(next.map(place => loadHadith(book, place)));
+      setResult(now => (now?.query === found.query ? { ...found, hits: [...found.hits, ...hits], state: 'done' } : now));
+    } catch {
+      setResult(now => (now?.query === found.query ? { ...found, state: 'error' } : now));
+    }
+  }, [book]);
+
   useEffect(() => {
     if (!searching) return;
-    const abort = new AbortController();
+    let active = true;
     const timer = window.setTimeout(() => {
-      setResult({ query, hits: [], state: 'searching' });
-      searchHadithBook(book, query, abort.signal, hits => {
-        if (!abort.signal.aborted) setResult({ query, hits, state: 'searching' });
-      })
-        .then(() => {
-          if (!abort.signal.aborted) setResult(prev => (prev ? { ...prev, state: 'done' } : prev));
-        })
-        .catch(() => {
-          if (!abort.signal.aborted) setResult(prev => (prev ? { ...prev, state: 'error' } : prev));
-        });
-    }, 350);
+      const empty: SearchResult = { query, places: [], hits: [], state: 'searching' };
+      setResult(empty);
+      searchHadithBook(book, query).then(
+        places => {
+          if (!active) return;
+          if (places) void showMore({ ...empty, places });
+          else setResult({ ...empty, state: 'common' });
+        },
+        () => active && setResult({ ...empty, state: 'error' })
+      );
+    }, 250);
     return () => {
+      active = false;
       window.clearTimeout(timer);
-      abort.abort();
     };
-  }, [book, query, searching]);
+  }, [book, query, searching, showMore, attempt]);
 
   const current = result?.query === query ? result : null;
 
@@ -268,15 +297,13 @@ function BookScreen({
           )}
           {!current?.hits.length && (!current || current.state === 'searching') && <Skeleton rows={3} />}
           <div className="text-sm muted" role="status">
-            {!current || current.state === 'searching'
-              ? current?.hits.length ? t('Searching… {count} found', { count: current.hits.length }) : t('Searching…')
-              : current.state === 'error'
-                ? t('The search stopped because a chapter could not be opened.')
-                : current.hits.length === 0
+            {!current || (current.state === 'searching' && current.places.length === 0)
+              ? t('Searching…')
+              : current.state === 'common'
+                ? t('Nearly every hadith has these words. Add another word.')
+                : current.state !== 'error' && (current.places.length === 0
                   ? t('No matching hadith in this book.')
-                  : current.hits.length >= SEARCH_LIMIT
-                    ? t('First {count} matches. Add a word to narrow it down.', { count: SEARCH_LIMIT })
-                    : t('{count} found', { count: current.hits.length })}
+                  : t('{count} found', { count: num(current.places.length) }))}
           </div>
           <div className="stack-sm">
             {current?.hits.map(({ chapter, hadith }) => (
@@ -292,6 +319,21 @@ function BookScreen({
                 <div className="text-sm muted hadith-snippet">{snippetFor(hadith, query)}</div>
               </button>
             ))}
+            {current?.state === 'error' ? (
+              <Empty
+                action={
+                  <button type="button" className="btn btn-soft" onClick={() => (current.places.length ? void showMore(current) : setAttempt(n => n + 1))}>
+                    <RotateCw size={16} /> {t('Try again')}
+                  </button>
+                }
+              >
+                {t('The search needs internet. Connect and try again.')}
+              </Empty>
+            ) : current && current.hits.length > 0 && current.hits.length < current.places.length && (
+              <button type="button" className="btn btn-outline" disabled={current.state === 'searching'} onClick={() => void showMore(current)}>
+                {current.state === 'searching' ? t('Loading…') : t('Show more')}
+              </button>
+            )}
           </div>
         </>
       ) : (
@@ -307,6 +349,9 @@ function BookScreen({
             top={topRef}
             onPage={listPage => onKeep({ listPage })}
           />
+          <div className="card">
+            <OfflineButton name={bookDownload(book.id)} files={bookFiles(book)} title={t('Download the whole book')} size={t('{mb} MB', { mb: digits(book.mb) })} />
+          </div>
         </>
       )}
     </div>
@@ -352,48 +397,53 @@ function ChapterReader({
   onToast
 }: HadithScreenProps & { book: HadithBook; chapter: HadithChapter }) {
   const target = view?.target;
-  const [list, setList] = useState<Hadith[] | null>(null);
-  const [failed, setFailed] = useState(false);
+  // Only a window of the chapter is on the page: some chapters have hundreds of long hadiths.
+  // null = still looking for the place of the target
+  const [range, setRange] = useState(target ? null : { from: 0, to: PAGE });
+  const [lost, setLost] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  // Only a window of the chapter is on the page: some chapters have hundreds of long hadiths
-  const [range, setRange] = useState({ from: 0, to: PAGE });
   const moreRef = useRef<HTMLDivElement>(null);
   const targetRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
+    if (!target) return;
     let mounted = true;
-    loadHadithChapter(book.id, chapter.id)
-      .then(items => {
-        if (!mounted) return;
-        const at = target ? Math.max(0, items.findIndex(h => hadithKey(h) === target)) : 0;
-        setRange({ from: at, to: at + PAGE });
-        setList(items);
-      })
-      .catch(() => {
-        if (mounted) setFailed(true);
-      });
+    findHadith(book.id, chapter.id, target).then(
+      at => mounted && setRange({ from: at, to: at + PAGE }),
+      () => mounted && setLost(true)
+    );
     return () => {
       mounted = false;
     };
   }, [book.id, chapter.id, target, attempt]);
 
-  useEffect(() => {
-    if (list && target) targetRef.current?.scrollIntoView({ block: 'start' });
-  }, [list, target]);
+  const { from, to } = range ?? { from: -1, to: 0 };
+  const total = chapter.count;
+  const { at, failed, retry } = useParts<Hadith>(total, HADITH_PART, from, to, part => loadHadithPart(book.id, chapter.id, part));
+  const rows = Array.from({ length: Math.max(0, Math.min(to, total) - from) }, (_, i) => at(from + i));
+  const missing = rows.includes(undefined);
+  const opened = !!range && !!at(from);
 
-  const hasMore = !!list && range.to < list.length;
+  const wentTo = useRef(false);
+  useEffect(() => {
+    if (!opened || !target || wentTo.current) return;
+    wentTo.current = true;
+    targetRef.current?.scrollIntoView({ block: 'start' });
+  }, [opened, target]);
+
+  const hasMore = !!range && to < total;
   useEffect(() => {
     const el = moreRef.current;
-    if (!el || !hasMore) return;
+    if (!el || !hasMore || missing) return;
     const observer = new IntersectionObserver(
       entries => {
-        if (entries.some(e => e.isIntersecting)) setRange(r => ({ ...r, to: r.to + PAGE }));
+        if (entries.some(e => e.isIntersecting)) setRange(r => r && { ...r, to: r.to + HADITH_PART });
       },
-      { rootMargin: '1200px' }
+      { rootMargin: '1800px' }
     );
     observer.observe(el);
     return () => observer.disconnect();
-  }, [hasMore, range.to]);
+  }, [hasMore, missing, to]);
 
   const position = book.chapters.indexOf(chapter);
   const next = book.chapters[position + 1];
@@ -432,15 +482,16 @@ function ChapterReader({
 
       <ReadingOptions settings={settings} onUpdateSettings={onUpdateSettings} />
 
-      {failed ? (
+      {(failed || lost) && !opened ? (
         <Empty
           action={
             <button
               type="button"
               className="btn btn-soft"
               onClick={() => {
-                setFailed(false);
+                setLost(false);
                 setAttempt(n => n + 1);
+                retry();
               }}
             >
               <RotateCw size={16} /> {t('Try again')}
@@ -449,16 +500,17 @@ function ChapterReader({
         >
           {t('This chapter could not be opened. Check your internet and try again.')}
         </Empty>
-      ) : !list ? (
+      ) : !opened ? (
         <Skeleton rows={3} height={200} />
       ) : (
         <div className="stack-sm">
-          {range.from > 0 && (
-            <button className="btn btn-outline" onClick={() => setRange(r => ({ ...r, from: Math.max(0, r.from - PAGE) }))}>
+          {from > 0 && (
+            <button className="btn btn-outline" onClick={() => setRange(r => r && { ...r, from: Math.max(0, r.from - PAGE) })}>
               {t('Show earlier hadiths')}
             </button>
           )}
-          {list.slice(range.from, range.to).map(h => {
+          {rows.map((h, i) => {
+            if (!h) return failed ? null : <span key={`wait-${from + i}`} className="skeleton" style={{ height: 200 }} />;
             const key = hadithKey(h);
             return (
               <HadithCard
@@ -476,7 +528,11 @@ function ChapterReader({
               />
             );
           })}
-          {hasMore ? (
+          {failed && missing ? (
+            <Empty action={<button type="button" className="btn btn-soft" onClick={retry}><RotateCw size={16} /> {t('Try again')}</button>}>
+              {t('The next hadiths could not be opened. Check your internet and try again.')}
+            </Empty>
+          ) : hasMore ? (
             <div ref={moreRef}><Skeleton rows={1} height={180} /></div>
           ) : (
             next && (

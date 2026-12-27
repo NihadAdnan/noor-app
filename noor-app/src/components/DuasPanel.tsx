@@ -4,6 +4,7 @@ import {
   BookmarkCheck,
   BookOpen,
   Car,
+  ChevronDown,
   ChevronRight,
   CloudRain,
   Copy,
@@ -78,6 +79,9 @@ interface DuasPanelProps {
 export function DuasPanel({ settings, view, onViewChange, search: query, onSearch, onUpdateSettings, onOpenHadith, onToast, tracker, onLogIn }: DuasPanelProps) {
   const [saved, setSaved] = useState<string[]>(loadSaved);
   const [suggested] = useState(() => duaForNow(new Date()));
+  const [showSuggested, setShowSuggested] = useState(false);
+  /** The dua whose button was tapped without an account */
+  const [asked, setAsked] = useState<string | null>(null);
 
   useEffect(() => {
     try { localStorage.setItem(SAVED_KEY, JSON.stringify(saved)); } catch { /* ignore */ }
@@ -114,11 +118,10 @@ export function DuasPanel({ settings, view, onViewChange, search: query, onSearc
         if (tracker) {
           feedback('mark');
           tracker.change(tracker.today, `dua:${d.id}`, n => n + 1);
-        } else {
-          onToast(t('Log in to track the duas you read'));
-          onLogIn();
-        }
+        } else setAsked(d.id);
       }}
+      askLogIn={asked === d.id && !tracker}
+      onLogIn={onLogIn}
     />
   );
 
@@ -150,7 +153,7 @@ export function DuasPanel({ settings, view, onViewChange, search: query, onSearc
 
   return (
     <div className="stack-md">
-      <SearchField value={query} onChange={onSearch} placeholder={t('Search: travel, worry, ঘুম…')} label={t('Search duas')} />
+      <SearchField value={query} onChange={onSearch} placeholder={t('Search: travel, worry, sleep…')} label={t('Search duas')} />
 
       {q ? (
         <>
@@ -160,18 +163,14 @@ export function DuasPanel({ settings, view, onViewChange, search: query, onSearc
         </>
       ) : (
         <>
-          <section className="hero-card dua-hero">
-            <div className="hero-content">
-              <div style={{ fontSize: 12, opacity: 0.85 }}>{t('A dua for now • {title}', { title: tr(suggested.title) })}</div>
-              <p className="font-arabic dua-hero-arabic" lang="ar">{suggested.arabic}</p>
-              <p style={{ margin: 0, fontSize: 14, lineHeight: 1.6, opacity: 0.94 }}>
-                {settings.translationLang === 'bn' ? suggested.bangla : suggested.english}
-              </p>
-              <button type="button" className="dua-hero-link" onClick={() => onViewChange(suggested.category)}>
-                {reference(suggested.reference)} <ChevronRight size={15} />
-              </button>
-            </div>
-          </section>
+          <button type="button" className="hero-card dua-hero" aria-expanded={showSuggested} onClick={() => setShowSuggested(v => !v)}>
+            <span className="hero-content">
+              <span className="dua-hero-kind">{t('A dua for now')}</span>
+              <span className="dua-hero-title">{tr(suggested.title)}</span>
+            </span>
+            <ChevronDown size={20} aria-hidden="true" />
+          </button>
+          {showSuggested && card(suggested)}
 
           <div className="dua-grid">
             {CATEGORIES.map(({ id, name, hint, icon: Icon }) => (
@@ -208,9 +207,12 @@ interface DuaCardProps {
   onOpenHadith: (view: HadithView) => void;
   readToday: number;
   onRead: () => void;
+  /** Offers to log in, on the spot */
+  askLogIn: boolean;
+  onLogIn: () => void;
 }
 
-function DuaCard({ dua: d, settings, isSaved, onCopy, onToggleSaved, onOpenHadith, readToday, onRead }: DuaCardProps) {
+function DuaCard({ dua: d, settings, isSaved, onCopy, onToggleSaved, onOpenHadith, readToday, onRead, askLogIn, onLogIn }: DuaCardProps) {
   const lang = settings.translationLang;
   const title = tr(d.title);
   return (
@@ -248,6 +250,12 @@ function DuaCard({ dua: d, settings, isSaved, onCopy, onToggleSaved, onOpenHadit
           </>
         )}
       </button>
+      {askLogIn && (
+        <div className="dua-ask" role="status">
+          <p>{t('The tracker can remember which duas you read each day. It needs a free account.')}</p>
+          <button type="button" className="btn btn-primary btn-sm" onClick={onLogIn}>{t('Log in')}</button>
+        </div>
+      )}
       <footer className="dua-ref text-xs muted">
         <span>{reference(d.reference)}{d.grade && ` • ${gradeName(d.grade)}`}</span>
         {d.hadith && (

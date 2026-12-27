@@ -30,6 +30,10 @@ export function LanguageChoice() {
           <span lang="bn">আপনার ভাষা বেছে নিন</span>
           <span lang="en">Choose your language</span>
         </h1>
+        <p className="lang-later">
+          <span lang="bn">পরে “আরও” পাতা থেকে বদলাতে পারবেন।</span>
+          <span lang="en">You can change it later under More.</span>
+        </p>
         <div className="lang-options">
           {LANGUAGES.map(({ id, name, hint }) => (
             <button
@@ -50,10 +54,6 @@ export function LanguageChoice() {
             </button>
           ))}
         </div>
-        <p className="lang-later">
-          <span lang="bn">পরে “আরও” পাতা থেকে বদলাতে পারবেন।</span>
-          <span lang="en">You can change it later under More.</span>
-        </p>
       </div>
     </main>
   );

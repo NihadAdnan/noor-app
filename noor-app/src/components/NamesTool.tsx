@@ -122,7 +122,7 @@ export function NamesTool({ settings }: { settings: AppSettings }) {
                   <span className="font-arabic name-arabic" lang="ar">{n.arabic}</span>
                   <span className="fw-700 text-sm">{isBangla() ? NAMES_BN[n.number - 1] : n.transliteration}</span>
                   {!isBangla() && <span className="text-xs muted">{n.meaning}</span>}
-                  <span className="text-xs muted" lang="bn">{n.bangla}</span>
+                  {isBangla() && <span className="text-xs muted" lang="bn">{n.bangla}</span>}
                 </button>
                 {isOpen && (
                   <NameDetail name={n} settings={settings} isLearned={isLearned} onToggleLearned={() => toggleLearned(n.number)} />
@@ -171,7 +171,7 @@ function NameDetail({ name, settings, isLearned, onToggleLearned }: NameDetailPr
       <div className="row-between" style={{ flexWrap: 'wrap' }}>
         <div>
           <div className="fw-700">{title} <span className="font-arabic" style={{ color: 'var(--primary)', fontSize: 20 }}>{name.arabic}</span></div>
-          <div className="text-sm muted">{isBangla() ? name.bangla : `${name.meaning} • ${name.bangla}`}</div>
+          <div className="text-sm muted">{isBangla() ? name.bangla : name.meaning}</div>
         </div>
         <button className={`btn ${isLearned ? 'btn-soft' : 'btn-primary'}`} aria-pressed={isLearned} onClick={onToggleLearned}>
           <Check size={15} /> {isLearned ? t('Learned') : t('Mark as learned')}

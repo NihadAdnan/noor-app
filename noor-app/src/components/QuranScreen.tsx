@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { BookmarkCheck } from 'lucide-react';
+import { BookmarkCheck, ChevronRight } from 'lucide-react';
 import { SURAHS_BN } from '../i18n/bnData';
-import { digits, latin, surahMeaning, surahName, t } from '../lib/i18n';
+import { digits, latin, reference, surahMeaning, surahName, t } from '../lib/i18n';
 import { fetchSurahIndex, surahMeta } from '../lib/quranApi';
 import { useListPageSize } from '../lib/useListPageSize';
 import type { OpenSurah } from '../lib/usePlace';
@@ -13,6 +13,11 @@ import { Empty, SearchField, Skeleton } from './ui';
 
 type SurahFilter = 'all' | 'meccan' | 'medinan' | 'bookmarks';
 
+export interface SavedAyah {
+  surah: number;
+  ayah: number;
+}
+
 interface QuranScreenProps {
   /** The open surah; null = the list */
   reading: OpenSurah | null;
@@ -20,7 +25,12 @@ interface QuranScreenProps {
   /** Another surah in place of the open one */
   onReplace: (surah: OpenSurah) => void;
   onBack: () => void;
-  recitation: { surah: number; state: Recitation } | null;
+  recitation: { surah: number; ayah: number; state: Recitation } | null;
+  savedAyahs: SavedAyah[];
+  onToggleAyah: (surah: number, ayah: number) => void;
+  onPlayAyah: (surah: number, surahName: string, ayah: number) => void;
+  onQuiet: () => void;
+  onToast: (msg: string) => void;
   settings: AppSettings;
   bookmarks: number[];
   lastRead: { surahNumber: number; name: string; ayah?: number } | null;
@@ -37,6 +47,11 @@ export function QuranScreen({
   onReplace,
   onBack,
   recitation,
+  savedAyahs,
+  onToggleAyah,
+  onPlayAyah,
+  onQuiet,
+  onToast,
   settings,
   bookmarks,
   lastRead,
@@ -94,10 +109,16 @@ export function QuranScreen({
         settings={settings}
         isSaved={bookmarks.includes(active.number)}
         recitation={recitation?.surah === active.number ? recitation.state : null}
+        playingAyah={recitation?.surah === active.number ? recitation.ayah || null : null}
+        savedAyahs={savedAyahs.filter(s => s.surah === active.number).map(s => s.ayah)}
+        onPlayAyah={ayah => onPlayAyah(active.number, active.englishName, ayah)}
+        onToggleAyah={ayah => onToggleAyah(active.number, ayah)}
+        onToast={onToast}
         onBack={onBack}
         onOpenSurah={number => onReplace({ number })}
         onToggleSaved={() => onToggleBookmark(active.number)}
         onRead={ayah => onUpdateLastRead(active.number, active.englishName, ayah)}
+        onQuiet={onQuiet}
         onListen={() => onPlaySurah(active.number, active.englishName)}
         onChangeReciter={onChangeReciter}
         onUpdateSettings={onUpdateSettings}
@@ -123,6 +144,7 @@ export function QuranScreen({
   const current = Math.min(page ?? Math.floor(Math.max(0, lastReadAt) / pageSize), lastPage);
   const shown = query ? filtered : filtered.slice(current * pageSize, (current + 1) * pageSize);
 
+  const savedCount = bookmarks.length + savedAyahs.length;
   const lastAyah = lastRead?.ayah ?? 1;
   const lastReadMeta = lastRead ? surahs.find(s => s.number === lastRead.surahNumber) : surahs[0];
 
@@ -131,7 +153,7 @@ export function QuranScreen({
       <PageTop
         art="quran"
         title={t('Al-Quran')}
-        sub={isOffline ? t('Offline starter library (connect to load all 114 Surahs)') : t('{count} Surahs • Arabic, English & Bangla', { count: surahs.length })}
+        sub={isOffline ? t('Offline starter library (connect to load all 114 Surahs)') : t('{count} surahs with translation', { count: surahs.length })}
       />
 
       {/* Continue Reading Banner */}
@@ -158,7 +180,7 @@ export function QuranScreen({
       <SearchField value={search} onChange={setSearch} placeholder={t('Name, meaning or number…')} label={t('Search surahs')} />
 
       <div className="segmented list-top" ref={topRef}>
-        {([['all', t('All')], ['meccan', t('Meccan')], ['medinan', t('Medinan')], ['bookmarks', bookmarks.length ? t('Saved {count}', { count: bookmarks.length }) : t('Saved')]] as Array<[SurahFilter, string]>).map(([id, label]) => (
+        {([['all', t('All')], ['meccan', t('Meccan')], ['medinan', t('Medinan')], ['bookmarks', savedCount ? t('Saved {count}', { count: savedCount }) : t('Saved')]] as Array<[SurahFilter, string]>).map(([id, label]) => (
           <button
             key={id}
             className={subTab === id ? 'active' : ''}
@@ -173,11 +195,26 @@ export function QuranScreen({
         ))}
       </div>
 
+      {subTab === 'bookmarks' && !query && savedAyahs.length > 0 && (
+        <div className="grid-2">
+          {savedAyahs.map(s => {
+            const meta = surahMeta(s.surah);
+            return meta && (
+              <button type="button" key={`${s.surah}:${s.ayah}`} className="card row-between saved-ayah" onClick={() => onOpen({ number: s.surah, ayah: s.ayah, peek: true })}>
+                <BookmarkCheck size={18} color="var(--gold)" aria-hidden="true" />
+                <span className="fw-600">{reference(`${meta.englishName} ${s.surah}:${s.ayah}`)}</span>
+                <ChevronRight size={18} color="var(--text-muted)" aria-hidden="true" />
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       {loadingIndex ? (
         <Skeleton rows={6} className="grid-2" />
       ) : filtered.length === 0 ? (
         subTab === 'bookmarks' && !query ? (
-          <Empty>{t('Open a surah and tap Save to keep it here.')}</Empty>
+          savedAyahs.length === 0 && <Empty>{t('Save a surah, or an ayah in it, to keep it here.')}</Empty>
         ) : (
           <Empty action={<button type="button" className="btn btn-soft" onClick={() => { setSearch(''); setSubTab('all'); }}>{t('Show all surahs')}</button>}>
             {t('No matching Surahs found.')}

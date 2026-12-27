@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { ArrowRight, BookOpen, HandHeart, ListChecks, Loader2, RotateCw } from 'lucide-react';
+import { BookOpen, HandHeart, ListChecks, Loader2, RotateCw } from 'lucide-react';
 import {
   loadLoginOptions, logInWithCode, loginExpired, savedLoginOptions, sendLoginCode, startBrowserLogin,
   type BrowserProvider, type CodeChannel, type LoginOptions
@@ -30,10 +30,11 @@ const PROVIDERS: Array<{ id: BrowserProvider; name: string; logo: ReactNode }> =
 interface LoginPanelProps {
   /** A login that is coming back from the browser right now */
   finishing: boolean;
+  onBack?: () => void;
 }
 
 /** The login page of the tracker. */
-export function LoginPanel({ finishing }: LoginPanelProps) {
+export function LoginPanel({ finishing, onBack }: LoginPanelProps) {
   const [options, setOptions] = useState<LoginOptions | null>(savedLoginOptions);
   const [loading, setLoading] = useState(true);
   const [slow, setSlow] = useState(false);
@@ -114,7 +115,7 @@ export function LoginPanel({ finishing }: LoginPanelProps) {
 
   return (
     <div className="login">
-      <PageTop art="tracker" title={t('Your day with Allah, one tap at a time')}>
+      <PageTop art="tracker" title={t('Your day with Allah, one tap at a time')} onBack={onBack}>
         <PrayerStars isLit={() => true} />
       </PageTop>
 
@@ -205,8 +206,8 @@ export function LoginPanel({ finishing }: LoginPanelProps) {
                         value={contact}
                         onChange={e => setContact(latin(e.target.value))}
                       />
-                      <button className="btn btn-primary" disabled={contact.trim().length < 5 || busy !== null} aria-label={t('Send me a code')}>
-                        {busy === 'code' ? <Loader2 size={18} className="spin" /> : <ArrowRight size={18} />}
+                      <button className="btn btn-primary" disabled={contact.trim().length < 5 || busy !== null} aria-busy={busy === 'code'}>
+                        {busy === 'code' && <Loader2 size={18} className="spin" />} {t('Send me a code')}
                       </button>
                     </form>
                   </>

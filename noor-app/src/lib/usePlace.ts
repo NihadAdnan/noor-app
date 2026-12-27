@@ -92,5 +92,8 @@ export function usePlace(first: TabId) {
     return () => cancelAnimationFrame(frame);
   }, [y, moves]);
 
-  return { place: state.place, atHome: state.trail.length === 0 && state.place.tab === 'today', open, replace, keep, openTab, back };
+  return { place: state.place, atHome: state.trail.length === 0 && state.place.tab === 'today',
+    /** The tab this way began in */
+    from: state.trail[0]?.place.tab ?? null,
+    open, replace, keep, openTab, back };
 }

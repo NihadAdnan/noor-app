@@ -1,5 +1,5 @@
 // Draws the artwork at the top of the pages: node scripts/page-art/build.mjs
-// Every page gets a phone file and a wide one. words.json holds the calligraphy as outlines
+// Every page gets a wide file; Today, the tallest, also a smaller one for phones. words.json holds the calligraphy as outlines
 // (Amiri, Aref Ruqaa, Gulzar, Noto Nastaliq Urdu, Rakkas, Reem Kufi and Ruwudu, all SIL Open Font License).
 import fs from 'node:fs';
 import { PAGES } from './pages.mjs';
@@ -32,7 +32,7 @@ const oneColour = (svg, page) =>
 
 fs.mkdirSync(OUT, { recursive: true });
 for (const [page, { H, art }] of Object.entries(PAGES)) {
-  for (const [name, W] of [[page, 440], [`${page}-wide`, 1700]]) {
+  for (const [name, W] of [...(page === 'today' ? [[page, 440]] : []), [`${page}-wide`, 1700]]) {
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="${(390 - W) / 2} 0 ${W} ${H}">${oneColour(art(W), page)}</svg>`;
     if (/undefined|NaN/.test(svg)) throw new Error(`${name}: broken drawing`);
     fs.writeFileSync(new URL(`${name}.svg`, OUT), svg);

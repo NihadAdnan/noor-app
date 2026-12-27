@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ExternalLink, Footprints, RefreshCw } from 'lucide-react';
-import { digits, isBangla, t } from '../lib/i18n';
+import { digits, t } from '../lib/i18n';
 import { fetchNearbyMosques, formatDistance, formatWalkingLabel, mosqueName } from '../lib/mosqueApi';
 import type { GpsPosition, MosqueItem } from '../types';
-import { MosqueArtwork } from './MosqueArtwork';
 import { PageTop } from './PageTop';
 import { Skeleton } from './ui';
 
@@ -116,7 +115,7 @@ export function MosquesScreen({
       )}
 
       {isBusy && !hasList ? (
-        <Skeleton rows={4} height={230} className="grid-2" />
+        <Skeleton rows={5} height={92} />
       ) : gpsStatus === 'error' && !hasList ? (
         <div className="card stack-sm" style={{ padding: 28, textAlign: 'center', alignItems: 'center' }}>
           <div className="text-sm" style={{ color: 'var(--danger)' }}>
@@ -170,76 +169,30 @@ export function MosquesScreen({
         </div>
       ) : (
         <div className="stack-md">
-          <div className="grid-2" style={{ gap: 16 }}>
-            {mosques.map((m, idx) => {
-              const walkKm = m.walkingDistanceKm ?? m.distanceKm;
-              return (
-                <article
-                  key={m.id}
-                  className={`card mosque-card mosque-card-delay-${idx % 5}`}
-                  style={{ display: 'flex', flexDirection: 'column' }}
+          <ol className="card mosque-list">
+            {mosques.map((m, idx) => (
+              <li key={m.id}>
+                <span className="mosque-rank tabular-nums" aria-hidden="true">{digits(idx + 1)}</span>
+                <div className="mosque-text">
+                  <h2 dir="auto">{mosqueName(m)}</h2>
+                  {m.address && <p>{m.address}</p>}
+                  <p className="mosque-walk tabular-nums">
+                    <strong>{formatDistance(m.walkingDistanceKm ?? m.distanceKm)}</strong> • {m.isEstimatedWalk ? '~' : ''}{formatWalkingLabel(m)}
+                    {' '}{idx === 0 && <span className="mosque-nearest">{t('Nearest')}</span>}
+                  </p>
+                </div>
+                <a
+                  href={`https://www.google.com/maps/dir/?api=1&destination=${m.lat},${m.lng}&travelmode=walking`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn btn-soft"
+                  aria-label={t('Walking directions to {name}', { name: mosqueName(m) })}
                 >
-                  <div style={{ position: 'relative' }}>
-                    <MosqueArtwork index={idx} name={m.name} imageUrl={m.imageUrl} />
-                    <span
-                      className="tabular-nums"
-                      style={{
-                        position: 'absolute',
-                        top: 10,
-                        left: 10,
-                        padding: '4px 10px',
-                        borderRadius: 999,
-                        fontSize: 11,
-                        fontWeight: 700,
-                        background: idx === 0 ? 'rgba(65, 78, 158, 0.94)' : 'rgba(14, 17, 32, 0.72)',
-                        color: '#FFFFFF',
-                        border: '1px solid rgba(255,255,255,0.22)'
-                      }}
-                    >
-                      {idx === 0 ? (
-                        <span className="nearest-beacon">
-                          <span className="nearest-beacon-dot" />
-                          {t('Nearest')}
-                        </span>
-                      ) : (
-                        digits(idx + 1)
-                      )}
-                    </span>
-                  </div>
-
-                  <div style={{ padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 10, flex: 1 }}>
-                    <div>
-                      <h2 className="fw-700" style={{ margin: 0, fontSize: 15, lineHeight: 1.35 }}>{mosqueName(m)}</h2>
-                      {m.nameBn && <div className="text-xs muted" style={{ marginTop: 2 }}>{isBangla() ? m.name : m.nameBn}</div>}
-                      {m.address && <div className="text-xs muted" style={{ marginTop: 4 }}>{m.address}</div>}
-                    </div>
-
-                    <div className="row-between" style={{ marginTop: 'auto', paddingTop: 10, borderTop: '1px solid var(--border-subtle)', gap: 8 }}>
-                      <div className="row" style={{ gap: 6 }}>
-                        <Footprints size={15} color={idx === 0 ? 'var(--primary)' : 'var(--gold)'} />
-                        <span className="text-xs tabular-nums fw-700" style={{ color: idx === 0 ? 'var(--primary)' : 'var(--text)' }}>
-                          {formatDistance(walkKm)}
-                        </span>
-                        <span className="text-xs muted tabular-nums">
-                          • {m.isEstimatedWalk ? '~' : ''}{formatWalkingLabel(m)}
-                        </span>
-                      </div>
-                      <a
-                        href={`https://www.google.com/maps/dir/?api=1&destination=${m.lat},${m.lng}&travelmode=walking`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="btn btn-primary"
-                        style={{ textDecoration: 'none', flexShrink: 0 }}
-                        aria-label={t('Walking directions to {name}', { name: mosqueName(m) })}
-                      >
-                        {t('Directions')}
-                      </a>
-                    </div>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
+                  <Footprints size={16} aria-hidden="true" /> {t('Directions')}
+                </a>
+              </li>
+            ))}
+          </ol>
 
           <div style={{ display: 'flex', justifyContent: 'center', paddingTop: 4 }}>
             <a

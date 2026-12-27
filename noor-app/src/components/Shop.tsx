@@ -157,6 +157,7 @@ export function ShopPromo({
         {pick?.image ? <img src={pick.image} alt="" loading="lazy" /> : <Icon size={22} />}
       </span>
       <span style={{ minWidth: 0, flex: 1, textAlign: 'left' }}>
+        <span className="text-xs muted" style={{ display: 'block' }}>{t('From our shop')}</span>
         <span className="fw-700 text-sm" style={{ display: 'block' }}>{title}</span>
         <span className="text-xs muted" style={{ display: 'block' }}>
           {subtitle}

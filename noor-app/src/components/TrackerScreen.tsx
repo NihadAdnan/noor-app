@@ -17,6 +17,8 @@ import { BackTitle } from './ui';
 export type TrackerView = 'customise' | 'account';
 
 interface TrackerScreenProps {
+  /** Back to the page it was opened from; not there when it was opened from the menu */
+  onBack?: () => void;
   account: Account | null;
   tracker: Tracker;
   finishingLogin: boolean;
@@ -30,7 +32,7 @@ interface TrackerScreenProps {
 }
 
 export function TrackerScreen(props: TrackerScreenProps) {
-  if (!props.account) return <LoginPanel finishing={props.finishingLogin} />;
+  if (!props.account) return <LoginPanel finishing={props.finishingLogin} onBack={props.onBack} />;
   if (props.view === 'customise') return <Customise tracker={props.tracker} onBack={() => props.onViewChange(null)} />;
   if (props.view === 'account') return <AccountPage {...props} account={props.account} />;
   return <Day {...props} account={props.account} />;
@@ -69,7 +71,7 @@ function useCountUp(target: number): number {
 
 /* ---------------------------------------------------------------- day */
 
-function Day({ account, tracker, onViewChange, isAhead, onOpenTasbih, onOpenDuas }: TrackerScreenProps & { account: Account }) {
+function Day({ onBack, account, tracker, onViewChange, isAhead, onOpenTasbih, onOpenDuas }: TrackerScreenProps & { account: Account }) {
   const { today } = tracker;
   const [picked, setPicked] = useState<string | null>(null);
   const day = picked ?? today;
@@ -119,6 +121,7 @@ function Day({ account, tracker, onViewChange, isAhead, onOpenTasbih, onOpenDuas
       <PageTop
         art="tracker"
         title={isToday ? t('My tracker') : dayName(day, 'long')}
+        onBack={onBack}
         sub={isToday ? t('{date} • new page at Fajr', { date: `${dayName(day, 'long')}, ${dateName(day)}` }) : dateName(day)}
         action={
           <button type="button" className="tracker-avatar" onClick={() => onViewChange('account')} aria-label={t('My account')}>

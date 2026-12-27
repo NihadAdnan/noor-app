@@ -44,8 +44,8 @@ export function TasbihPanel({ tasbih, onOpenHadith }: TasbihPanelProps) {
 
       <section className="card tasbih-counter">
         <div className="font-arabic tasbih-arabic" lang="ar">{preset.arabic}</div>
-        <div className="fw-700" style={{ fontSize: 16, marginTop: 4 }}>{tr(preset.label)}</div>
-        <div className="text-sm muted" style={{ marginTop: 2 }}>{isBangla() ? preset.banglaMeaning : `${preset.meaning} • ${preset.banglaMeaning}`}</div>
+        <div className="fw-700 tasbih-name">{tr(preset.label)}</div>
+        <div className="text-sm muted tasbih-meaning">{isBangla() ? preset.banglaMeaning : preset.meaning}</div>
 
         <TasbihRing progress={tasbih.progress} label={t('Count {label}, now {count}', { label: tr(preset.label), count })} onTap={tasbih.tap}>
           <span className="tasbih-count tabular-nums">{digits(count)}</span>
