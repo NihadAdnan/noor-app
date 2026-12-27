@@ -54,12 +54,12 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
 
         // Keep content clear of status bar, camera cutout, and navigation bar on Android 15/16+
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
-        getWindow().setStatusBarColor(Color.parseColor("#262F6B"));
-        getWindow().setNavigationBarColor(Color.parseColor("#0E1120"));
+        getWindow().setStatusBarColor(Color.parseColor("#080D22"));
+        getWindow().setNavigationBarColor(Color.parseColor("#121A3A"));
 
         View rootView = findViewById(android.R.id.content);
         if (rootView != null) {
-            rootView.setBackgroundColor(Color.parseColor("#262F6B"));
+            rootView.setBackgroundColor(Color.parseColor("#080D22"));
             ViewCompat.setOnApplyWindowInsetsListener(rootView, (view, windowInsets) -> {
                 Insets bars = windowInsets.getInsets(
                     WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()

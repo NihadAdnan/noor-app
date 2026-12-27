@@ -14,6 +14,7 @@ import { fetchSurahDetail } from '../lib/quranApi';
 import { getSunPosition, nextSunAlignment } from '../lib/sun';
 import type { AppSettings, AyahDetail } from '../types';
 import { Capacitor, registerPlugin } from '@capacitor/core';
+import { PageTop } from './PageTop';
 import { ShopPromo } from './Shop';
 
 // Local Android plugin (android/.../NoorCompassPlugin.java)
@@ -264,17 +265,15 @@ export function QiblaScreen({ settings, onOpenLocationModal }: QiblaScreenProps)
 
   return (
     <div className="stack-lg">
-      <div className="page-header" style={{ marginBottom: 0 }}>
-        <div>
-          <h1 className="page-title">{t('Qibla Compass')}</h1>
-          <p className="page-subtitle">
-            {t('{name} → Kaaba, Makkah', { name: tr(settings.location.name) })}
-          </p>
-        </div>
-        <button className="btn btn-outline" onClick={onOpenLocationModal} aria-label={t('Location: {name}. Change it', { name: tr(settings.location.name) })}>
-          <MapPin size={16} /> {tr(settings.location.name)}
-        </button>
-      </div>
+      <PageTop
+        art="qibla"
+        title={t('Qibla Compass')}
+        sub={
+          <button type="button" className="scene-place" onClick={onOpenLocationModal} aria-label={t('Location: {name}. Change it', { name: tr(settings.location.name) })}>
+            <MapPin size={16} aria-hidden="true" /> {t('{name} → Kaaba, Makkah', { name: tr(settings.location.name) })}
+          </button>
+        }
+      />
 
       <div className="qibla-layout">
         <section className="card qibla-dial-card" aria-label={t('Compass')}>

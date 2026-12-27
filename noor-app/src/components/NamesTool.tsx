@@ -72,7 +72,6 @@ export function NamesTool({ settings }: { settings: AppSettings }) {
     <div className="stack-md">
       <section className="hero-card names-hero">
         <div className="hero-content">
-          <div className="font-arabic" style={{ fontSize: 30, lineHeight: 1.5 }}>الْأَسْمَاءُ الْحُسْنَىٰ</div>
           <p>{t('“Allah has ninety-nine Names, one-hundred less one; and he who memorized them all by heart will enter Paradise.”')}</p>
           <div style={{ fontSize: 12, opacity: 0.82 }}>{reference('Sahih al-Bukhari 7392')}</div>
           <div className="names-progress" role="progressbar" aria-label={t('Names learned')} aria-valuemin={0} aria-valuemax={total} aria-valuenow={learned.length}>

@@ -8,12 +8,12 @@ const config: CapacitorConfig = {
     androidScheme: 'https'
   },
   android: {
-    backgroundColor: '#262F6B'
+    backgroundColor: '#080D22'
   },
   plugins: {
     LocalNotifications: {
       smallIcon: 'ic_stat_noor',
-      iconColor: '#414E9E'
+      iconColor: '#26388C'
     }
   }
 };

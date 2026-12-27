@@ -9,10 +9,10 @@ interface MosqueArtworkProps {
 
 const PALETTES = [
   { bgA: '#262F6B', bgB: '#4C5BB0', dome: '#F2EFE6', accent: '#E8C97F', hill: '#1A2150' },
-  { bgA: '#173A5E', bgB: '#2F6A9A', dome: '#EEF2F8', accent: '#E0BE74', hill: '#0F2740' },
-  { bgA: '#43305F', bgB: '#7A5C9A', dome: '#F4F1E8', accent: '#E5C57B', hill: '#2C1F42' },
-  { bgA: '#2B3350', bgB: '#566289', dome: '#F5EFE2', accent: '#D8B467', hill: '#1B2136' },
-  { bgA: '#293D4D', bgB: '#3D5F78', dome: '#EFF3F6', accent: '#E7C87E', hill: '#1A2833' }
+  { bgA: '#1A2560', bgB: '#3A4FA3', dome: '#EEF2F8', accent: '#E0BE74', hill: '#131B4A' },
+  { bgA: '#1F2A66', bgB: '#5060AE', dome: '#F4F1E8', accent: '#E5C57B', hill: '#161E4C' },
+  { bgA: '#18215A', bgB: '#35479A', dome: '#F5EFE2', accent: '#D8B467', hill: '#111843' },
+  { bgA: '#222E70', bgB: '#4658A8', dome: '#EFF3F6', accent: '#E7C87E', hill: '#182052' }
 ];
 
 export function MosqueArtwork({ index, name, imageUrl, compact = false }: MosqueArtworkProps) {

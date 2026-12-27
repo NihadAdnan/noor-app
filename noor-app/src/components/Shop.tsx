@@ -27,7 +27,8 @@ import {
   type ShopProduct
 } from '../lib/shopApi';
 import { digits, t, tr } from '../lib/i18n';
-import { BackTitle, Skeleton } from './ui';
+import { PageTop } from './PageTop';
+import { Skeleton } from './ui';
 
 const CATEGORY_ICONS: Record<string, typeof BookOpen> = {
   mat: Layers,
@@ -173,7 +174,8 @@ export function ShopScreen({ onBack }: { onBack: () => void }) {
 
   return (
     <div className="stack-md">
-      <BackTitle
+      <PageTop
+        art="shop"
         title={t('{name} Shop', { name: tr(feed?.store.name ?? 'Barakah') })}
         sub={tr(feed?.store.tagline ?? 'Islamic essentials, delivered across Bangladesh')}
         onBack={onBack}

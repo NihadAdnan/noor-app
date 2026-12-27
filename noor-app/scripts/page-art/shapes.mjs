@@ -1,0 +1,37 @@
+// Drawing helpers for the page artwork: mandala, arabesque, girih, arches, domes, lanterns, moons.
+const f=n=>+n.toFixed(1),R=(n,g)=>Array.from({length:n},(_,i)=>g(i)).join('');
+export const petal=(r0,r1,w)=>{const d=r1-r0;return`M0 ${f(-r0)}C${f(w)} ${f(-r0-d*.2)} ${f(w)} ${f(-r0-d*.6)} 0 ${f(-r1)}C${f(-w)} ${f(-r0-d*.6)} ${f(-w)} ${f(-r0-d*.2)} 0 ${f(-r0)}Z`};
+export const ogee=(r0,r1,w)=>{const d=r1-r0;return`M${f(-w*.7)} ${f(-r0)}C${f(-w*1.6)} ${f(-r0-d*.5)} ${f(-w*.25)} ${f(-r0-d*.62)} 0 ${f(-r1)}C${f(w*.25)} ${f(-r0-d*.62)} ${f(w*1.6)} ${f(-r0-d*.5)} ${f(w*.7)} ${f(-r0)}`};
+const ring=(n,p,a='',off=0)=>R(n,i=>`<path d="${p}" ${a} transform="rotate(${f(i*360/n+off)})"/>`);
+const dots=(n,r,s,a='',off=0)=>R(n,i=>{const t=(i+off)/n*6.28318;return`<circle cx="${f(Math.sin(t)*r)}" cy="${f(-Math.cos(t)*r)}" r="${s}" ${a}/>`});
+export const defs=(c,c2,c3)=>`<linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c2}"/><stop offset=".55" stop-color="${c}"/><stop offset="1" stop-color="${c3}"/></linearGradient>`;
+// mandala, clear centre of radius r0
+export const mandala=(R1,r0,n=16)=>{const d=R1-r0,a=k=>r0+d*k;return`<g fill="none" stroke="url(#gs)" stroke-width="1.3" stroke-linejoin="round">
+<g opacity=".16" stroke-width="3">${ring(n,ogee(a(.72),R1*1.17,R1*.13),'',180/n)}</g>
+${ring(n,ogee(a(.55),R1,R1*.105),'stroke-width="2"')}${ring(n,petal(a(.6),a(.87),R1*.045),'fill="url(#gs)" fill-opacity=".85" stroke="none"')}
+${ring(n,ogee(a(.5),a(.8),R1*.075),'',180/n)}${dots(n,a(.64),R1*.011,'fill="url(#gs)" stroke="none"',.5)}
+<circle r="${f(a(.5))}" stroke-width="2.4"/><circle r="${f(a(.45))}"/>${dots(n*4,a(.475),1.1,'fill="url(#gs)" stroke="none"')}
+${ring(n*2,petal(a(.2),a(.44),R1*.04))}${ring(n*2,`M0 ${f(-a(.24))}V${f(-a(.37))}`)}${ring(n*2,petal(a(.12),a(.32),R1*.022),'fill="url(#gs)" fill-opacity=".7" stroke="none"',90/n)}
+<circle r="${f(a(.13))}" stroke-width="2"/>${ring(n*3,`M${f(-r0*3.14/n/3)} ${f(-a(.09))}A${f(r0*3.14/n/3)} ${f(r0*3.14/n/3)} 0 0 1 ${f(r0*3.14/n/3)} ${f(-a(.09))}`)}</g>`};
+// arabesque scroll tile
+const spiral=(cx,cy,r,dir,rot)=>{let p='';for(let i=0;i<=30;i++){const t=i/30,a=rot+dir*t*6.28318*1.45,q=r*(1-t*.86);p+=(i?'L':'M')+f(cx+Math.cos(a)*q)+' '+f(cy+Math.sin(a)*q)}return p};
+const leaf=(x,y,a,s)=>`<path transform="translate(${f(x)} ${f(y)}) rotate(${f(a)}) scale(${s})" d="M0 0C5-1 9-5 14-4C12 1 7 4 0 0C3-4 3-8 1-11C-3-7-3-3 0 0Z"/>`;
+const flower=(x,y,s)=>`<g transform="translate(${x} ${y}) scale(${s})">${ring(8,petal(1.5,6,2.1),'stroke="none"')}<circle r="1.6"/></g>`;
+export const arab=(id,c,s=64,fillo=1)=>{const h=s/2,q=h*.93;let l='',fl='',lf='';for(const[x,y,d]of[[h/2,h/2,1],[h*1.5,h/2,-1],[h/2,h*1.5,-1],[h*1.5,h*1.5,1]]){const rot=d>0?0:3.14159;l+=`<path d="${spiral(x,y,q/2*1.08,d,rot)}"/>`;for(const k of[.12,.33,.56,.78]){const a=rot+d*k*6.28318*1.45,w=q/2*1.08*(1-k*.86);lf+=leaf(x+Math.cos(a)*w,y+Math.sin(a)*w,a*57.3+(d>0?20:110),s/64*.5*(1-k*.3))}fl+=flower(x,y,s/64*.62)}
+return`<pattern id="${id}" width="${s}" height="${s}" patternUnits="userSpaceOnUse"><g fill="none" stroke="${c}" stroke-width="1.25" stroke-linecap="round">${l}</g><g fill="${c}" fill-opacity="${fillo}">${lf}${fl}</g></pattern>`};
+const star=(r,q,n=8,o=0)=>R(n*2,i=>{const a=(i*180/n+o)*Math.PI/180,z=i%2?q:r;return(i?'L':'M')+f(Math.sin(a)*z)+' '+f(-Math.cos(a)*z)})+'Z';
+export {star};
+export const girih=(id,c,cells,s=72)=>`<pattern id="${id}" width="${s}" height="${s}" patternUnits="userSpaceOnUse">${[[s/2,s/2],[0,0],[s,0],[0,s],[s,s]].map(([x,y],i)=>`<g transform="translate(${x} ${y})" stroke="${c}" stroke-width="1.3" fill="none"><path d="${star(s*.354,s*.265)}" fill="${cells[i?1:0]}"/><path d="${star(s*.2,s*.105)}" fill="${cells[2]}"/>${R(8,k=>{const a=k*Math.PI/4+Math.PI/8;return`<path d="M${f(Math.sin(a)*s*.108)} ${f(-Math.cos(a)*s*.108)}L${f(Math.sin(a)*s*.268)} ${f(-Math.cos(a)*s*.268)}"/>`})}</g>`).join('')}<g stroke="${c}" stroke-width="1.3">${`<path d="M${s*.354} 0H${s*.646}M0 ${s*.354}V${s*.646}M${s*.354} ${s}H${s*.646}M${s} ${s*.354}V${s*.646}"/>`}</g></pattern>`;
+// cusped ogee arch: centre x, apex y, half width w, bottom b
+export const arch=(x,y,w,b,k=1)=>{const h=[[0,0],[w*.06,17*k,w*.27,24*k,w*.43,33*k],[w*.435,42*k],[w*.66,43*k,w*.76,56*k,w*.77,76*k],[w*.81,78*k],[w*.93,80*k,w,95*k,w,118*k]];
+const r=s=>`C${x+s*h[1][0]} ${y+h[1][1]} ${x+s*h[1][2]} ${y+h[1][3]} ${x+s*h[1][4]} ${y+h[1][5]}L${x+s*h[2][0]} ${y+h[2][1]}C${x+s*h[3][0]} ${y+h[3][1]} ${x+s*h[3][2]} ${y+h[3][3]} ${x+s*h[3][4]} ${y+h[3][5]}L${x+s*h[4][0]} ${y+h[4][1]}C${x+s*h[5][0]} ${y+h[5][1]} ${x+s*h[5][2]} ${y+h[5][3]} ${x+s*h[5][4]} ${y+h[5][5]}V${b}`;
+return{l:`M${x} ${y}${r(-1)}M${x} ${y}${r(1)}`,half:s=>`M${x} ${y}${r(s)}`}};
+const onion=(x,y,w,h)=>`M${f(x-w)} ${f(y)}C${f(x-w*1.32)} ${f(y-h*.45)} ${f(x-w*.5)} ${f(y-h*.72)} ${f(x)} ${f(y-h)}C${f(x+w*.5)} ${f(y-h*.72)} ${f(x+w*1.32)} ${f(y-h*.45)} ${f(x+w)} ${f(y)}Z`;
+export {onion};
+const minaret=(x,b,h,w)=>`<path d="M${x-w} ${b}V${b-h}H${x-w*1.6}V${b-h-4}H${x+w*1.6}V${b-h}H${x+w}V${b}Z"/><path d="M${x-w*.75} ${b-h-4}V${b-h-17}H${x+w*.75}V${b-h-4}Z"/><path d="${onion(x,b-h-17,w*.95,w*3)}"/><path d="M${x-.6} ${b-h-17-w*2.6}V${b-h-26-w*2.6}H${x+.6}V${b-h-17-w*2.6}Z"/>`;
+export const mosque=(x,b,s,fill,win)=>`<g transform="translate(${x} ${b}) scale(${s})"><g fill="${fill}"><path d="${onion(0,-52,30,56)}"/><path d="M-.8-104V-122H.8V-104Z"/><path d="M4.5-124A6 6 0 1 1 1-133A4.8 4.8 0 1 0 4.5-124Z"/><path d="M-31-53H31V-40H-31Z M-62-40H62V0H-62Z"/><path d="${onion(-46,-40,13,25)}${onion(46,-40,13,25)}"/><path d="M-46.5-62V-73H-45.5V-62ZM45.5-62V-73H46.5V-62Z"/>${minaret(-78,0,86,4.4)}${minaret(78,0,86,4.4)}<path d="M-112-20H112V0H-112Z"/><path d="${onion(-98,-20,9,17)}${onion(98,-20,9,17)}"/></g><g fill="${win}">${R(7,i=>`<path d="M${-25+i*8} -43v-4a2 2 0 0 1 4 0v4Z"/>`)}<path d="M-9 0V-17C-9-24-3-26 0-31C3-26 9-24 9-17V0Z"/>${[-48,-30,30,48].map(q=>`<path d="M${q-4} -8V-19C${q-4}-23 ${q-1}-24 ${q}-27C${q+1}-24 ${q+4}-23 ${q+4}-19V-8Z"/>`).join('')}</g></g>`;
+export const sky=(n,h,c,W,seed=7)=>{n=Math.round(n*W/390);let s=seed;const r=()=>(s=(s*16807)%2147483647)/2147483647;return R(n,()=>`<circle cx="${f(195+(r()-.5)*W)}" cy="${f(r()*h)}" r="${f(.4+r()*r()*1.4)}" fill="${c}" opacity="${f(.25+r()*.7)}"/>`)};
+export const crescent=(x,y,r,c)=>`<path d="M${x+r*.62} ${y+r*.78}A${r} ${r} 0 1 1 ${x+r*.1} ${y-r}A${r*.82} ${r*.82} 0 1 0 ${x+r*.62} ${y+r*.78}Z" fill="${c}"/>`;
+export const lantern=(x,len,s,c)=>`<g transform="translate(${x} ${len}) scale(${s})"><path d="M0 ${-len/s}V-44" stroke="${c}" stroke-width="1.3" stroke-dasharray="4 2.4"/><circle r="74" cy="4" fill="url(#glow)"/><g fill="none" stroke="${c}" stroke-width="1.5" stroke-linejoin="round"><circle cy="-40" r="4"/><path d="${onion(0,-14,15,22)}" fill="#3a2014"/><path d="M-19-14H19L22-9H-22Z" fill="#5a3418"/><path d="M-20-9L-16 28H16L20-9Z" fill="url(#flame)"/><path d="M-7-9L-5.5 28M7-9L5.5 28M-19 0Q-13-8-7.3 0Q0-9 7.3 0Q13-8 19 0"/><path d="M-18 28H18L14 35H-14Z" fill="#5a3418"/><path d="M-9 35Q0 48 9 35M0 42V51"/></g><path d="M0 22C-5 17-3 11 0 5C3 11 5 17 0 22Z" fill="#fff6d8"/></g>`;
+export const moon=(x,y,r,p,c,d)=>{/* p 0 new..0.5 full..1 */const k=Math.cos(p*2*Math.PI),w=p<=.5,rx=Math.abs(k)*r;return`<circle cx="${x}" cy="${y}" r="${r}" fill="${d}"/><path d="M${x} ${y-r}A${r} ${r} 0 0 ${w?1:0} ${x} ${y+r}A${f(rx)} ${r} 0 0 ${(k>0)===w?0:1} ${x} ${y-r}Z" fill="${c}"/>`};
+export{R,ring,dots,f};

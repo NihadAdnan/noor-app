@@ -6,6 +6,7 @@ import {
 } from '../lib/account';
 import { latin, t } from '../lib/i18n';
 import { feedback } from '../lib/feedback';
+import { PageTop, PrayerStars } from './PageTop';
 import { BackTitle } from './ui';
 
 // Local builds and test APKs also show the ways to log in that still need their keys (store/README.md)
@@ -24,10 +25,6 @@ const PROVIDERS: Array<{ id: BrowserProvider; name: string; logo: ReactNode }> =
       </svg>
     )
   }
-];
-
-const STARS = [
-  [8, 22, 2], [17, 64, 1.5], [26, 14, 1.5], [35, 40, 2], [44, 74, 1.5], [52, 18, 2], [61, 52, 1.5], [90, 70, 2], [94, 20, 1.5], [72, 80, 1.5]
 ];
 
 interface LoginPanelProps {
@@ -117,22 +114,17 @@ export function LoginPanel({ finishing }: LoginPanelProps) {
 
   return (
     <div className="login">
-      <section className="hero-card login-hero">
-        <div className="login-sky" aria-hidden="true">
-          {STARS.map(([x, y, size], i) => (
-            <span key={i} style={{ left: `${x}%`, top: `${y}%`, width: size * 2, height: size * 2, animationDelay: `${(i % 5) * 0.7}s` }} />
-          ))}
-          <svg className="login-moon" viewBox="0 0 60 60"><path d="M40 6a25 25 0 1 0 14 34A20 20 0 0 1 40 6z" /></svg>
-        </div>
-        <div className="hero-content">
-          <h1>{t('Your day with Allah, one tap at a time')}</h1>
-          <p>{t('A private tracker for salah, Quran, dhikr and duas. Each day starts fresh.')}</p>
-          <ul className="login-points">
-            <li><ListChecks size={16} /> {t('Five daily prayers')}</li>
-            <li><BookOpen size={16} /> {t('Quran and dhikr goals')}</li>
-            <li><HandHeart size={16} /> {t('Duas you read today')}</li>
-          </ul>
-        </div>
+      <PageTop art="tracker" title={t('Your day with Allah, one tap at a time')}>
+        <PrayerStars isLit={() => true} />
+      </PageTop>
+
+      <section className="login-intro">
+        <p>{t('A private tracker for salah, Quran, dhikr and duas. Each day starts fresh.')}</p>
+        <ul className="login-points">
+          <li><ListChecks size={16} /> {t('Five daily prayers')}</li>
+          <li><BookOpen size={16} /> {t('Quran and dhikr goals')}</li>
+          <li><HandHeart size={16} /> {t('Duas you read today')}</li>
+        </ul>
       </section>
 
       <section className="card login-box" aria-busy={finishing || loading}>

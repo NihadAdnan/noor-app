@@ -27,10 +27,10 @@ import { hasLocation } from '../lib/location';
 import { effectiveHijriOffset, formatHijriDate, getUpcomingIslamicEvents } from '../lib/prayerUtils';
 import type { AlertSound, AppSettings, CalcMethodId } from '../types';
 import { startsLabel } from '../lib/islamicEvents';
-import { CalendarTool } from './CalendarTool';
+import { CalendarTool, HijriMonthName } from './CalendarTool';
 import { LanguageSwitch } from './LanguageChoice';
 import { NamesTool } from './NamesTool';
-import { BackTitle } from './ui';
+import { PageTop, type Art } from './PageTop';
 import { ZakatTool } from './ZakatTool';
 
 export type MoreView = 'calendar' | 'zakat' | 'names';
@@ -65,9 +65,9 @@ const ALERT_SOUNDS: Array<{ id: AlertSound; label: TKey; detail: TKey }> = [
 export function MoreScreen(props: MoreScreenProps) {
   const { view, onViewChange } = props;
   const back = () => onViewChange(null);
-  if (view === 'calendar') return <SubPage title={t('Islamic Calendar')} onBack={back}><CalendarTool {...props} /></SubPage>;
-  if (view === 'zakat') return <SubPage title={t('Zakat Calculator')} onBack={back}><ZakatTool {...props} /></SubPage>;
-  if (view === 'names') return <SubPage title={t('99 Names of Allah')} onBack={back}><NamesTool {...props} /></SubPage>;
+  if (view === 'calendar') return <SubPage art="calendar" title={t('Islamic Calendar')} onBack={back} live={<HijriMonthName settings={props.settings} />}><CalendarTool {...props} /></SubPage>;
+  if (view === 'zakat') return <SubPage art="zakat" title={t('Zakat Calculator')} onBack={back}><ZakatTool {...props} /></SubPage>;
+  if (view === 'names') return <SubPage art="names" title={t('99 Names of Allah')} onBack={back}><NamesTool {...props} /></SubPage>;
   return <MoreHome {...props} />;
 }
 
@@ -142,12 +142,7 @@ function MoreHome({
 
   return (
     <div className="stack-lg">
-      <div className="page-header" style={{ marginBottom: 0 }}>
-        <div>
-          <h1 className="page-title">{t('More')}</h1>
-          <p className="page-subtitle">{t('Tools, shop and settings')}</p>
-        </div>
-      </div>
+      <PageTop art="more" title={t('More')} sub={t('Tools, shop and settings')} />
 
       <section>
         <h2 className="settings-heading">{t('Tools')}</h2>
@@ -317,10 +312,10 @@ function MoreHome({
 
 /* ---------------------------------------------------------------- building blocks */
 
-function SubPage({ title, onBack, children }: { title: string; onBack: () => void; children: ReactNode }) {
+function SubPage({ art, title, onBack, live, children }: { art: Art; title: string; onBack: () => void; live?: ReactNode; children: ReactNode }) {
   return (
     <div className="stack-lg">
-      <BackTitle title={title} onBack={onBack} />
+      <PageTop art={art} title={title} onBack={onBack}>{live}</PageTop>
       {children}
     </div>
   );

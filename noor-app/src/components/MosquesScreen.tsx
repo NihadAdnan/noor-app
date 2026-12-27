@@ -4,7 +4,8 @@ import { digits, isBangla, t } from '../lib/i18n';
 import { fetchNearbyMosques, formatDistance, formatWalkingLabel, mosqueName } from '../lib/mosqueApi';
 import type { GpsPosition, MosqueItem } from '../types';
 import { MosqueArtwork } from './MosqueArtwork';
-import { BackTitle, Skeleton } from './ui';
+import { PageTop } from './PageTop';
+import { Skeleton } from './ui';
 
 interface MosquesScreenProps {
   gpsStatus: 'idle' | 'locating' | 'ready' | 'error';
@@ -98,7 +99,8 @@ export function MosquesScreen({
 
   return (
     <div className="stack-md">
-      <BackTitle
+      <PageTop
+        art="mosques"
         title={t('5 Nearest Mosques')}
         sub={subtitle}
         onBack={onBack}

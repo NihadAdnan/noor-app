@@ -24,6 +24,8 @@ export type LocationMode = 'gps' | 'manual';
 export const SETTINGS_KEY = 'noor_settings_v1';
 
 export interface AppSettings {
+  /** The design the theme was chosen in. 2 = midnight blue and gold, where dark is the main look. */
+  look?: number;
   theme: ThemeMode;
   location: CityLocation;
   locationMode: LocationMode;

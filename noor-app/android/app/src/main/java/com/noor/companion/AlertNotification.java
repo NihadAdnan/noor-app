@@ -47,7 +47,7 @@ final class AlertNotification {
 
         Notification.Builder builder = new Notification.Builder(context, alert.optString("channelId"))
             .setSmallIcon(R.drawable.ic_stat_noor)
-            .setColor(Color.parseColor("#414E9E"))
+            .setColor(Color.parseColor("#26388C"))
             .setContentTitle(title)
             .setContentText(text)
             .setCategory(Notification.CATEGORY_REMINDER)

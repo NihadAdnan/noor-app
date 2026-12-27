@@ -21,6 +21,7 @@ import { DhikrScreen } from './components/DhikrScreen';
 import { HadithScreen } from './components/HadithScreen';
 import { MoreScreen } from './components/MoreScreen';
 import { MosquesScreen } from './components/MosquesScreen';
+import { PageTop } from './components/PageTop';
 import { QiblaScreen } from './components/QiblaScreen';
 import { QuranScreen } from './components/QuranScreen';
 import { LocationDialog } from './components/LocationDialog';
@@ -60,7 +61,8 @@ const HADITH_LAST_KEY = 'noor_hadith_last_v1';
 const GPS_OK_KEY = 'noor_gps_ok_v1';
 
 const DEFAULT_SETTINGS: AppSettings = {
-  theme: 'light',
+  look: 2,
+  theme: 'dark',
   location: unsetLocation(PRESET_CITIES[0]),
   locationMode: 'gps',
   hijriOffset: null,
@@ -111,6 +113,11 @@ export default function App() {
   const [settings, setSettings] = useState<AppSettings>(() => {
     const saved = loadJson<Partial<AppSettings>>(SETTINGS_KEY, {});
     const merged: AppSettings = { ...DEFAULT_SETTINGS, ...saved };
+    if (saved.look !== 2) {
+      // The new design is dark first: everyone sees it so once, and can go back to light
+      merged.look = 2;
+      merged.theme = 'dark';
+    }
     if (saved.prayerAlerts && saved.prayerAlerts.zawal === undefined) {
       // Older versions had no forbidden-time alerts: switch them on once, unless all alerts were off
       const on = Object.values(saved.prayerAlerts).some(Boolean);
@@ -191,7 +198,6 @@ export default function App() {
   // Sync theme attribute
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', settings.theme);
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', settings.theme === 'dark' ? '#0E1120' : '#F5F6FB');
   }, [settings.theme]);
 
   useEffect(() => {
@@ -667,7 +673,6 @@ export default function App() {
               className="btn-icon"
               onClick={openShop}
               aria-label={t('Open the Barakah shop')}
-              style={{ color: 'var(--primary)' }}
             >
               <ShoppingBag size={19} />
             </button>
@@ -767,7 +772,7 @@ export default function App() {
                   <QiblaScreen settings={settings} onOpenLocationModal={openLocationModal} />
                 ) : (
                   <div className="stack-lg">
-                    <h1 className="page-title">{t('Qibla Compass')}</h1>
+                    <PageTop art="qibla" title={t('Qibla Compass')} />
                     <LocationSetup
                       gpsStatus={gpsStatus}
                       onUseGps={() => requestFreshGps()}

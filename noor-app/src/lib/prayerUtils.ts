@@ -187,6 +187,9 @@ export function getBearingLabel(deg: number) {
 // Hijri calendar
 // ---------------------------------------------------------------------------
 
+/** For the calligraphy of the calendar */
+export const HIJRI_MONTHS_ARABIC = ['محرم', 'صفر', 'ربيع الأول', 'ربيع الآخر', 'جمادى الأولى', 'جمادى الآخرة', 'رجب', 'شعبان', 'رمضان', 'شوال', 'ذو القعدة', 'ذو الحجة'];
+
 export const HIJRI_MONTHS = [
   'Muharram',
   'Safar',

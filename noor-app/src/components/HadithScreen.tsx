@@ -30,6 +30,7 @@ import {
 import { digits, gradeName, num, t, tr } from '../lib/i18n';
 import { useListPageSize } from '../lib/useListPageSize';
 import type { AppSettings } from '../types';
+import { PageTop } from './PageTop';
 import { Pager } from './Pager';
 import { BackButton, Empty, ReadingOptions, SearchField, Skeleton } from './ui';
 
@@ -76,14 +77,7 @@ function Library({ lastRead, saved, onOpen }: HadithScreenProps) {
 
   return (
     <div className="stack-md">
-      <div className="page-header" style={{ marginBottom: 0 }}>
-        <div>
-          <h1 className="page-title">{t('Hadith')}</h1>
-          <p className="page-subtitle">
-            {t('{count} authentic hadiths • Arabic, English & Bangla', { count: num(HADITH_TOTAL) })}
-          </p>
-        </div>
-      </div>
+      <PageTop art="hadith" title={t('Hadith')} sub={t('{count} authentic hadiths • Arabic, English & Bangla', { count: num(HADITH_TOTAL) })} />
 
       {lastBook && lastChapter && (
         <button

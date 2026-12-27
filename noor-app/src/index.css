@@ -3,26 +3,26 @@
   --font-sans: "Plus Jakarta Sans", "Anek Bangla", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-arabic: "Amiri", "Traditional Arabic", "Geeza Pro", "Noto Naskh Arabic", Georgia, serif;
 
-  /* Midnight Indigo, light */
-  --bg: #F5F6FB;
+  /* Midnight blue and gold, light */
+  --bg: #F6F6FA;
   --bg-subtle: #EAECF5;
   --surface: #FFFFFF;
   --surface-hover: #F9FAFD;
-  --border: #DDE0EE;
-  --border-subtle: #E7E9F4;
-  --text: #1B2038;
-  --text-muted: #5B6280;
-  --text-faint: #646A88;
-  --primary: #414E9E;
-  --primary-hover: #343F85;
-  --primary-soft: #E8EAF7;
+  --border: #DCDFEC;
+  --border-subtle: #E7E9F3;
+  --text: #121A3A;
+  --text-muted: #555D7E;
+  --text-faint: #626A89;
+  --primary: #26388C;
+  --primary-hover: #1B2A70;
+  --primary-soft: #E6E9F6;
   --primary-text: #FFFFFF;
   --gold: #A67C2E;
   /* Gold dark enough for small text */
-  --gold-text: #80591A;
+  --gold-text: #7C5617;
   --gold-soft: #F8F1E1;
-  --hero-a: #262F6B;
-  --hero-b: #4C5BB0;
+  --hero-a: #0E1540;
+  --hero-b: #22307A;
   --danger: #B33F3F;
   --shadow-sm: 0 1px 3px rgba(26, 32, 72, 0.05);
   --shadow-md: 0 6px 20px rgba(26, 32, 72, 0.08);
@@ -33,25 +33,25 @@
 
 [data-theme="dark"] {
   color-scheme: dark;
-  --bg: #0E1120;
-  --bg-subtle: #141829;
-  --surface: #171C30;
-  --surface-hover: #1D233A;
-  --border: #2A3150;
-  --border-subtle: #222843;
-  --text: #ECEEF8;
-  --text-muted: #9CA3C2;
-  --text-faint: #868DB2;
-  --primary: #8E9BEA;
-  --primary-hover: #A3AEF0;
-  --primary-soft: #252C4F;
-  --primary-text: #10142A;
-  --gold: #DDBB74;
-  --gold-text: #DDBB74;
-  --gold-soft: #2B2618;
-  --hero-a: #252D62;
-  --hero-b: #3D4A92;
-  --danger: #E06B6B;
+  --bg: #080D22;
+  --bg-subtle: #0D142E;
+  --surface: #121A3A;
+  --surface-hover: #1A2347;
+  --border: #2E3A6E;
+  --border-subtle: #222C57;
+  --text: #FBF9F4;
+  --text-muted: #B4B7CB;
+  --text-faint: #9FA4C0;
+  --primary: #E6BE70;
+  --primary-hover: #EFD091;
+  --primary-soft: #273262;
+  --primary-text: #080D22;
+  --gold: #E6BE70;
+  --gold-text: #EBCF96;
+  --gold-soft: #272C48;
+  --hero-a: #0E1530;
+  --hero-b: #202C62;
+  --danger: #FF9E96;
   --shadow-sm: 0 2px 6px rgba(0, 0, 0, 0.22);
   --shadow-md: 0 8px 28px rgba(0, 0, 0, 0.32);
 }
@@ -209,7 +209,14 @@ main:focus-visible { outline: none; }
 }
 
 /* Main Content Area */
+/* One unit of the page artwork, which is drawn 390 units wide: a phone's width, a little more on larger screens */
+:root { --u: calc(min(100vw, 430px) / 390); --main-w: 100vw; --head: 84px; }
+@media (min-width: 900px) { :root { --main-w: calc(100vw - 248px); --head: 30px; } }
+
 .main-area {
+  position: relative;
+  isolation: isolate;
+  overflow-x: clip;
   flex: 1;
   min-width: 0;
   display: flex;
@@ -314,20 +321,22 @@ main:focus-visible { outline: none; }
   padding: 24px;
   position: relative;
   overflow: hidden;
+  border: 1px solid rgba(230, 190, 112, 0.42);
   box-shadow: var(--shadow-md);
 }
 
+/* Eight-pointed stars and crosses, the oldest tiling of Islamic art. It fades out before the text. */
 .hero-card::before {
   content: "";
   position: absolute;
   inset: 0;
-  background-image:
-    radial-gradient(rgba(232, 201, 127, 0.16) 1px, transparent 1px),
-    radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px);
-  background-size: 24px 24px;
-  background-position: 0 0, 12px 12px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='56'%3E%3Cpath d='M56.00 28.00L47.80 36.20L47.80 47.80L36.20 47.80L28.00 56.00L19.80 47.80L8.20 47.80L8.20 36.20L0.00 28.00L8.20 19.80L8.20 8.20L19.80 8.20L28.00 0.00L36.20 8.20L47.80 8.20L47.80 19.80Z' fill='none' stroke='%23E8C97F' stroke-width='1'/%3E%3C/svg%3E") 100% 100% / 56px 56px;
+  opacity: 0.22;
+  -webkit-mask-image: radial-gradient(circle at 100% 100%, #000 0%, transparent 220px);
+  mask-image: radial-gradient(circle at 100% 100%, #000 0%, transparent 220px);
   pointer-events: none;
 }
+.hero-card .font-arabic { color: #F0D493; }
 
 .hero-content {
   position: relative;
@@ -484,15 +493,6 @@ main:focus-visible { outline: none; }
   font-size: 15px;
   font-weight: 700;
   letter-spacing: -0.01em;
-}
-
-.page-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 20px;
 }
 
 .page-title {
@@ -1213,7 +1213,7 @@ html:has(dialog[open]) { overflow: hidden; }
 /* Today's prayer times (one list; forbidden times in line)            */
 /* ------------------------------------------------------------------ */
 .prayer-day { overflow: hidden; --pd-red: #A83636; --pd-red-bg: rgba(185, 64, 64, 0.07); }
-[data-theme="dark"] .prayer-day { --pd-red: #E27474; --pd-red-bg: rgba(226, 116, 116, 0.08); }
+[data-theme="dark"] .prayer-day { --pd-red: #F59A94; --pd-red-bg: rgba(226, 116, 116, 0.08); }
 .pd-head { display: flex; align-items: center; justify-content: space-between; padding: 8px 8px 4px 18px; }
 .pd-info-btn {
   width: 44px; height: 44px; border-radius: 50%; border: 0; display: grid; place-items: center;
@@ -1594,18 +1594,15 @@ html:has(dialog[open]) { overflow: hidden; }
 
 /* Log in */
 .login { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
-.login-hero { padding: 26px 22px; display: flex; align-items: flex-end; padding-top: 92px; animation: pd-rise 0.5s ease-out; }
-.login-hero h1 { margin: 0; max-width: 11em; font-size: 25px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.22; }
-.login-hero p { margin: 10px 0 0; max-width: 30em; font-size: 14px; line-height: 1.6; }
-.login-sky { position: absolute; inset: 0 0 auto; height: 92px; }
-.login-sky > span { position: absolute; border-radius: 50%; background: #FFFFFF; opacity: 0.5; animation: twinkle 3.4s ease-in-out infinite; }
-.login-moon { position: absolute; right: 20px; top: 18px; width: 56px; height: 56px; fill: #E8C97F; filter: drop-shadow(0 0 16px rgba(232, 201, 127, 0.5)); animation: moon-float 6s ease-in-out infinite; }
-.login-points { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 0; padding: 0; font-size: 12px; font-weight: 600; }
-.login-points li { display: flex; align-items: center; gap: 7px; padding: 7px 11px; border-radius: 99px; background: rgba(255, 255, 255, 0.13); animation: pd-rise 0.5s ease-out backwards; }
+.login > .scene { grid-column: 1 / -1; }
+.login-intro { text-align: center; }
+.login-intro p { max-width: 34em; margin: 0 auto; font-size: 15px; line-height: 1.6; color: var(--text-muted); }
+.login-points { list-style: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 16px 0 0; padding: 0; font-size: 12px; font-weight: 600; }
+.login-points li { display: flex; align-items: center; gap: 7px; padding: 7px 11px; border-radius: 99px; background: var(--primary-soft); animation: pd-rise 0.5s ease-out backwards; }
 .login-points li:nth-child(1) { animation-delay: 0.15s; }
 .login-points li:nth-child(2) { animation-delay: 0.25s; }
 .login-points li:nth-child(3) { animation-delay: 0.35s; }
-.login-points svg { color: #E8C97F; }
+.login-points svg { color: var(--gold-text); }
 .login-box { display: flex; flex-direction: column; justify-content: center; gap: 16px; padding: 22px 18px; animation: pd-rise 0.5s 0.1s ease-out backwards; }
 .login-title { margin: 0; font-size: 19px; font-weight: 700; }
 .login-providers { display: grid; gap: 10px; }
@@ -1645,11 +1642,8 @@ html:has(dialog[open]) { overflow: hidden; }
   .tracker-card, .tracker-salah, .tracker-duas, .tracker-month, .tracker-add { padding-left: 20px; padding-right: 20px; }
 }
 @media (min-width: 720px) {
-  .login { grid-template-columns: repeat(2, minmax(0, 1fr)); min-height: min(560px, 70vh); }
-  .login-hero { padding: 32px 28px; }
-  .login-sky { height: 45%; }
-  .login-hero h1 { font-size: 30px; }
-  .login-moon { width: 84px; height: 84px; right: 30px; top: 34px; }
+  .login { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .login-intro { align-self: center; }
   .login-box { padding: 28px 26px; }
 }
 
@@ -1657,8 +1651,6 @@ html:has(dialog[open]) { overflow: hidden; }
 @keyframes check-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 @keyframes ring-glow { 0% { box-shadow: 0 0 0 0 rgba(232, 201, 127, 0.7); } 100% { box-shadow: 0 0 0 26px rgba(232, 201, 127, 0); } }
 @keyframes burst { 0% { opacity: 1; transform: rotate(var(--a)) translateX(0) scale(0.4); } 60% { opacity: 1; } 100% { opacity: 0; transform: rotate(var(--a)) translateX(var(--d)) scale(1.1); } }
-@keyframes twinkle { 50% { opacity: 1; transform: scale(1.35); } }
-@keyframes moon-float { 50% { transform: translateY(-7px) rotate(-5deg); } }
 @keyframes login-pulse { to { opacity: 0.45; } }
 @keyframes shake { 20%, 60% { transform: translateX(-7px); } 40%, 80% { transform: translateX(7px); } }
 
@@ -1687,31 +1679,19 @@ html:has(dialog[open]) { overflow: hidden; }
 .today-place { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-size: 14px; font-weight: 600; line-height: 1.3; color: var(--primary); text-align: start; }
 .today-place svg { flex-shrink: 0; }
 
-/* Eight-pointed stars and crosses, the oldest tiling of Islamic art. It fades out before the text. */
-.now-card, .location-setup { padding: 0; }
-.now-card::before, .location-setup::before {
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='56'%3E%3Cpath d='M56.00 28.00L47.80 36.20L47.80 47.80L36.20 47.80L28.00 56.00L19.80 47.80L8.20 47.80L8.20 36.20L0.00 28.00L8.20 19.80L8.20 8.20L19.80 8.20L28.00 0.00L36.20 8.20L47.80 8.20L47.80 19.80Z' fill='none' stroke='%23E8C97F' stroke-width='1'/%3E%3C/svg%3E") 100% 50% / 56px 56px;
-  opacity: 0.34;
-  -webkit-mask-image: linear-gradient(to left, #000 0%, transparent 62%);
-  mask-image: linear-gradient(to left, #000 0%, transparent 62%);
-}
-.location-setup::before {
-  background-position: 100% 100%;
-  -webkit-mask-image: radial-gradient(circle at 100% 100%, #000 0%, transparent 200px);
-  mask-image: radial-gradient(circle at 100% 100%, #000 0%, transparent 200px);
-}
-.now-main { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 18px 16px 16px 22px; }
+.location-setup { padding: 0; }
+.now-main { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 22px 0 calc(var(--u) * 86); }
 .now-text { min-width: 0; }
-.now-arabic { display: block; width: fit-content; margin-left: 6px; font-family: var(--font-arabic); font-size: 50px; line-height: 1.35; color: #F3DFB0; }
+.now-arabic { display: block; width: fit-content; font-family: 'Aref Ruqaa', var(--font-arabic); font-size: 60px; font-weight: 700; line-height: 1.3; color: #FFE2A6; }
 .now-name { margin: 2px 0 0; font-size: 28px; font-weight: 700; line-height: 1.2; letter-spacing: -0.02em; }
 .is-forbidden .now-name { font-size: 24px; }
 .now-until { margin: 4px 0 0; font-size: 15px; color: #E3E6F7; }
-.now-next { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; margin: 0; padding: 13px 22px; font-size: 15px; color: #E3E6F7; background: rgba(14, 18, 48, 0.42); }
+.now-next { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; margin: 0; padding: 12px 18px; font-size: 15px; color: #E3E6F7; background: #0D1330; border: 1px solid rgba(230, 190, 112, 0.45); border-radius: var(--radius-md); }
 .now-next strong { color: #fff; }
 
 .time-star { position: relative; width: 144px; height: 144px; flex-shrink: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.2; }
 .time-star svg { position: absolute; inset: 0; }
-.time-star-shape { fill: #252D66; stroke: #E8C97F; stroke-width: 1.5; stroke-linejoin: round; }
+.time-star-shape { fill: #0D1230; stroke: #E8C97F; stroke-width: 1.5; stroke-linejoin: round; }
 .time-star circle { fill: none; stroke-width: 6; }
 .time-star-track { stroke: rgba(255, 255, 255, 0.16); }
 .time-star-left { stroke: #F3DFB0; stroke-linecap: round; transition: stroke-dashoffset 1s linear; }
@@ -1726,10 +1706,10 @@ html:has(dialog[open]) { overflow: hidden; }
 .location-setup-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .location-setup .btn { min-height: 48px; padding: 0 18px; font-size: 15px; }
 .location-setup .btn:disabled { cursor: default; }
-.btn-light { background: #fff; color: #262F6B; }
+.btn-light { background: #fff; color: #121A3A; }
 .btn-light:hover { background: #EEF0FB; }
-.btn-ghost { color: #fff; background: #2B3575; border: 1px solid rgba(255, 255, 255, 0.45); }
-.btn-ghost:hover { background: #343F85; }
+.btn-ghost { color: #fff; background: #1A2454; border: 1px solid rgba(255, 255, 255, 0.45); }
+.btn-ghost:hover { background: #26336F; }
 
 .today-columns { display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr); }
 
@@ -1763,15 +1743,13 @@ html:has(dialog[open]) { overflow: hidden; }
   .pd-optional .pd-title { flex-direction: column; gap: 0; line-height: 1.3; }
 }
 @media (max-width: 370px) {
-  .now-main { padding-inline-start: 18px; }
   .pd-row.is-current .pd-top { flex-direction: column; align-items: flex-start; }
-  .now-arabic { font-size: 42px; }
+  .now-arabic { font-size: 50px; }
   .time-star { width: 128px; height: 128px; }
 }
 @media (min-width: 680px) {
-  .now-main { padding: 22px 40px 22px 30px; }
-  .now-arabic { font-size: 58px; }
-  .now-next { padding-inline: 30px; }
+  .now-main { justify-content: center; gap: 96px; }
+  .now-arabic { font-size: 68px; }
 }
 @media (min-width: 1000px) {
   .today-columns { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); grid-template-rows: auto 1fr auto; }
@@ -1786,7 +1764,6 @@ html:has(dialog[open]) { overflow: hidden; }
   .no-times .khatam-rule { display: none; }
   .shop-strip-row { margin-inline: 0; padding-inline: 0; }
 }
-[dir="rtl"] :is(.now-card, .location-setup)::before { transform: scaleX(-1); }
 [dir="rtl"] :is(.today-link svg, .tasbih-card-top svg) { transform: scaleX(-1); }
 
 /* ------------------------------------------------------------ language */
@@ -1798,7 +1775,7 @@ html:lang(bn) .btn { line-height: 1.8; }
 html:lang(bn) .time-star-time { font-size: 13.5px; }
 html:lang(bn) .dua-translit { font-style: normal; }
 @media (max-width: 360px) { html:lang(bn) .cal-greg { font-size: 10px; } }
-html:lang(bn) :is(.today-top h1, .now-name, .login-hero h1, .location-setup h2, .page-title) { line-height: 1.4; }
+html:lang(bn) :is(.today-top h1, .now-name, .location-setup h2, .page-title) { line-height: 1.4; }
 
 .lang-choice {
   position: relative;
@@ -1807,7 +1784,7 @@ html:lang(bn) :is(.today-top h1, .now-name, .login-hero h1, .location-setup h2, 
   display: grid;
   place-items: center;
   padding: calc(28px + env(safe-area-inset-top, 0px)) 20px calc(28px + env(safe-area-inset-bottom, 0px));
-  background: linear-gradient(160deg, var(--hero-a), #171C45 62%, #0E1120);
+  background: #080C1F;
   color: #fff;
 }
 .lang-choice-inner { width: min(100%, 400px); display: grid; justify-items: center; text-align: center; }
@@ -1897,3 +1874,108 @@ select.input-field { font-size: 14px; text-overflow: ellipsis; }
   .btn:active, .tool-tile:active { transform: none; }
   .spin { animation-duration: 1.8s; }
 }
+
+/* ------------------------------------------------- top of the pages */
+
+/* The artwork stands on the bottom edge of its scene and reaches up behind the header, so a longer text only shows more of its sky.
+   It is dark in both themes, so everything on it has fixed light colours. */
+.scene {
+  --h: 318;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  min-height: calc(var(--u) * var(--h) - var(--head));
+  padding-bottom: calc(var(--u) * var(--low, 30));
+  text-align: center;
+  color: #FBF9F4;
+}
+.scene-art {
+  position: absolute;
+  z-index: -1;
+  top: calc(-1 * var(--head) - env(safe-area-inset-top, 0px));
+  bottom: 0;
+  left: 50%;
+  width: var(--main-w);
+  transform: translateX(-50%);
+  overflow: hidden;
+  background: #080C1F;
+}
+.scene-art img {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: auto;
+  max-width: none;
+  height: calc(var(--u) * var(--h));
+  transform: translateX(-50%);
+}
+.scene-art::after { content: ""; position: absolute; inset: auto 0 0; height: 2px; background: linear-gradient(90deg, transparent, #C99A45, transparent); }
+[data-theme="dark"] .scene:not(.scene-hadith, .scene-qibla, .scene-shop) .scene-art::after { height: calc(var(--u) * 46); background: linear-gradient(rgba(8, 13, 34, 0), var(--bg)); }
+.main-area:has(.scene) .mobile-header { color: #FBF9F4; }
+.main-area:has(.scene) .mobile-header .btn-icon { color: #F0D493; }
+.main-area:has(.scene) .mobile-header .btn-icon:hover { background: rgba(255, 255, 255, 0.1); }
+
+.scene .page-title { max-width: calc(var(--u) * 340); font-size: calc(var(--u) * 21); line-height: 1.3; text-shadow: 0 1px 8px #080C1F; }
+.scene .page-subtitle { max-width: calc(var(--u) * 354); margin: 2px 0 0; font-size: clamp(13px, calc(var(--u) * 14), 15px); line-height: 1.45; color: #E3E6F7; text-shadow: 0 1px 8px #080C1F; }
+.scene-bar { position: absolute; top: 0; left: 0; right: 0; display: flex; justify-content: space-between; }
+.scene .btn-back { border-color: rgba(230, 190, 112, 0.6); background: rgba(8, 13, 34, 0.86); color: #F0D493; }
+
+.scene-qibla .page-subtitle { margin-top: -5px; }
+.scene-place { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 12px; font-size: 14px; color: #F0D493; }
+
+.scene-quran { --low: 30; }
+.scene-hadith { --h: 350; --low: 8; }
+/* The page's name stands inside the medallion, the beads and the star */
+.scene-hadith .page-title { position: absolute; bottom: calc(var(--u) * 138); max-width: calc(var(--u) * 200); font-size: max(16px, calc(var(--u) * 17)); }
+.scene-tasbih .page-title { position: absolute; bottom: calc(var(--u) * 102); max-width: calc(var(--u) * 210); }
+.scene-more { --h: 280; --low: 8; }
+.scene-more .page-title { position: absolute; bottom: calc(var(--u) * 82); max-width: calc(var(--u) * 140); }
+.scene-qibla { --h: 306; --low: 0; }
+.scene-qibla:not(:has(.page-subtitle)) { --low: 34; }
+.scene-names { --h: 372; --low: 8; }
+.scene-calendar { --h: 322; --low: 36; }
+.scene-zakat { --h: 326; --low: 22; }
+.scene-mosques { --h: 322; }
+.scene-tracker { --low: 16; }
+@media (max-width: 370px) { .scene-tracker .scene-bar { top: -16px; } }
+.scene-shop { --low: 46; }
+
+.scene-month { position: absolute; bottom: calc(var(--u) * 74); display: grid; place-items: center; height: calc(var(--u) * 76); font-family: 'Reem Kufi', var(--font-arabic); font-size: calc(var(--u) * 58); font-weight: 600; line-height: 1; white-space: nowrap; color: #F0D493; }
+.scene-month.is-long { font-size: calc(var(--u) * 37); }
+
+.prayer-stars { position: absolute; bottom: 0; left: 50%; width: calc(var(--u) * 390); height: calc(var(--u) * 318); transform: translateX(-50%); pointer-events: none; }
+.prayer-stars path { fill: none; stroke: #C99A45; stroke-width: 1.3; stroke-dasharray: 3 5; }
+.prayer-stars circle { fill: #F0D493; opacity: 0; filter: blur(12px); transition: opacity 0.5s ease; }
+.prayer-stars polygon { fill: #10183A; stroke: #A98A4C; stroke-width: 1.5; stroke-linejoin: round; transition: fill 0.5s ease, stroke 0.5s ease; }
+.prayer-stars polygon + polygon { fill: none; }
+.prayer-stars .is-lit circle { opacity: 0.4; }
+.prayer-stars .is-lit polygon { fill: #EEC97C; stroke: #FFF0C8; }
+.prayer-stars .is-lit polygon + polygon { fill: #22307A; stroke: none; }
+
+.scene-today { --h: 480; --low: 8; align-items: stretch; justify-content: flex-start; gap: 0; text-align: start; }
+.scene-today .today-top p, .scene-today .today-top > div p { color: #C9CDE4; }
+.scene-today .today-top h1 { max-width: calc(100% - 66px); }
+.scene-today .today-place { color: #F0D493; }
+.scene-today .location-setup { margin: 26px 0 calc(var(--u) * 120); }
+.scene-today .now-card { display: flex; flex: 1; flex-direction: column; justify-content: space-between; }
+.scene-moon { position: absolute; top: -6px; right: 8px; width: 46px; height: 46px; fill: #F0D493; filter: drop-shadow(0 0 14px rgba(240, 212, 147, 0.55)); }
+@media (min-width: 680px) { .scene-moon { width: 64px; height: 64px; } }
+
+.lang-choice { --h: 480; isolation: isolate; overflow: hidden; }
+.lang-choice .scene-art { top: 0; width: 100%; }
+.lang-options button { background: rgba(16, 24, 58, 0.92); }
+.lang-later { color: #D5DAF5; }
+
+/* The shop's banner comes from the store in its own colours */
+.shop-hero-img { mix-blend-mode: luminosity; }
+
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: scroll()) {
+    /* The artwork dims as the page scrolls over to its content */
+    .main-area .scene-art img { animation: scene-away linear both; animation-timeline: scroll(root); animation-range: 0 340px; }
+  }
+}
+@keyframes scene-away { to { opacity: 0.3; } }
+@media (prefers-reduced-motion: reduce) { .prayer-stars * { transition: none; } }

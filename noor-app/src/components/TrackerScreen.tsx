@@ -8,6 +8,7 @@ import { feedback } from '../lib/feedback';
 import { digits, formatDate, isBangla, latin, num, t, tr } from '../lib/i18n';
 import { deleteAccount, logOut, renameAccount, type Account } from '../lib/account';
 import { addDays, allTrackers, PRAYED, SALAH, salahName, weekday, type SalahId, type Tracker } from '../lib/tracker';
+import { PageTop, PrayerStars } from './PageTop';
 import { LoginPanel } from './LoginPanel';
 import { ProgressRing } from './ProgressRing';
 import { CheckDraw, SalahBeads } from './SalahBeads';
@@ -115,17 +116,18 @@ function Day({ account, tracker, onViewChange, isAhead, onOpenTasbih, onOpenDuas
 
   return (
     <div className="stack-md tracker">
-      <div className="row-between">
-        <div>
-          <h1 className="page-title">{isToday ? t('My tracker') : dayName(day, 'long')}</h1>
-          <p className="page-subtitle">
-            {isToday ? t('{date} • new page at Fajr', { date: `${dayName(day, 'long')}, ${dateName(day)}` }) : dateName(day)}
-          </p>
-        </div>
-        <button type="button" className="tracker-avatar" onClick={() => onViewChange('account')} aria-label={t('My account')}>
-          {account.user.name.trim() ? account.user.name.trim()[0].toUpperCase() : <UserRound size={18} />}
-        </button>
-      </div>
+      <PageTop
+        art="tracker"
+        title={isToday ? t('My tracker') : dayName(day, 'long')}
+        sub={isToday ? t('{date} • new page at Fajr', { date: `${dayName(day, 'long')}, ${dateName(day)}` }) : dateName(day)}
+        action={
+          <button type="button" className="tracker-avatar" onClick={() => onViewChange('account')} aria-label={t('My account')}>
+            {account.user.name.trim() ? account.user.name.trim()[0].toUpperCase() : <UserRound size={18} />}
+          </button>
+        }
+      >
+        <PrayerStars isLit={id => !excused && tracker.get(day, `salah:${id}`) > 0} />
+      </PageTop>
 
       <section className="hero-card tracker-hero">
         <div className="hero-content tracker-hero-top">

@@ -6,6 +6,7 @@ import { fetchSurahIndex, surahMeta } from '../lib/quranApi';
 import { useListPageSize } from '../lib/useListPageSize';
 import type { OpenSurah } from '../lib/usePlace';
 import type { AppSettings, SurahSummary } from '../types';
+import { PageTop } from './PageTop';
 import { Pager } from './Pager';
 import { SurahReader, type Recitation } from './SurahReader';
 import { Empty, SearchField, Skeleton } from './ui';
@@ -127,14 +128,11 @@ export function QuranScreen({
 
   return (
     <div className="stack-md">
-      <div className="page-header" style={{ marginBottom: 0 }}>
-        <div>
-          <h1 className="page-title">{t('Al-Quran')}</h1>
-          <p className="page-subtitle">
-            {isOffline ? t('Offline starter library (connect to load all 114 Surahs)') : t('{count} Surahs • Arabic, English & Bangla', { count: surahs.length })}
-          </p>
-        </div>
-      </div>
+      <PageTop
+        art="quran"
+        title={t('Al-Quran')}
+        sub={isOffline ? t('Offline starter library (connect to load all 114 Surahs)') : t('{count} Surahs • Arabic, English & Bangla', { count: surahs.length })}
+      />
 
       {/* Continue Reading Banner */}
       {lastReadMeta && (

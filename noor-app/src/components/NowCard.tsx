@@ -33,8 +33,8 @@ export function NowCard({ settings, prayers, onPrayerTime }: NowCardProps) {
         : t('Ends at {time}', { time });
 
   return (
-    <section className={`hero-card now-card${current.kind === 'forbidden' ? ' is-forbidden' : ''}`} aria-label={t('Now')}>
-      <div className="hero-content now-main">
+    <section className={`now-card${current.kind === 'forbidden' ? ' is-forbidden' : ''}`} aria-label={t('Now')}>
+      <div className="now-main">
         <div className="now-text">
           <span className="now-arabic" lang="ar" dir="rtl">{current.arabic}</span>
           <h2 className="now-name">{current.kind === 'forbidden' ? t('No salah now') : t(current.name)}</h2>
@@ -42,7 +42,7 @@ export function NowCard({ settings, prayers, onPrayerTime }: NowCardProps) {
         </div>
         <TimeStar left={current.end - now} total={current.end - current.start} />
       </div>
-      <p className="hero-content now-next tabular-nums">
+      <p className="now-next tabular-nums">
         <span>{t('Next prayer')}</span>
         <strong>{t('{name} at {time}', { name: t(next.name), time: fmt(next.time) })}</strong>
       </p>

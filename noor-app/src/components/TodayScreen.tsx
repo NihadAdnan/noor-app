@@ -13,6 +13,7 @@ import { KhatamRule } from './Khatam';
 import { LocationSetup } from './LocationSetup';
 import { NearbyMosques } from './NearbyMosques';
 import { NowCard } from './NowCard';
+import { SceneArt } from './PageTop';
 import { PrayerDay } from './PrayerDay';
 import { ShopStrip } from './Shop';
 import { TasbihCard } from './TasbihCard';
@@ -83,33 +84,37 @@ export function TodayScreen({
 
   return (
     <div className="today">
-      <header className="today-top">
-        <p>{t('As-salamu alaykum')}</p>
-        <h1>{formatHijriDate(now, effectiveHijriOffset(settings.hijriOffset, location), location.timeZone)}</h1>
-        <div>
-          <p>{formatGregorianDate(now, location.timeZone)}</p>
-          {located && (
-            <button type="button" className="today-place" onClick={onOpenLocationModal} aria-label={t('Location: {name}. Change it', { name: tr(location.name) })}>
-              <MapPin size={16} aria-hidden="true" />
-              <span>
-                {tr(location.name)}
-                {location.country !== 'GPS' && `, ${tr(location.country === 'Bangladesh' ? 'BD' : location.country)}`}
-              </span>
-            </button>
-          )}
-        </div>
-      </header>
+      <div className="scene scene-today">
+        <SceneArt art="today" />
+        <svg className="scene-moon" viewBox="0 0 60 60" aria-hidden="true"><path d="M40 6a25 25 0 1 0 14 34A20 20 0 0 1 40 6z" /></svg>
+        <header className="today-top">
+          <p>{t('As-salamu alaykum')}</p>
+          <h1>{formatHijriDate(now, effectiveHijriOffset(settings.hijriOffset, location), location.timeZone)}</h1>
+          <div>
+            <p>{formatGregorianDate(now, location.timeZone)}</p>
+            {located && (
+              <button type="button" className="today-place" onClick={onOpenLocationModal} aria-label={t('Location: {name}. Change it', { name: tr(location.name) })}>
+                <MapPin size={16} aria-hidden="true" />
+                <span>
+                  {tr(location.name)}
+                  {location.country !== 'GPS' && `, ${tr(location.country === 'Bangladesh' ? 'BD' : location.country)}`}
+                </span>
+              </button>
+            )}
+          </div>
+        </header>
 
-      {located ? (
-        <NowCard settings={settings} prayers={prayers} onPrayerTime={onPrayerTime} />
-      ) : (
-        <LocationSetup
-          gpsStatus={gpsStatus}
-          onUseGps={onRetryGps}
-          onChooseCity={onOpenLocationModal}
-          reason={t('Prayer times are different in every place. Noor uses your location to work out yours, and to find mosques near you.')}
-        />
-      )}
+        {located ? (
+          <NowCard settings={settings} prayers={prayers} onPrayerTime={onPrayerTime} />
+        ) : (
+          <LocationSetup
+            gpsStatus={gpsStatus}
+            onUseGps={onRetryGps}
+            onChooseCity={onOpenLocationModal}
+            reason={t('Prayer times are different in every place. Noor uses your location to work out yours, and to find mosques near you.')}
+          />
+        )}
+      </div>
 
       <div className={`today-columns${located ? '' : ' no-times'}`}>
         {located && (

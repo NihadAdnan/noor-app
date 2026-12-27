@@ -9,6 +9,7 @@ import {
   getHijriMonth,
   getUpcomingIslamicEvents,
   HIJRI_MONTHS,
+  HIJRI_MONTHS_ARABIC,
   type HijriMonthDay
 } from '../lib/prayerUtils';
 import type { AppSettings } from '../types';
@@ -43,6 +44,15 @@ function notesFor(d: HijriMonthDay): string[] {
 interface CalendarToolProps {
   settings: AppSettings;
   onUpdateSettings: (partial: Partial<AppSettings>) => void;
+}
+
+/** The month we are in, written inside the moon phases at the top of the page */
+export function HijriMonthName({ settings }: { settings: AppSettings }) {
+  const [today] = useState(() => civilDay(new Date(), settings.location.timeZone));
+  const month = getHijriMonth(today, 0, effectiveHijriOffset(settings.hijriOffset, settings.location)).find(d => d.date.getTime() === today.getTime())?.month;
+  if (!month) return null;
+  const name = HIJRI_MONTHS_ARABIC[month - 1];
+  return <span className={`scene-month${name.length > 8 ? ' is-long' : ''}`} lang="ar" dir="rtl" aria-hidden="true">{name}</span>;
 }
 
 export function CalendarTool({ settings, onUpdateSettings }: CalendarToolProps) {
