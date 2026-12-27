@@ -1154,8 +1154,25 @@ html:has(dialog[open]) { overflow: hidden; }
 }
 .hadith-card { padding: 16px 18px; scroll-margin-top: 12px; }
 .hadith-number { font-size: 14px; font-weight: 700; color: var(--primary); }
-.hadith-text { margin: 0; line-height: 1.75; color: var(--text); white-space: pre-line; overflow-wrap: anywhere; }
-.hadith-text + .hadith-text { margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--border); }
+.hadith-tools { gap: 0; flex-shrink: 0; margin-right: -10px; }
+.hadith-arabic { margin: 0; font-family: var(--font-arabic); line-height: 2; text-align: right; text-wrap: pretty; color: var(--text); }
+/* The words that are quoted stand out from the names of the narrators */
+.hadith-quote { color: var(--gold-text); }
+.hadith-fold { margin-top: 10px; }
+.hadith-fold + .hadith-fold { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border-subtle); box-sizing: content-box; }
+.hadith-fold.is-cut { overflow: hidden; -webkit-mask-image: linear-gradient(#000 55%, transparent 96%); mask-image: linear-gradient(#000 55%, transparent 96%); }
+.hadith-text { font-size: 15px; line-height: 1.7; color: var(--text); overflow-wrap: anywhere; max-width: 72ch; }
+.hadith-text p { margin: 0; }
+.hadith-text p + p { margin-top: 10px; }
+.hadith-text .hadith-narrator { font-size: 13px; font-weight: 600; color: var(--text-muted); }
+.hadith-text .hadith-narrator + p { margin-top: 4px; }
+.hadith-more { width: 100%; margin-top: 12px; }
+.hadith-note { margin-top: 12px; padding: 0 14px; border-radius: 12px; background: var(--bg-subtle); }
+.hadith-note summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 46px; cursor: pointer; list-style: none; font-size: 13px; font-weight: 600; color: var(--text-muted); }
+.hadith-note summary::-webkit-details-marker { display: none; }
+.hadith-note summary svg { flex-shrink: 0; }
+.hadith-note[open] summary svg { transform: rotate(180deg); }
+.hadith-note .hadith-arabic { padding-bottom: 14px; }
 .hadith-ref {
   margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--border-subtle);
   display: flex; flex-direction: column; gap: 4px; line-height: 1.55;
@@ -1255,12 +1272,17 @@ html:has(dialog[open]) { overflow: hidden; }
 .name-verse p { margin: 0; line-height: 1.7; }
 .name-verse .text-sm + .text-sm { margin-top: 8px; }
 .list-top { scroll-margin-top: 12px; }
-.pager { display: flex; flex-direction: column; gap: 12px; }
-.pager-pages { display: grid; grid-template-columns: repeat(var(--half), minmax(0, 52px)); justify-content: center; gap: 4px; }
-@media (min-width: 680px) { .pager-pages { grid-template-columns: repeat(var(--pages), minmax(0, 48px)); } }
-.pager-page { height: 44px; border-radius: 10px; font-size: 14px; font-weight: 600; color: var(--text-muted); }
-.pager-page:hover { background: var(--bg-subtle); }
-.pager-page.active { background: var(--primary); color: var(--primary-text); }
+.pager { display: flex; align-items: center; gap: 6px; width: 100%; max-width: 440px; margin: 4px auto 0; padding: 6px; border: 1px solid var(--border); border-radius: 18px; background: var(--surface); }
+.pager-step { display: grid; place-items: center; width: 48px; height: 48px; flex-shrink: 0; border-radius: 13px; background: var(--primary-soft); color: var(--primary); }
+.pager-step:disabled { background: transparent; color: var(--text-faint); opacity: 0.45; }
+.pager-now { position: relative; flex: 1; min-width: 0; min-height: 48px; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 2px 6px; border-radius: 13px; text-align: center; }
+.pager-now:focus-within { outline: 2.5px solid var(--primary); outline-offset: 1px; }
+.pager-name { font-size: 14px; font-weight: 600; line-height: 1.35; text-wrap: balance; }
+.pager-page { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--text-muted); }
+/* The phone's own list of choices, under the two lines */
+.pager-now select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 16px; }
+.pager-now option { background: var(--surface); color: var(--text); }
+@media (hover: hover) { .pager-now:hover { background: var(--bg-subtle); } }
 
 /* Qibla */
 .qibla-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }

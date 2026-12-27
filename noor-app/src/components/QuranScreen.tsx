@@ -273,7 +273,15 @@ export function QuranScreen({
       )}
 
       {!query && (
-        <Pager page={current} pageSize={pageSize} total={filtered.length} label={t('Pages of surahs')} top={topRef} onPage={setPage} />
+        <Pager
+          page={current}
+          pageSize={pageSize}
+          total={filtered.length}
+          label={t('Pages of surahs')}
+          top={topRef}
+          describe={(first, last) => [...new Set([first, last])].map(i => surahName(filtered[i])).join(' – ')}
+          onPage={setPage}
+        />
       )}
     </div>
   );

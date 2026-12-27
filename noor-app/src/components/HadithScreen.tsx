@@ -1,10 +1,6 @@
-import { useCallback, useEffect, useRef, useState, type Ref } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Bookmark,
-  BookmarkCheck,
   ChevronRight,
-  Copy,
-  ExternalLink,
   RotateCw,
   ShieldCheck
 } from 'lucide-react';
@@ -23,7 +19,6 @@ import {
   loadHadith,
   loadHadithPart,
   searchHadithBook,
-  sunnahUrl,
   type Hadith,
   type HadithBook,
   type HadithChapter,
@@ -36,6 +31,7 @@ import { digits, gradeName, num, t, tr } from '../lib/i18n';
 import { useListPageSize } from '../lib/useListPageSize';
 import { useParts } from '../lib/useParts';
 import type { AppSettings } from '../types';
+import { HadithCard } from './HadithCard';
 import { OfflineButton } from './OfflineButton';
 import { PageTop } from './PageTop';
 import { Pager } from './Pager';
@@ -516,6 +512,7 @@ function ChapterReader({
               <HadithCard
                 key={key}
                 cardRef={key === target ? targetRef : undefined}
+                chosen={key === target}
                 book={book}
                 chapter={chapter}
                 hadith={h}
@@ -544,72 +541,5 @@ function ChapterReader({
         </div>
       )}
     </div>
-  );
-}
-
-interface HadithCardProps {
-  book: HadithBook;
-  chapter: HadithChapter;
-  hadith: Hadith;
-  settings: AppSettings;
-  isSaved: boolean;
-  cardRef?: Ref<HTMLElement>;
-  onCopy: () => void;
-  onToggleSaved: () => void;
-}
-
-function HadithCard({ book, chapter, hadith: h, settings, isSaved, cardRef, onCopy, onToggleSaved }: HadithCardProps) {
-  const lang = settings.translationLang;
-  const url = sunnahUrl(book, h);
-  const showEnglish = h.e && (lang !== 'bn' || !h.b);
-  const showBangla = h.b && (lang !== 'en' || !h.e);
-  return (
-    <article ref={cardRef} className="card hadith-card">
-      <div className="row-between" style={{ marginBottom: 10 }}>
-        <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
-          <span className="hadith-number tabular-nums">{hadithNumber(h)}</span>
-          <span className="pill pill-primary">{gradeName(h.q ?? 'Sahih')}</span>
-          {h.k && <span className="pill pill-gold">{h.k === 'c' ? t('Companion’s statement') : t('Successor’s statement')}</span>}
-        </div>
-        <div className="row" style={{ gap: 0, flexShrink: 0 }}>
-          <button className="btn-icon" onClick={onCopy} aria-label={t('Copy hadith {number}', { number: hadithNumber(h) })}>
-            <Copy size={16} />
-          </button>
-          <button
-            className="btn-icon"
-            onClick={onToggleSaved}
-            aria-label={t('Save hadith {number}', { number: hadithNumber(h) })}
-            aria-pressed={isSaved}
-            style={{ color: isSaved ? 'var(--gold-text)' : undefined }}
-          >
-            {isSaved ? <BookmarkCheck size={17} /> : <Bookmark size={17} />}
-          </button>
-        </div>
-      </div>
-
-      <p className="ayah-arabic" lang="ar" style={{ fontSize: Math.max(18, settings.arabicFontSize - 5), margin: '4px 0 14px' }}>
-        {h.a}
-      </p>
-      {showEnglish && <p className="text-sm hadith-text">{h.e}</p>}
-      {showBangla && <p className="text-sm hadith-text" lang="bn">{h.b}</p>}
-      {lang === 'bn' && !h.b && <p className="text-xs faint" style={{ margin: '6px 0 0' }}>{t('No Bangla translation for this hadith.')}</p>}
-      {lang === 'en' && !h.e && <p className="text-xs faint" style={{ margin: '6px 0 0' }}>{t('No English translation for this hadith.')}</p>}
-
-      <footer className="hadith-ref text-xs muted">
-        <div>
-          <span className="fw-600">{t('Reference:')}</span> {hadithReference(book, chapter, h)}
-        </div>
-        {h.g && (
-          <div>
-            <span className="fw-600">{t('Grades:')}</span> {h.g.map(([s, grade]) => `${tr(book.scholars[s])}: ${gradeName(grade)}`).join(' • ')}
-          </div>
-        )}
-        {url && (
-          <a href={url} target="_blank" rel="noopener noreferrer">
-            {t('Check on sunnah.com')} <ExternalLink size={13} />
-          </a>
-        )}
-      </footer>
-    </article>
   );
 }

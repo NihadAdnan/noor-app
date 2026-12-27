@@ -352,6 +352,14 @@ export const BN = {
   '{name} at {time}': '{name}, {time}',
 
   // Pager.tsx
+  'Previous page': 'আগের পাতা',
+  'Next page': 'পরের পাতা',
+  'Go to page': 'পাতা বেছে নিন',
+  'Page {page} of {pages}': '{pages}টি পাতার {page} নম্বর',
+  'Read the full hadith': 'পুরো হাদিস পড়ুন',
+  'Show less': 'কম দেখুন',
+  'Imam Tirmidhi’s note (Arabic)': 'ইমাম তিরমিযীর মন্তব্য (আরবি)',
+  'Imam Abu Dawud’s note (Arabic)': 'ইমাম আবু দাউদের মন্তব্য (আরবি)',
   'Page {i}': 'পাতা {i}',
   'Previous': 'আগের',
   '{from}–{to} of {total}': '{total}টির মধ্যে {from}–{to}',
