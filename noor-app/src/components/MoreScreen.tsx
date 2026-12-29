@@ -28,11 +28,11 @@ import { hasLocation } from '../lib/location';
 import { effectiveHijriOffset, formatHijriDate, getUpcomingIslamicEvents } from '../lib/prayerUtils';
 import type { AlertSound, AppSettings, CalcMethodId } from '../types';
 import { startsLabel } from '../lib/islamicEvents';
-import { CalendarTool, HijriMonthName } from './CalendarTool';
+import { CalendarTool } from './CalendarTool';
 import { LanguageSwitch } from './LanguageChoice';
 import { NamesTool } from './NamesTool';
-import { PageTop, type Art } from './PageTop';
 import { ZakatTool } from './ZakatTool';
+import { PageTitle } from './ui';
 
 export type MoreView = 'calendar' | 'zakat' | 'names' | 'about';
 
@@ -66,9 +66,9 @@ const ALERT_SOUNDS: Array<{ id: AlertSound; label: TKey; detail: TKey }> = [
 export function MoreScreen(props: MoreScreenProps) {
   const { view, onViewChange } = props;
   const back = () => onViewChange(null);
-  if (view === 'calendar') return <SubPage art="calendar" title={t('Islamic Calendar')} onBack={back} live={<HijriMonthName settings={props.settings} />}><CalendarTool {...props} /></SubPage>;
-  if (view === 'zakat') return <SubPage art="zakat" title={t('Zakat Calculator')} onBack={back}><ZakatTool {...props} /></SubPage>;
-  if (view === 'names') return <SubPage art="names" title={t('99 Names of Allah')} onBack={back}><NamesTool {...props} /></SubPage>;
+  if (view === 'calendar') return <SubPage title={t('Islamic Calendar')} onBack={back}><CalendarTool {...props} /></SubPage>;
+  if (view === 'zakat') return <SubPage title={t('Zakat Calculator')} onBack={back}><ZakatTool {...props} /></SubPage>;
+  if (view === 'names') return <SubPage title={t('99 Names of Allah')} onBack={back}><NamesTool {...props} /></SubPage>;
   if (view === 'about') return <AboutPage onBack={back} />;
   return <MoreHome {...props} />;
 }
@@ -144,7 +144,7 @@ function MoreHome({
 
   return (
     <div className="stack-lg">
-      <PageTop art="more" title={t('More')} sub={t('Tools, shop and settings')} />
+      <PageTitle title={t('More')} sub={t('Tools, shop and settings')} />
 
       <section>
         <h2 className="settings-heading">{t('Tools')}</h2>
@@ -162,7 +162,7 @@ function MoreHome({
           />
           <ToolTile icon={<Calculator size={20} />} title={t('Zakat')} subtitle={t('Work out what you owe')} onClick={() => onViewChange('zakat')} />
           <ToolTile icon={<Sparkles size={20} />} title={t('99 Names')} subtitle={t('Learn them with their meanings')} onClick={() => onViewChange('names')} />
-          <ToolTile icon={<ShoppingBag size={20} />} title={t('Barakah Shop')} subtitle={t('Prayer mats, Qurans, attar')} onClick={onOpenShop} accent />
+          <ToolTile icon={<ShoppingBag size={20} />} title={t('Barakah Shop')} subtitle={t('Prayer mats, Qurans, attar')} onClick={onOpenShop} />
         </div>
       </section>
 
@@ -314,10 +314,10 @@ function MoreHome({
 
 /* ---------------------------------------------------------------- building blocks */
 
-function SubPage({ art, title, onBack, live, children }: { art: Art; title: string; onBack: () => void; live?: ReactNode; children: ReactNode }) {
+function SubPage({ title, onBack, children }: { title: string; onBack: () => void; children: ReactNode }) {
   return (
     <div className="stack-lg">
-      <PageTop art={art} title={title} onBack={onBack}>{live}</PageTop>
+      <PageTitle title={title} onBack={onBack} />
       {children}
     </div>
   );
@@ -340,18 +340,16 @@ function ToolTile({
   title,
   subtitle,
   onClick,
-  accent,
   wide
 }: {
   icon: ReactNode;
   title: string;
   subtitle: string;
   onClick: () => void;
-  accent?: boolean;
   wide?: boolean;
 }) {
   return (
-    <button type="button" className={`tool-tile${accent ? ' tool-tile-accent' : ''}${wide ? ' tool-tile-wide' : ''}`} onClick={onClick}>
+    <button type="button" className={`tool-tile${wide ? ' tool-tile-wide' : ''}`} onClick={onClick}>
       <span className="tool-tile-icon">{icon}</span>
       <span className="tool-tile-title">{title}</span>
       <span className="tool-tile-sub">{subtitle}</span>

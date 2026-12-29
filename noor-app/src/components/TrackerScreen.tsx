@@ -8,11 +8,10 @@ import { feedback } from '../lib/feedback';
 import { digits, formatDate, isBangla, latin, num, t, tr } from '../lib/i18n';
 import { deleteAccount, logOut, renameAccount, type Account } from '../lib/account';
 import { addDays, allTrackers, PRAYED, SALAH, salahName, weekday, type SalahId, type Tracker } from '../lib/tracker';
-import { PageTop, PrayerStars } from './PageTop';
 import { LoginPanel } from './LoginPanel';
 import { ProgressRing } from './ProgressRing';
 import { CheckDraw, SalahBeads } from './SalahBeads';
-import { BackTitle } from './ui';
+import { PageTitle } from './ui';
 
 export type TrackerView = 'customise' | 'account';
 
@@ -118,8 +117,7 @@ function Day({ onBack, account, tracker, onViewChange, isAhead, onOpenTasbih, on
 
   return (
     <div className="stack-md tracker">
-      <PageTop
-        art="tracker"
+      <PageTitle
         title={isToday ? t('My tracker') : dayName(day, 'long')}
         onBack={onBack}
         sub={isToday ? t('{date} • new page at Fajr', { date: `${dayName(day, 'long')}, ${dateName(day)}` }) : dateName(day)}
@@ -128,9 +126,7 @@ function Day({ onBack, account, tracker, onViewChange, isAhead, onOpenTasbih, on
             {account.user.name.trim() ? account.user.name.trim()[0].toUpperCase() : <UserRound size={18} />}
           </button>
         }
-      >
-        <PrayerStars isLit={id => !excused && tracker.get(day, `salah:${id}`) > 0} />
-      </PageTop>
+      />
 
       <section className="hero-card tracker-hero">
         <div className="hero-content tracker-hero-top">
@@ -457,7 +453,7 @@ function Customise({ tracker, onBack }: { tracker: Tracker; onBack: () => void }
 
   return (
     <div className="stack-md">
-      <BackTitle title={t('Customise')} sub={t('Choose your good deeds and daily goals')} onBack={onBack} />
+      <PageTitle title={t('Customise')} sub={t('Choose your good deeds and daily goals')} onBack={onBack} />
       <div className="deeds">
         {list.map((d, i) => {
           const on = prefs.enabled.includes(d.id);
@@ -565,7 +561,7 @@ function AccountPage({ account, tracker, onViewChange, onToast }: TrackerScreenP
 
   return (
     <div className="stack-md">
-      <BackTitle title={t('My account')} sub={account.user.email ?? t('Used for your tracker')} onBack={() => onViewChange(null)} />
+      <PageTitle title={t('My account')} sub={account.user.email ?? t('Used for your tracker')} onBack={() => onViewChange(null)} />
       <form className="card tracker-add" onSubmit={saveName}>
         <label className="tracker-heading" htmlFor="account-name">{t('Your name')}</label>
         <div className="row">

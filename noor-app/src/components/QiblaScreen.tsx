@@ -14,8 +14,8 @@ import { fetchSurahDetail } from '../lib/quranApi';
 import { getSunPosition, nextSunAlignment } from '../lib/sun';
 import type { AppSettings, AyahDetail } from '../types';
 import { Capacitor, registerPlugin } from '@capacitor/core';
-import { PageTop } from './PageTop';
 import { ShopPromo } from './Shop';
+import { PageTitle } from './ui';
 
 // Local Android plugin (android/.../NoorCompassPlugin.java)
 const NoorCompass = registerPlugin<{
@@ -265,11 +265,10 @@ export function QiblaScreen({ settings, onOpenLocationModal }: QiblaScreenProps)
 
   return (
     <div className="stack-lg">
-      <PageTop
-        art="qibla"
+      <PageTitle
         title={t('Qibla Compass')}
         sub={
-          <button type="button" className="scene-place" onClick={onOpenLocationModal} aria-label={t('Location: {name}. Change it', { name: tr(settings.location.name) })}>
+          <button type="button" className="title-place" onClick={onOpenLocationModal} aria-label={t('Location: {name}. Change it', { name: tr(settings.location.name) })}>
             <MapPin size={16} aria-hidden="true" /> {t('{name} → Kaaba, Makkah', { name: tr(settings.location.name) })}
           </button>
         }

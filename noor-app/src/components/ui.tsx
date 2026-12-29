@@ -13,15 +13,15 @@ export function BackButton({ onClick, label }: { onClick: () => void; label?: st
   );
 }
 
-/** The top of a page that was opened from another one */
-export function BackTitle({ title, sub, onBack, action, level = 1 }: { title: string; sub?: ReactNode; onBack: () => void; action?: ReactNode; level?: 1 | 2 }) {
+/** The top of every page but Today: its name, one line about it, and a way back if it was opened from another page */
+export function PageTitle({ title, sub, onBack, action, level = 1 }: { title: string; sub?: ReactNode; onBack?: () => void; action?: ReactNode; level?: 1 | 2 }) {
   const Heading = level === 1 ? 'h1' : 'h2';
   return (
-    <div className="back-title">
-      <BackButton onClick={onBack} />
-      <div className="back-title-text">
+    <div className="page-top">
+      {onBack && <BackButton onClick={onBack} />}
+      <div className="page-top-text">
         <Heading className={level === 1 ? 'page-title' : 'sub-title'}>{title}</Heading>
-        {sub && <p className="page-subtitle">{sub}</p>}
+        {sub && <div className="page-subtitle">{sub}</div>}
       </div>
       {action}
     </div>

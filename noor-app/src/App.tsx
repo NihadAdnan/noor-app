@@ -21,8 +21,8 @@ import { DhikrScreen } from './components/DhikrScreen';
 import { HadithScreen } from './components/HadithScreen';
 import { MoreScreen } from './components/MoreScreen';
 import { MosquesScreen } from './components/MosquesScreen';
-import { PageTop } from './components/PageTop';
 import { QiblaScreen } from './components/QiblaScreen';
+import { HifzScreen } from './components/hifz/HifzScreen';
 import { QuranScreen } from './components/QuranScreen';
 import { LocationDialog } from './components/LocationDialog';
 import { LocationSetup } from './components/LocationSetup';
@@ -53,6 +53,7 @@ import { usePlace } from './lib/usePlace';
 import { useTasbih } from './lib/useTasbih';
 import { syncWidgetSchedule } from './lib/widgets';
 import { SETTINGS_KEY, type AlertId, type AppSettings, type CityLocation, type GpsPosition, type TabId } from './types';
+import { PageTitle } from './components/ui';
 
 const BOOKMARKS_KEY = 'noor_bookmarks_v1';
 const SAVED_AYAHS_KEY = 'noor_saved_ayahs_v1';
@@ -648,6 +649,11 @@ export default function App() {
     // After the page has been drawn and moved to its top
     window.setTimeout(() => document.getElementById('prayer-settings')?.scrollIntoView({ block: 'start' }), 60);
   };
+  const openHifz = () => {
+    // The lessons have their own recitation
+    closeAudio();
+    open({ tab: 'quran', hifz: { page: 'home' } });
+  };
   const openShop = () => {
     if (overlay !== 'shop') open({ overlay: 'shop' });
   };
@@ -776,6 +782,7 @@ export default function App() {
                   onOpenTasbih={() => open({ tab: 'dhikr', dhikrTab: 'tasbih' })}
                   onOpenTracker={() => open({ tab: 'tracker' })}
                   onOpenVerse={(surah, ayah) => open({ tab: 'quran', surah: { number: surah, ayah, peek: true } })}
+                  onOpenHifz={openHifz}
                   onOpenHadith={openHadith}
                   onOpenMosques={() => open({ overlay: 'mosques' })}
                   onOpenShop={openShop}
@@ -784,8 +791,18 @@ export default function App() {
                   onRetryGps={() => requestFreshGps()}
                 />
               )}
-              {tab === 'quran' && (
+              {tab === 'quran' && place.hifz && (
+                <HifzScreen
+                  view={place.hifz}
+                  onOpen={hifz => open({ hifz })}
+                  onReplace={hifz => replace({ hifz })}
+                  onBack={back}
+                  onToast={showToast}
+                />
+              )}
+              {tab === 'quran' && !place.hifz && (
                 <QuranScreen
+                  onOpenHifz={openHifz}
                   reading={place.surah}
                   onOpen={surah => open({ surah })}
                   onReplace={surah => replace({ surah })}
@@ -835,7 +852,7 @@ export default function App() {
                   <QiblaScreen settings={settings} onOpenLocationModal={openLocationModal} />
                 ) : (
                   <div className="stack-lg">
-                    <PageTop art="qibla" title={t('Qibla Compass')} />
+                    <PageTitle title={t('Qibla Compass')} />
                     <LocationSetup
                       gpsStatus={gpsStatus}
                       onUseGps={() => requestFreshGps()}

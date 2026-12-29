@@ -3,8 +3,7 @@ import { ExternalLink, Footprints, RefreshCw } from 'lucide-react';
 import { digits, t } from '../lib/i18n';
 import { fetchNearbyMosques, formatDistance, formatWalkingLabel, mosqueName } from '../lib/mosqueApi';
 import type { GpsPosition, MosqueItem } from '../types';
-import { PageTop } from './PageTop';
-import { Skeleton } from './ui';
+import { Skeleton, PageTitle } from './ui';
 
 interface MosquesScreenProps {
   gpsStatus: 'idle' | 'locating' | 'ready' | 'error';
@@ -98,8 +97,7 @@ export function MosquesScreen({
 
   return (
     <div className="stack-md">
-      <PageTop
-        art="mosques"
+      <PageTitle
         title={t('5 Nearest Mosques')}
         sub={subtitle}
         onBack={onBack}

@@ -22,7 +22,10 @@ passwords, email addresses or other personal details in it.
 ## Design rules
 
 - One look everywhere: midnight blue and gold, dark first, light also supported. No green theme, and no separate colour per page.
-- Calm, simple and self-explanatory. Inspired by Islamic geometry and calligraphy, never a generic template.
+- Calm, simple and self-explanatory. Inspired by Islamic geometry, never a generic template.
+- The owner found too much calligraphy and decoration overwhelming (2.3). Every page starts with one plain title (`PageTitle`).
+  Only Today has a picture. Arabic is for Quran, hadith, duas and names, not for decoration.
+- A label must be true: "Normal" speed is really the reciter's normal pace, and "Slow" is really slower.
 - No half-empty pages or gaps. Long lists have pages (`Pager`); long texts open a part at a time.
 - Arabic is right to left in a proper Arabic font, never letter-spaced. Never cut off Quran text or put it over a busy background.
 - Contrast WCAG AA, touch targets at least 44px, and it must work on a 360px phone, sideways, on a laptop and with large text.

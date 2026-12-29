@@ -33,9 +33,8 @@ import { useParts } from '../lib/useParts';
 import type { AppSettings } from '../types';
 import { HadithCard } from './HadithCard';
 import { OfflineButton } from './OfflineButton';
-import { PageTop } from './PageTop';
 import { Pager } from './Pager';
-import { BackButton, Empty, ReadingOptions, SearchField, Skeleton } from './ui';
+import { BackButton, Empty, ReadingOptions, SearchField, Skeleton, PageTitle } from './ui';
 
 interface HadithScreenProps {
   settings: AppSettings;
@@ -80,7 +79,7 @@ function Library({ lastRead, saved, onOpen }: HadithScreenProps) {
 
   return (
     <div className="stack-md">
-      <PageTop art="hadith" title={t('Hadith')} sub={t('{count} authentic hadiths', { count: num(HADITH_TOTAL) })} />
+      <PageTitle title={t('Hadith')} sub={t('{count} authentic hadiths', { count: num(HADITH_TOTAL) })} />
 
       {lastBook && lastChapter && (
         <button
@@ -125,7 +124,7 @@ function Library({ lastRead, saved, onOpen }: HadithScreenProps) {
                     {t('{count} hadiths • {chapters} chapters', { count: num(b.count), chapters: b.chapters.length })}
                   </div>
                 </div>
-                <div className="font-arabic" style={{ fontSize: 19, color: 'var(--primary)', flexShrink: 0 }}>{b.arabic}</div>
+                <div className="font-arabic" style={{ fontSize: 19, color: 'var(--text-muted)', flexShrink: 0 }}>{b.arabic}</div>
               </button>
             ))}
           </div>

@@ -6,8 +6,7 @@ import {
 } from '../lib/account';
 import { latin, t } from '../lib/i18n';
 import { feedback } from '../lib/feedback';
-import { PageTop, PrayerStars } from './PageTop';
-import { BackTitle } from './ui';
+import { PageTitle } from './ui';
 
 // Local builds and test APKs also show the ways to log in that still need their keys (store/README.md)
 const SHOW_MISSING = import.meta.env.DEV || import.meta.env.VITE_TEST_TOOLS === '1';
@@ -115,9 +114,7 @@ export function LoginPanel({ finishing, onBack }: LoginPanelProps) {
 
   return (
     <div className="login">
-      <PageTop art="tracker" title={t('Your day with Allah, one tap at a time')} onBack={onBack}>
-        <PrayerStars isLit={() => true} />
-      </PageTop>
+      <PageTitle title={t('Your day with Allah, one tap at a time')} onBack={onBack} />
 
       <section className="login-intro">
         <p>{t('A private tracker for salah, Quran, dhikr and duas. Each day starts fresh.')}</p>
@@ -272,7 +269,7 @@ function CodeStep({ sent, sending, sendError, onBack, onResend }: CodeStepProps)
 
   return (
     <>
-      <BackTitle level={2} title={t('Enter the code')} sub={t('Sent to {to}', { to: sent.to })} onBack={onBack} />
+      <PageTitle level={2} title={t('Enter the code')} sub={t('Sent to {to}', { to: sent.to })} onBack={onBack} />
       <label className={`code-boxes ${error ? 'is-wrong' : ''} ${checking ? 'is-checking' : ''}`}>
         {/* One real field over six boxes, so pasting and the code suggestion of the phone work */}
         <input

@@ -4,6 +4,7 @@ import type { MoreView } from '../components/MoreScreen';
 import type { TrackerView } from '../components/TrackerScreen';
 import type { TabId } from '../types';
 import type { HadithView } from './hadithApi';
+import type { HifzView } from './hifz';
 
 export interface OpenSurah {
   number: number;
@@ -18,6 +19,8 @@ export interface Place {
   /** The shop and the mosque list open on top of any tab */
   overlay: 'shop' | 'mosques' | null;
   surah: OpenSurah | null;
+  /** The Memorize pages, inside the Quran tab */
+  hifz: HifzView | null;
   hadithView: HadithView | null;
   dhikrTab: 'tasbih' | 'duas';
   duaView: DuaView | null;
@@ -29,7 +32,7 @@ export interface Place {
 }
 
 const ROOT: Place = {
-  tab: 'today', overlay: null, surah: null, hadithView: null, dhikrTab: 'duas', duaView: null, trackerView: null, moreView: null, search: '', listPage: null
+  tab: 'today', overlay: null, surah: null, hifz: null, hadithView: null, dhikrTab: 'duas', duaView: null, trackerView: null, moreView: null, search: '', listPage: null
 };
 
 interface State {

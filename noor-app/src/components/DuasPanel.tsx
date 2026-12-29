@@ -26,7 +26,7 @@ import { gradeName, isBangla, reference, t, tr, type TKey } from '../lib/i18n';
 import type { Tracker } from '../lib/tracker';
 import type { AppSettings, DuaCategory, DuaItem } from '../types';
 import { CheckDraw } from './SalahBeads';
-import { BackTitle, Empty, ReadingOptions, SearchField } from './ui';
+import { PageTitle, Empty, ReadingOptions, SearchField } from './ui';
 
 const SAVED_KEY = 'noor_duas_saved_v1';
 
@@ -132,7 +132,7 @@ export function DuasPanel({ settings, view, onViewChange, search: query, onSearc
     const list = view === 'saved' ? DUAS.filter(d => saved.includes(d.id)) : DUAS.filter(d => d.category === view);
     return (
       <div className="stack-md">
-        <BackTitle
+        <PageTitle
           title={t(category?.name ?? 'Saved duas')}
           sub={t(list.length === 1 ? '{count} dua' : '{count} duas', { count: list.length })}
           onBack={() => onViewChange(null)}

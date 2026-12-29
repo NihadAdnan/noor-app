@@ -2,11 +2,11 @@ import { DUAS } from '../data/duas';
 import type { HadithView } from '../lib/hadithApi';
 import { t } from '../lib/i18n';
 import type { AppSettings } from '../types';
-import { PageTop } from './PageTop';
 import { DuasPanel, type DuaView } from './DuasPanel';
 import type { Tracker } from '../lib/tracker';
 import type { Tasbih } from '../lib/useTasbih';
 import { TasbihPanel } from './TasbihPanel';
+import { PageTitle } from './ui';
 
 interface DhikrScreenProps {
   settings: AppSettings;
@@ -59,11 +59,7 @@ export function DhikrScreen({
 
   return (
     <div className="stack-md">
-      {tab === 'tasbih' ? (
-        <PageTop art="tasbih" title={t('Tasbih counter')} />
-      ) : (
-        <PageTop art="duas" title={t('Duas & Tasbih')} sub={t('From the Quran and authentic hadith')} />
-      )}
+      <PageTitle title={t('Duas & Tasbih')} sub={t('From the Quran and authentic hadith')} />
 
       <div className="segmented">
         <button className={tab === 'duas' ? 'active' : ''} aria-pressed={tab === 'duas'} onClick={() => onTabChange('duas')}>

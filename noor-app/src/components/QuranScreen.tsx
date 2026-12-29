@@ -1,15 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { BookmarkCheck, ChevronRight } from 'lucide-react';
+import { BookMarked, BookmarkCheck, ChevronRight } from 'lucide-react';
 import { SURAHS_BN } from '../i18n/bnData';
 import { digits, latin, reference, surahMeaning, surahName, t } from '../lib/i18n';
 import { fetchSurahIndex, surahMeta } from '../lib/quranApi';
 import { useListPageSize } from '../lib/useListPageSize';
 import type { OpenSurah } from '../lib/usePlace';
 import type { AppSettings, SurahSummary } from '../types';
-import { PageTop } from './PageTop';
 import { Pager } from './Pager';
 import { SurahReader, type Recitation } from './SurahReader';
-import { Empty, SearchField, Skeleton } from './ui';
+import { Empty, SearchField, Skeleton, PageTitle } from './ui';
 
 type SurahFilter = 'all' | 'meccan' | 'medinan' | 'bookmarks';
 
@@ -30,6 +29,7 @@ interface QuranScreenProps {
   onToggleAyah: (surah: number, ayah: number) => void;
   onPlayAyah: (surah: number, surahName: string, ayah: number) => void;
   onQuiet: () => void;
+  onOpenHifz: () => void;
   onToast: (msg: string) => void;
   settings: AppSettings;
   bookmarks: number[];
@@ -51,6 +51,7 @@ export function QuranScreen({
   onToggleAyah,
   onPlayAyah,
   onQuiet,
+  onOpenHifz,
   onToast,
   settings,
   bookmarks,
@@ -150,10 +151,10 @@ export function QuranScreen({
 
   return (
     <div className="stack-md">
-      <PageTop
-        art="quran"
+      <PageTitle
         title={t('Al-Quran')}
         sub={isOffline ? t('Offline starter library (connect to load all 114 Surahs)') : t('{count} surahs with translation', { count: surahs.length })}
+        action={<button type="button" className="btn btn-soft" onClick={onOpenHifz}><BookMarked size={18} aria-hidden="true" /> {t('Memorize')}</button>}
       />
 
       {/* Continue Reading Banner */}
@@ -263,7 +264,7 @@ export function QuranScreen({
                     </div>
                   </div>
                 </div>
-                <div className="font-arabic" style={{ fontSize: 19, color: 'var(--primary)', flexShrink: 0, lineHeight: 1.4 }}>
+                <div className="font-arabic" style={{ fontSize: 19, color: 'var(--text-muted)', flexShrink: 0, lineHeight: 1.4 }}>
                   {s.name.replace('سُورَةُ ', '')}
                 </div>
               </button>

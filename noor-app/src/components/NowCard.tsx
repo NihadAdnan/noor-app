@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { t } from '../lib/i18n';
 import { usePrayerDay } from '../lib/prayerDay';
 import type { AppSettings, PrayerItem } from '../types';
-import { TimeStar } from './Khatam';
+import { TimeRing } from './TimeRing';
 
 interface NowCardProps {
   settings: AppSettings;
@@ -36,11 +36,10 @@ export function NowCard({ settings, prayers, onPrayerTime }: NowCardProps) {
     <section className={`now-card${current.kind === 'forbidden' ? ' is-forbidden' : ''}`} aria-label={t('Now')}>
       <div className="now-main">
         <div className="now-text">
-          <span className="now-arabic" lang="ar" dir="rtl">{current.arabic}</span>
           <h2 className="now-name">{current.kind === 'forbidden' ? t('No salah now') : t(current.name)}</h2>
           <p className="now-until tabular-nums">{detail}</p>
         </div>
-        <TimeStar left={current.end - now} total={current.end - current.start} />
+        <TimeRing left={current.end - now} total={current.end - current.start} />
       </div>
       <p className="now-next tabular-nums">
         <span>{t('Next prayer')}</span>

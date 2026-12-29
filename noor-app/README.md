@@ -2,7 +2,7 @@
 
 React 19 + Vite web app, packaged for Android with Capacitor 9.
 
-Features: prayer times with alerts, Al-Quran with audio and tafsir, authentic hadiths from 7 books, Qibla compass (true north),
+Features: prayer times with alerts, Al-Quran with audio and tafsir, Memorize (hifz), authentic hadiths from 7 books, Qibla compass (true north),
 Tasbih, Duas, Hijri calendar and Islamic events, Names of Allah, Zakat estimator, nearby
 mosques, and the **Barakah shop** (the store in `../store`).
 
@@ -69,4 +69,12 @@ Needs JDK 21 and the Android SDK (platform 37, build-tools 36). Set `sdk.dir` in
 - Taps: `feedback('mark')` in `src/lib/feedback.ts` plays a sound and vibrates (`NoorFeedbackPlugin` on Android,
   quiet on silent mode and during recitation). Buttons without their own feedback vibrate lightly.
   `node scripts/build-sounds.mjs` makes every sound (`res/raw/*.wav`).
+- Memorize: `src/components/hifz/` (pages) and `src/lib/hifz.ts` (plan, progress and revision days, kept in localStorage as
+  `noor_hifz_v1`). `voice.ts` plays the recitation, `pronounce.ts` finds the letters and tajweed rules of a word, and `mouth.ts`
+  holds the mouth position of each letter. Normal is the reciter's own pace (1x), Slow is the same recording at 0.67x.
+  `public/quran/times.json` says when each word is recited; `scripts/build-word-times.mjs` makes it. Six ayahs have no
+  times (7:87, 37:152, 58:22, 59:14, 78:40, 95:8): there the words do not light up, everything else works.
+  Single words come from quran.com. Its files are numbered by word, without the pause marks, so `wordAudioUrl` builds the
+  address itself: the links in quran.com's own answers are wrong for 2,706 ayahs.
+- `scripts/page-art/build.mjs` draws the picture on Today, the only picture in the app.
 - `node scripts/build-alert-images.mjs` redraws those pictures (`res/drawable-nodpi/alert_*.webp`).

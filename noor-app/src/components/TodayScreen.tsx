@@ -9,14 +9,16 @@ import { effectiveHijriOffset, formatGregorianDate, formatHijriDate } from '../l
 import type { SalahId, Tracker } from '../lib/tracker';
 import type { Tasbih } from '../lib/useTasbih';
 import type { AlertId, AppSettings, GpsPosition, PrayerItem } from '../types';
+import { HifzCard } from './hifz/HifzCard';
 import { KhatamRule } from './Khatam';
 import { LocationSetup } from './LocationSetup';
 import { NearbyMosques } from './NearbyMosques';
 import { NowCard } from './NowCard';
-import { SceneArt } from './PageTop';
+import { NightSky } from './NightSky';
 import { PrayerDay } from './PrayerDay';
 import { ShopStrip } from './Shop';
 import { TasbihCard } from './TasbihCard';
+import { Guard } from './Guard';
 import { TrackerCard } from './TrackerCard';
 
 // TEST ONLY, remove before the public release (with NotificationTester.tsx). Public builds leave it out
@@ -42,6 +44,7 @@ interface TodayScreenProps {
   onOpenTasbih: () => void;
   onOpenTracker: () => void;
   onOpenVerse: (surah: number, ayah: number) => void;
+  onOpenHifz: () => void;
   onOpenHadith: (view: HadithView) => void;
   onOpenMosques: () => void;
   onOpenShop: () => void;
@@ -67,6 +70,7 @@ export function TodayScreen({
   onOpenTasbih,
   onOpenTracker,
   onOpenVerse,
+  onOpenHifz,
   onOpenHadith,
   onOpenMosques,
   onOpenShop,
@@ -84,9 +88,8 @@ export function TodayScreen({
 
   return (
     <div className="today">
-      <div className="scene scene-today">
-        <SceneArt art="today" />
-        <svg className="scene-moon" viewBox="0 0 60 60" aria-hidden="true"><path d="M40 6a25 25 0 1 0 14 34A20 20 0 0 1 40 6z" /></svg>
+      <div className="scene">
+        <NightSky />
         <header className="today-top">
           <p>{t('As-salamu alaykum')}</p>
           <h1>{formatHijriDate(now, effectiveHijriOffset(settings.hijriOffset, location), location.timeZone)}</h1>
@@ -152,7 +155,10 @@ export function TodayScreen({
           </section>
         </div>
 
-        <TrackerCard tracker={tracker} isAhead={isAhead} onOpen={onOpenTracker} />
+        <div className="today-doing">
+          <TrackerCard tracker={tracker} isAhead={isAhead} onOpen={onOpenTracker} />
+          <HifzCard onOpen={onOpenHifz} />
+        </div>
       </div>
 
       {located && (
@@ -169,9 +175,11 @@ export function TodayScreen({
       <ShopStrip onOpenShop={onOpenShop} />
 
       {NotificationTester && (
-        <Suspense fallback={null}>
-          <NotificationTester settings={settings} />
-        </Suspense>
+        <Guard quiet>
+          <Suspense fallback={null}>
+            <NotificationTester settings={settings} />
+          </Suspense>
+        </Guard>
       )}
     </div>
   );

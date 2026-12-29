@@ -1,16 +1,19 @@
 # Handover
 
-Last updated: 27 December 2026, after version 2.2.
+Last updated: 29 December 2026, after version 2.3.
 
 ## Where things stand
 
-- **Everything is on `main`.** Version 2.2 (Android version code 15) is published as the pre-release `v2.2-test`:
-  https://github.com/NihadAdnan/noor-app/releases/tag/v2.2-test
+- **Everything is on `main`.** Version 2.3 (Android version code 16) is published as the pre-release `v2.3-test`:
+  https://github.com/NihadAdnan/noor-app/releases/tag/v2.3-test
 - **2.0:** midnight blue and gold design on every page.
 - **2.1:** tafsir (Bangla and English, short or detailed, with Listen), hadiths and tafsir moved out of the app to
   Cloudflare, offline saving, 20 fixes from a full review, About page. The APK went from 37 MB to 9 MB.
 - **2.2:** long hadiths fold ("Read the full hadith"), quoted words in gold, the notes of Tirmidhi and Abu Dawud in their own
   section, and one compact page bar for all lists.
+- **2.3:** Memorize (hifz), opened from the Quran page: a plan by juz or surah, each ayah in four steps (listen, repeat, hide,
+  recite), a moving mouth for every letter, and revision after 1, 3, 7, 15 and 30 days. No login; progress stays on the phone.
+  The whole design is calmer: one plain title per page, one picture (Today), no decorative calligraphy.
 - The live store, https://noor-store.onrender.com, deploys by itself when a push to `main` changes `store/**`.
 
 ## Next
@@ -18,14 +21,19 @@ Last updated: 27 December 2026, after version 2.2.
 1. **Waiting for the owner's answer:** should the hadith search treat নামাজ, নামায and সালাত as the same word? Today নামাজ finds
    nothing in Bukhari, because its translation says সালাত. Search code: `noor-app/src/lib/searchText.ts` and `hadithApi.ts`.
    Changing the words in the search files needs a new library version; widening the typed word in the app does not.
-2. **Waiting for the owner's phone test of 2.1 and 2.2:** the page bar, long hadiths, Listen in Bangla (the phone needs a Bangla
-   voice), offline books, and whether ayah audio and Listen continue with the screen locked. None of this was tested on a real phone.
+2. **Waiting for the owner's phone test of 2.1 to 2.3:** recording in Memorize (microphone permission), "Listen on repeat" with the
+   screen locked, the page bar, long hadiths, Listen in Bangla (the phone needs a Bangla voice), and offline books.
+   None of this was tested on a real phone.
+3. An idea the owner accepted for later: login only to back up the Memorize progress.
 
 ## Before a public release
 
 - Get permission from the tafsir publishers, and check the terms of the Quran text and translations.
 - Someone knowledgeable should check the Bangla Al-Mukhtasar (about 1,500 broken letters were repaired by
   `scripts/build-tafsir.mjs`), how Listen reads short forms such as রাঃ, and the religious wording written in Bangla.
+- A tajweed teacher should check the mouth drawings (`src/lib/mouth.ts`) and the rules (`src/lib/pronounce.ts`).
+- Check the terms of the recitations (everyayah.com) and of quran.com's word recordings and meanings. Its API v4 is marked as
+  deprecated; the app only shows the meaning of a word when the answer comes, and works without it.
 - Leave out the notification test button (`NotificationTester`): build without `VITE_TEST_TOOLS=1`.
 - Add a contact address to the privacy page, publish that page at a public address for Google Play, and get a domain.
 - Fill in the `[bracketed]` texts on the store's About, Contact and other pages. Payments and SMS are still in test mode.
@@ -63,7 +71,7 @@ the Cloudflare login, the local test database of the store, and the browser test
    The library address comes from `.env.production`.
 3. Check the version and signature of the APK, and that it contains the new build.
 4. Commit and push to `main`, then:
-   `gh release create v2.3-test Noor-2.3-test.apk --prerelease --target main --title "Noor 2.3 (test build)" --notes-file notes.md`
+   `gh release create v2.4-test Noor-2.4-test.apk --prerelease --target main --title "Noor 2.4 (test build)" --notes-file notes.md`
 
 ## The library on Cloudflare
 

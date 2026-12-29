@@ -2,7 +2,7 @@ import { ArrowRight } from 'lucide-react';
 import { SETTINGS_KEY, type AppSettings } from '../types';
 import { setLang, useLang, type Lang } from '../lib/i18n';
 import { KhatamRule } from './Khatam';
-import { SceneArt } from './PageTop';
+import { NightSky } from './NightSky';
 
 const LANGUAGES: Array<{ id: Lang; name: string; hint: string }> = [
   { id: 'bn', name: 'বাংলা', hint: 'পুরো অ্যাপ বাংলায়' },
@@ -21,7 +21,7 @@ function saveTranslation(lang: Lang) {
 export function LanguageChoice() {
   return (
     <main className="lang-choice">
-      <SceneArt art="today" />
+      <NightSky />
       <div className="lang-choice-inner">
         <img src="./icon.svg" alt="" width="72" height="72" />
         <p className="lang-salam" lang="ar" dir="rtl">السَّلَامُ عَلَيْكُمْ</p>
