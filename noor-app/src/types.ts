@@ -84,7 +84,6 @@ export interface AyahDetail {
 export interface SurahDetail {
   meta: SurahSummary;
   ayahs: AyahDetail[];
-  isOfflineFallback?: boolean;
 }
 
 export type DuaCategory =

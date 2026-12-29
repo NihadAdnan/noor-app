@@ -4,10 +4,12 @@ import { db, schema } from "@/db";
 import { btn, input } from "@/components/admin-ui";
 import { ProductImage } from "@/components/product-image";
 import { taka } from "@/lib/format";
+import { requireAdmin } from "@/lib/admin-auth";
 
 const { products, categories } = schema;
 
 export default async function ProductsAdmin({ searchParams }: PageProps<"/admin/products">) {
+  await requireAdmin();
   const q = (await searchParams).q;
   const term = typeof q === "string" ? q.trim() : "";
   const rows = await db

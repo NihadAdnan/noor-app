@@ -28,6 +28,10 @@ export function AboutPage({ onBack }: { onBack: () => void }) {
       <section className="card about-card">
         <h2>{t('Where the texts come from')}</h2>
         <p>{t('Quran: Tanzil Uthmani text, with the Sahih International (English) and Muhiuddin Khan (Bangla) translations.')}</p>
+        <p>
+          {t('The Quran text is from the Tanzil Project (version 1.1), copied without any change.')}{' '}
+          <a href="https://tanzil.net/updates/" target="_blank" rel="noopener noreferrer">{t('Check for updates at tanzil.net')}</a>
+        </p>
         <p>{t('Tafsir: Al-Mukhtasar, Abu Bakr Zakaria and Ibn Kathir, copied from quran.com and the Quranic Universal Library.')}</p>
         <p>{t('Memorize: Mishary Rashid Alafasy recites. The times of the words are by cpfair/quran-align (CC BY 4.0), adapted for Noor; the word recordings and meanings are from quran.com.')}</p>
         <p>{t('Hadiths and duas carry their reference and grade, so you can check them yourself.')}</p>

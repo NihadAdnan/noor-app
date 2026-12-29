@@ -2,13 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import { BookMarked, BookmarkCheck, ChevronRight } from 'lucide-react';
 import { SURAHS_BN } from '../i18n/bnData';
 import { digits, latin, reference, surahMeaning, surahName, t } from '../lib/i18n';
-import { fetchSurahIndex, surahMeta } from '../lib/quranApi';
+import { surahMeta, SURAHS } from '../lib/quranApi';
 import { useListPageSize } from '../lib/useListPageSize';
 import type { OpenSurah } from '../lib/usePlace';
-import type { AppSettings, SurahSummary } from '../types';
+import type { AppSettings } from '../types';
 import { Pager } from './Pager';
 import { SurahReader, type Recitation } from './SurahReader';
-import { Empty, SearchField, Skeleton, PageTitle } from './ui';
+import { Empty, SearchField, PageTitle } from './ui';
 
 type SurahFilter = 'all' | 'meccan' | 'medinan' | 'bookmarks';
 
@@ -62,28 +62,12 @@ export function QuranScreen({
   onPlaySurah,
   onChangeReciter
 }: QuranScreenProps) {
-  const [surahs, setSurahs] = useState<SurahSummary[]>([]);
-  const [loadingIndex, setLoadingIndex] = useState(true);
-  const [isOffline, setIsOffline] = useState(false);
   const [subTab, setSubTab] = useState<SurahFilter>('all');
   const [search, setSearch] = useState('');
   // Until a page is chosen, the list opens where the last read surah is
   const [page, setPage] = useState<number | null>(null);
   const pageSize = useListPageSize();
   const topRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    let mounted = true;
-    fetchSurahIndex().then(({ list, offline }) => {
-      if (!mounted) return;
-      setSurahs(list);
-      setIsOffline(offline);
-      setLoadingIndex(false);
-    });
-    return () => {
-      mounted = false;
-    };
-  }, []);
 
   const openSurah = (number: number, ayah?: number) => {
     setPage(null);
@@ -128,7 +112,7 @@ export function QuranScreen({
   }
 
   const query = search.trim().toLowerCase();
-  const filtered = surahs.filter(s => {
+  const filtered = SURAHS.filter(s => {
     const matchTab = subTab === 'all' || (subTab === 'bookmarks' ? bookmarks.includes(s.number) : s.revelationType.toLowerCase() === subTab);
     const matchSearch =
       !query ||
@@ -147,13 +131,13 @@ export function QuranScreen({
 
   const savedCount = bookmarks.length + savedAyahs.length;
   const lastAyah = lastRead?.ayah ?? 1;
-  const lastReadMeta = lastRead ? surahs.find(s => s.number === lastRead.surahNumber) : surahs[0];
+  const lastReadMeta = lastRead ? SURAHS.find(s => s.number === lastRead.surahNumber) : SURAHS[0];
 
   return (
     <div className="stack-md">
       <PageTitle
         title={t('Al-Quran')}
-        sub={isOffline ? t('Offline starter library (connect to load all 114 Surahs)') : t('{count} surahs with translation', { count: surahs.length })}
+        sub={t('{count} surahs with translation', { count: SURAHS.length })}
         action={<button type="button" className="btn btn-soft" onClick={onOpenHifz}><BookMarked size={18} aria-hidden="true" /> {t('Memorize')}</button>}
       />
 
@@ -211,9 +195,7 @@ export function QuranScreen({
         </div>
       )}
 
-      {loadingIndex ? (
-        <Skeleton rows={6} className="grid-2" />
-      ) : filtered.length === 0 ? (
+      {filtered.length === 0 ? (
         subTab === 'bookmarks' && !query ? (
           savedAyahs.length === 0 && <Empty>{t('Save a surah, or an ayah in it, to keep it here.')}</Empty>
         ) : (
@@ -259,7 +241,7 @@ export function QuranScreen({
                       <span className="fw-600" style={{ fontSize: 14 }}>{surahName(s)}</span>
                       {isBm && <BookmarkCheck size={14} color="var(--gold)" />}
                     </div>
-                    <div className="text-xs muted" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    <div className="text-xs muted">
                       {surahMeaning(s)} • {t('{count} ayahs', { count: s.numberOfAyahs })}
                     </div>
                   </div>

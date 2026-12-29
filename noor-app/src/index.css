@@ -1139,6 +1139,7 @@ html:has(dialog[open]) { overflow: hidden; }
 .hadith-note summary svg { flex-shrink: 0; }
 .hadith-note[open] summary svg { transform: rotate(180deg); }
 .hadith-note .hadith-arabic { padding-bottom: 14px; }
+.hadith-missing { margin: 10px 0 0; font-size: 13px; color: var(--text-muted); }
 .hadith-ref {
   margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--border-subtle);
   display: flex; flex-direction: column; gap: 4px; line-height: 1.55;

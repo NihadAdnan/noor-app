@@ -4,8 +4,10 @@ import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { listProducts } from "@/lib/catalog";
 import { CollectionForm } from "../collection-form";
+import { requireAdmin } from "@/lib/admin-auth";
 
 export default async function EditCollection({ params, searchParams }: PageProps<"/admin/collections/[id]">) {
+  await requireAdmin();
   const id = Number((await params).id);
   const sp = await searchParams;
   const collection = Number.isInteger(id)

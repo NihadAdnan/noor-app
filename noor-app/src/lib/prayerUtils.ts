@@ -1,4 +1,4 @@
-import { CalculationMethod, Coordinates, Madhab, PrayerTimes, Qibla } from 'adhan';
+import { CalculationMethod, Coordinates, HighLatitudeRule, Madhab, PolarCircleResolution, PrayerTimes, Qibla } from 'adhan';
 import { model as geomagneticModel } from 'geomagnetism';
 import { digits, formatDate, formatTime, t } from './i18n';
 import type { CalcMethodId, CityLocation, MadhabId, PrayerItem } from '../types';
@@ -71,7 +71,15 @@ export function prayerTimesForDay(
   const coords = new Coordinates(location.lat, location.lng);
   const params = getMethodParams(method);
   params.madhab = madhab === 'Hanafi' ? Madhab.Hanafi : Madhab.Shafi;
+  // Far from the equator the summer sky never gets dark enough for the usual angles; Fajr and Isha are then a share of the night
+  if (Math.abs(location.lat) > 48) params.highLatitudeRule = HighLatitudeRule.TwilightAngle;
+  // Where the sun does not rise or set at all, the nearest place where it does is followed
+  params.polarCircleResolution = PolarCircleResolution.AqrabBalad;
   const { y, m, d } = zonedYmd(from, location.timeZone);
+  // Umm al-Qura: Isha is 90 minutes after Maghrib, and 120 in Ramadan
+  if (method === 'UmmAlQura' && getHijriParts(new Date(Date.UTC(y, m, d + dayOffset, 12)), 0, 'UTC')?.month === 9) {
+    params.adjustments.isha = 30;
+  }
   // adhan reads only the year/month/day of this Date
   const pt = new PrayerTimes(coords, new Date(y, m, d + dayOffset), params);
   const times: Record<PrayerItem['id'], Date> = {

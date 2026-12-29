@@ -4,10 +4,12 @@ import { db, schema } from "@/db";
 import { btn } from "@/components/admin-ui";
 import { formatDate } from "@/lib/format";
 import { isLiveNow } from "@/lib/time";
+import { requireAdmin } from "@/lib/admin-auth";
 
 const { collections, collectionProducts } = schema;
 
 export default async function CollectionsAdmin() {
+  await requireAdmin();
   const rows = await db
     .select({ c: collections, n: count(collectionProducts.productId) })
     .from(collections)

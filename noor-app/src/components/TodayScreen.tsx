@@ -36,6 +36,8 @@ interface TodayScreenProps {
   gpsError: string | null;
   gpsPosition: GpsPosition | null;
   alertPermission: AlertPermission | null;
+  alertsLate: boolean;
+  onAllowExact: () => void;
   prayers: PrayerItem[];
   now: Date;
   onToggleAlert: (prayerId: AlertId) => void;
@@ -62,6 +64,8 @@ export function TodayScreen({
   gpsError,
   gpsPosition,
   alertPermission,
+  alertsLate,
+  onAllowExact,
   prayers,
   now,
   onToggleAlert,
@@ -125,6 +129,8 @@ export function TodayScreen({
             settings={settings}
             prayers={prayers}
             alertPermission={alertPermission}
+            alertsLate={alertsLate}
+            onAllowExact={onAllowExact}
             onToggleAlert={onToggleAlert}
             onAllowAlerts={onAllowAlerts}
             onOpenSettings={onOpenSettings}

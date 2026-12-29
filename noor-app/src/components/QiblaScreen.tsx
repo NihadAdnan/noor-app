@@ -236,7 +236,7 @@ export function QiblaScreen({ settings, onOpenLocationModal }: QiblaScreenProps)
   useEffect(() => {
     let mounted = true;
     fetchSurahDetail(2).then(detail => {
-      if (mounted && !detail.isOfflineFallback) setVerse(detail.ayahs.find(a => a.numberInSurah === 144) ?? null);
+      if (mounted) setVerse(detail.ayahs.find(a => a.numberInSurah === 144) ?? null);
     });
     return () => {
       mounted = false;

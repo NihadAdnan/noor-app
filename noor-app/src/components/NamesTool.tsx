@@ -157,7 +157,7 @@ function NameDetail({ name, settings, isLearned, onToggleLearned }: NameDetailPr
     if (!surah) return;
     let mounted = true;
     fetchSurahDetail(surah).then(detail => {
-      if (mounted && !detail.isOfflineFallback) setVerse(detail.ayahs.find(a => a.numberInSurah === ayah) ?? null);
+      if (mounted) setVerse(detail.ayahs.find(a => a.numberInSurah === ayah) ?? null);
     });
     return () => {
       mounted = false;

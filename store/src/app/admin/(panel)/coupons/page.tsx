@@ -32,6 +32,7 @@ async function toggleCoupon(id: number, active: boolean) {
 }
 
 export default async function CouponsAdmin({ searchParams }: PageProps<"/admin/coupons">) {
+  await requireAdmin();
   const e = (await searchParams).e;
   const rows = await db.select().from(coupons).orderBy(desc(coupons.id));
   return (

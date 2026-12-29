@@ -23,6 +23,7 @@ import { DUAS } from '../data/duas';
 import type { HadithView } from '../lib/hadithApi';
 import { DUA_SOUNDS_BN } from '../i18n/bnData';
 import { gradeName, isBangla, reference, t, tr, type TKey } from '../lib/i18n';
+import { hasWords } from '../lib/searchText';
 import type { Tracker } from '../lib/tracker';
 import type { AppSettings, DuaCategory, DuaItem } from '../types';
 import { CheckDraw } from './SalahBeads';
@@ -148,7 +149,7 @@ export function DuasPanel({ settings, view, onViewChange, search: query, onSearc
   const q = query.trim().toLowerCase();
   const results = DUAS.filter(d =>
     [d.title, tr(d.title), d.english, d.bangla, d.transliteration, d.reference, reference(d.reference), d.when ?? '', tr(CATEGORIES.find(c => c.id === d.category)?.name ?? '')]
-      .some(t => t.toLowerCase().includes(q))
+      .some(t => hasWords(t, q))
   );
 
   return (

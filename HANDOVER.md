@@ -1,11 +1,11 @@
 # Handover
 
-Last updated: 29 December 2026, after version 2.3.
+Last updated: 30 December 2026, after version 2.4.
 
 ## Where things stand
 
-- **Everything is on `main`.** Version 2.3 (Android version code 16) is published as the pre-release `v2.3-test`:
-  https://github.com/NihadAdnan/noor-app/releases/tag/v2.3-test
+- **Everything is on `main`.** Version 2.4 (Android version code 17) is published as the pre-release `v2.4-test`:
+  https://github.com/NihadAdnan/noor-app/releases/tag/v2.4-test
 - **2.0:** midnight blue and gold design on every page.
 - **2.1:** tafsir (Bangla and English, short or detailed, with Listen), hadiths and tafsir moved out of the app to
   Cloudflare, offline saving, 20 fixes from a full review, About page. The APK went from 37 MB to 9 MB.
@@ -14,17 +14,61 @@ Last updated: 29 December 2026, after version 2.3.
 - **2.3:** Memorize (hifz), opened from the Quran page: a plan by juz or surah, each ayah in four steps (listen, repeat, hide,
   recite), a moving mouth for every letter, and revision after 1, 3, 7, 15 and 30 days. No login; progress stays on the phone.
   The whole design is calmer: one plain title per page, one picture (Today), no decorative calligraphy.
+- **2.4:** a full test of everything. All issues and results are in [docs/QA-2.4.md](docs/QA-2.4.md). The largest part is corrections
+  of Quran marks and hadith texts, right prayer times far north, on-time reminders, and safer store pages.
 - The live store, https://noor-store.onrender.com, deploys by itself when a push to `main` changes `store/**`.
 
 ## Next
 
-1. **Waiting for the owner's answer:** should the hadith search treat নামাজ, নামায and সালাত as the same word? Today নামাজ finds
-   nothing in Bukhari, because its translation says সালাত. Search code: `noor-app/src/lib/searchText.ts` and `hadithApi.ts`.
-   Changing the words in the search files needs a new library version; widening the typed word in the app does not.
-2. **Waiting for the owner's phone test of 2.1 to 2.3:** recording in Memorize (microphone permission), "Listen on repeat" with the
+1. More words that mean the same can be added to `SAME` in `noor-app/src/lib/searchText.ts` (now only নামাজ, নামায, সালাত and their
+   spellings, as the owner asked). Ask before adding others.
+2. **Waiting for the owner's phone test of 2.1 to 2.4:** recording in Memorize (microphone permission), "Listen on repeat" with the
    screen locked, the page bar, long hadiths, Listen in Bangla (the phone needs a Bangla voice), and offline books.
-   None of this was tested on a real phone.
+   Also widgets, the compass and the new "Reminders may come late" question on Today. None of this was tested on a real phone.
 3. An idea the owner accepted for later: login only to back up the Memorize progress.
+4. When a library version 2 is made, `scripts/build-hadith.mjs` puts the hadith corrections into it. Until then the search files still
+   hold the uncorrected words, so a search can find a hadith by a word that is no longer shown.
+
+## How to test
+
+In `noor-app/`:
+
+- `npm run check-texts`: Quran (number of ayahs and a fingerprint of the Arabic), duas, reminders, daily texts, names and the keys of
+  the hadith corrections. **Run it before every release.** If it fails, a sacred text was changed: find out why, never just update it.
+- `npx tsc -b` (also finds missing Bangla) and `npx oxlint src`.
+- `node scripts/qa-crawl.mjs 390 844 bn dark` with `npm run dev` running: opens all pages in Chrome and lists overflow, small
+  targets, buttons without a name, cut text, mixed languages and script errors. Use other sizes, `en` and `light` too. Text of 11px in
+  the menu and calendar, names like sunnah.com, and days of the calendar at 320px are known and accepted.
+  A GAP on the shop page only means that the local store is not running.
+- Test the built files from the APK, not only the dev server.
+
+On Android, an emulator with Android 14 shows what a new installation gets. Exact alarms are off there, so test both ways:
+`adb shell appops set com.noor.companion SCHEDULE_EXACT_ALARM allow` (or `default`). With `adb root`, `adb shell date @seconds` jumps to
+just before a prayer.
+
+In `store/`: `npx next typegen && npx tsc --noEmit`, `npx eslint src`, `npx next build`. Do load tests only against `localhost`, with the
+local database. Every new admin page and action must begin with `await requireAdmin()`; the layout does not protect them.
+
+## Sacred texts: where they come from
+
+- **Quran:** `noor-app/public/quran/*.json`, made by `scripts/build-quran.mjs` from Tanzil (Uthmani 1.1). See `SOURCE.txt` there.
+  The Arabic may not be changed, and Tanzil's credit on the About page must stay.
+- **Pronunciation:** `src/lib/pronounce.ts` and `quranWords.ts` read the marks of that text.
+
+### Hadith corrections
+
+The published library cannot be changed, so corrections are in the app: `src/data/hadithFixes.json`, applied by
+`src/lib/hadithFixes.ts` each time a file is read, also a saved one. Form: book → first number of the hadith (or `x` and the
+continuous number) → the new `a` (Arabic), `e` (English), `b` (Bangla). `""` = left out, because it belonged to another hadith.
+`part: 1` = the Bangla covers only a part, so the English is shown too.
+
+Rules: a text is only moved to its own hadith, completed from another copy, or left out. Never write one yourself. The corrections were
+found by comparing three copies by computer and reading each case; someone with knowledge should still check them.
+
+### Prayer times
+
+`src/lib/prayerUtils.ts` uses the `adhan` package. North of 48° it takes the twilight-angle rule, and where the sun does not rise or
+set the nearest day that has both. A time after midnight still belongs to the evening before (`prayerDay.ts`, `tracker.ts`).
 
 ## Before a public release
 
@@ -37,6 +81,9 @@ Last updated: 29 December 2026, after version 2.3.
 - Leave out the notification test button (`NotificationTester`): build without `VITE_TEST_TOOLS=1`.
 - Add a contact address to the privacy page, publish that page at a public address for Google Play, and get a domain.
 - Fill in the `[bracketed]` texts on the store's About, Contact and other pages. Payments and SMS are still in test mode.
+  In test mode the SMS code is shown on the screen, so **anyone can confirm any phone number**: set up a real SMS service before real orders.
+- Decide on `USE_EXACT_ALARM`: with it, reminders are on time without asking, but Google Play must accept the reason.
+- Find a complete Bangla text for the hadiths marked as a part.
 - Check that the old Google client secret was deleted.
 - The APKs are debug builds. Google Play needs a release build with its own signing key.
 
@@ -67,11 +114,12 @@ the Cloudflare login, the local test database of the store, and the browser test
 ## Publishing a version
 
 1. Raise `versionCode` and `versionName` in `noor-app/android/app/build.gradle`, and `APP_VERSION` in `noor-app/src/lib/appInfo.ts`.
-2. In `noor-app/` (Git Bash): `VITE_TEST_TOOLS=1 npm run build && npx cap sync android`, then in `android/`: `./gradlew assembleDebug`.
+2. In `noor-app/` (Git Bash): `VITE_TEST_TOOLS=1 npm run build && npx cap sync android`, then in `android/`: `./gradlew clean assembleDebug`
+   (without `clean` the APK keeps old files and grows).
    The library address comes from `.env.production`.
-3. Check the version and signature of the APK, and that it contains the new build.
+3. Run the checks under "How to test". Check the version and signature of the APK, and that it contains the new build.
 4. Commit and push to `main`, then:
-   `gh release create v2.4-test Noor-2.4-test.apk --prerelease --target main --title "Noor 2.4 (test build)" --notes-file notes.md`
+   `gh release create v2.5-test Noor-2.5-test.apk --prerelease --target main --title "Noor 2.5 (test build)" --notes-file notes.md`
 
 ## The library on Cloudflare
 

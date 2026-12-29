@@ -6,6 +6,7 @@ import { delivery, paymentOptions } from "@/lib/config";
 import { formatDateTime, formatPhone, taka } from "@/lib/format";
 import { getOrderById } from "@/lib/orders";
 import { changeStatus, markCodCollected, saveNote } from "./actions";
+import { requireAdmin } from "@/lib/admin-auth";
 
 const next: Partial<Record<OrderStatus, { to: OrderStatus; label: string }>> = {
   placed: { to: "confirmed", label: "Confirm order" },
@@ -15,6 +16,7 @@ const next: Partial<Record<OrderStatus, { to: OrderStatus; label: string }>> = {
 };
 
 export default async function OrderAdmin({ params }: PageProps<"/admin/orders/[id]">) {
+  await requireAdmin();
   const id = Number((await params).id);
   const data = Number.isInteger(id) ? await getOrderById(id) : null;
   if (!data) notFound();

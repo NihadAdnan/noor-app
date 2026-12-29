@@ -46,6 +46,10 @@ const CHAPTER_FIXES = {
 
 const REPAIRS = JSON.parse(fs.readFileSync(path.join(root, 'scripts/hadith-arabic-repairs.json'), 'utf8'));
 
+/** The same corrections the app applies to library v1 (see "Hadith corrections" in HANDOVER.md) */
+const FIXES = JSON.parse(fs.readFileSync(path.join(root, 'src/data/hadithFixes.json'), 'utf8'));
+const corrected = (book, item) => ({ ...item, ...FIXES[book]?.[item.n[0] ?? `x${item.x}`] });
+
 const accepted = g => /sahih|hasan/i.test(g) && !/daif|munkar|shadh|mawdu|batil|mursal|malool/i.test(g);
 /** The Bangla editions often close with a verdict, e.g. "… [1] সহীহ।" */
 const BN_WEAK_END = /[।\]]\s*(খুবই\s+)?(মুনকার|য[ঈই]ফ|জ[ঈই]ফ|দুর্বল|শায|জাল)[^।]{0,40}[।.]?\s*$/;
@@ -161,7 +165,8 @@ for (const book of BOOKS) {
   fs.mkdirSync(dir, { recursive: true });
   const names = eng.metadata.sections;
   let bytes = 0;
-  const meta = [...chapters].sort((x, y) => x[0] - y[0]).map(([id, items]) => {
+  const meta = [...chapters].sort((x, y) => x[0] - y[0]).map(([id, raw]) => {
+    const items = raw.map(it => corrected(book.id, it));
     const write = (name, data) => {
       const json = JSON.stringify(data);
       fs.writeFileSync(path.join(dir, String(id), `${name}.json`), json);

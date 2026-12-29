@@ -40,7 +40,10 @@ export async function isAdmin() {
   return safeEqual(value, sign(expires));
 }
 
-/** Call at the top of every admin page and admin server action. */
+/**
+ * Call at the top of every admin page and admin server action.
+ * The check in the layout is not enough: a request can ask for a page without its layout.
+ */
 export async function requireAdmin() {
   if (!(await isAdmin())) redirect("/admin/login");
 }

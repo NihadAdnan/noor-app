@@ -44,7 +44,8 @@ function write(key: string, value: unknown) {
   } catch { /* ignore */ }
 }
 
-let account = read<Account>(ACCOUNT_KEY);
+const saved = read<Account>(ACCOUNT_KEY);
+let account = saved?.user ? saved : null;
 let expired = false;
 /** True after the server ended the login, so the login page can say why it is there */
 export const loginExpired = () => expired;

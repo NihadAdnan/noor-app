@@ -12,6 +12,8 @@ mosques, and the **Barakah shop** (the store in `../store`).
 npm install
 npm run dev          # http://localhost:5173
 npx tsc -b && npm run lint
+npm run check-texts  # the Quran, dua and reminder texts are unchanged; run it before every release
+node scripts/qa-crawl.mjs 390 844 bn dark   # opens every page in Chrome and lists what looks wrong
 ```
 
 The shop section reads `GET <store>/api/app/feed` and opens product pages in an in-app

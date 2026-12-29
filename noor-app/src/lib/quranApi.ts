@@ -1,4 +1,3 @@
-import { OFFLINE_SURAH_DETAILS, OFFLINE_SURAH_INDEX } from '../data/islamicData';
 import SURAH_INDEX from '../data/surahIndex.json';
 import type { SurahDetail, SurahSummary } from '../types';
 
@@ -6,21 +5,20 @@ import type { SurahDetail, SurahSummary } from '../types';
  * The whole Quran ships inside the app: public/quran/<n>.json holds one surah as
  *   { a: Arabic (Tanzil Uthmani) [], e: Sahih International [], b: Muhiuddin Khan (Bangla) [] }
  * so opening a surah is a local file read: instant, and it works offline.
- * The online API is only a fallback in case a bundled file cannot be read.
+ * There is no other copy to fall back on: another text could be spelled or numbered differently.
  */
 
-const LIST: SurahSummary[] = SURAH_INDEX as SurahSummary[];
-
-export async function fetchSurahIndex(): Promise<{ list: SurahSummary[]; offline: boolean }> {
-  return { list: LIST.length === 114 ? LIST : OFFLINE_SURAH_INDEX, offline: false };
-}
+export const SURAHS: SurahSummary[] = SURAH_INDEX as SurahSummary[];
 
 export function surahMeta(n: number): SurahSummary | undefined {
-  return LIST[n - 1];
+  return SURAHS[n - 1];
 }
 
 /** A pause mark stands after a space, so a line could end before it. This keeps it with its word. */
 const keepMarks = (arabic: string) => arabic.replace(/ (?=[\u06D6-\u06DC\u06E9])/g, '\u00A0');
+
+/** As Tanzil writes it, the same as ayah 1:1 */
+export const BASMALA = 'بِسْمِ ٱللَّهِ ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ';
 
 const memory = new Map<number, SurahDetail>();
 
@@ -30,65 +28,25 @@ interface BundledSurah {
   b: string[];
 }
 
-async function readBundled(n: number): Promise<SurahDetail> {
-  const res = await fetch(`./quran/${n}.json`);
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const data = (await res.json()) as BundledSurah;
-  if (!Array.isArray(data.a) || data.a.length === 0) throw new Error('Bad surah file');
-  const meta = surahMeta(n) ?? OFFLINE_SURAH_INDEX[0];
-  return {
-    meta,
-    ayahs: data.a.map((arabic, i) => ({
-      numberInSurah: i + 1,
-      arabic: keepMarks(arabic),
-      english: data.e[i] ?? '',
-      bangla: data.b[i] ?? ''
-    })),
-    isOfflineFallback: false
-  };
-}
-
-async function readOnline(n: number): Promise<SurahDetail> {
-  const res = await fetch(`https://api.alquran.cloud/v1/surah/${n}/editions/quran-uthmani,en.sahih,bn.bengali`);
-  if (!res.ok) throw new Error('Failed to load surah');
-  const json = await res.json();
-  const [arData, enData, bnData] = json.data;
-  return {
-    meta: surahMeta(n) ?? {
-      number: arData.number,
-      name: arData.name,
-      englishName: arData.englishName,
-      englishNameTranslation: arData.englishNameTranslation,
-      numberOfAyahs: arData.numberOfAyahs,
-      revelationType: arData.revelationType
-    },
-    ayahs: arData.ayahs.map((a: { numberInSurah: number; text: string }, i: number) => ({
-      numberInSurah: a.numberInSurah,
-      arabic: keepMarks(a.text),
-      english: enData?.ayahs?.[i]?.text || '',
-      bangla: bnData?.ayahs?.[i]?.text || ''
-    })),
-    isOfflineFallback: false
-  };
-}
-
-export async function fetchSurahDetail(surahNumber: number, fallbackMeta?: SurahSummary): Promise<SurahDetail> {
-  const hit = memory.get(surahNumber);
+/** A surah with its translations. Without ayahs when the file cannot be read: the page then offers to try again. */
+export async function fetchSurahDetail(n: number): Promise<SurahDetail> {
+  const hit = memory.get(n);
   if (hit) return hit;
+  const meta = SURAHS[n - 1];
   try {
-    const detail = await readBundled(surahNumber).catch(() => readOnline(surahNumber));
-    memory.set(surahNumber, detail);
+    const res = await fetch(`./quran/${n}.json`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = (await res.json()) as BundledSurah;
+    // A shortened file must never pass for a whole surah
+    if ([data.a, data.e, data.b].some(list => list.length !== meta.numberOfAyahs)) throw new Error('Bad surah file');
+    const detail: SurahDetail = {
+      meta,
+      ayahs: data.a.map((arabic, i) => ({ numberInSurah: i + 1, arabic: keepMarks(arabic), english: data.e[i], bangla: data.b[i] }))
+    };
+    memory.set(n, detail);
     return detail;
   } catch {
-    if (OFFLINE_SURAH_DETAILS[surahNumber]) {
-      return OFFLINE_SURAH_DETAILS[surahNumber];
-    }
-    return {
-      meta: fallbackMeta || OFFLINE_SURAH_INDEX[0],
-      isOfflineFallback: true,
-      // Empty: the page says that it could not be opened, instead of showing a message as if it were a verse
-      ayahs: []
-    };
+    return { meta, ayahs: [] };
   }
 }
 

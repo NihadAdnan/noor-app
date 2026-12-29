@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { getCategories } from "@/lib/catalog";
 import { ProductForm } from "../product-form";
+import { requireAdmin } from "@/lib/admin-auth";
 
 export default async function NewProduct({ searchParams }: PageProps<"/admin/products/new">) {
+  await requireAdmin();
   const e = (await searchParams).e;
   return (
     <div className="space-y-4">

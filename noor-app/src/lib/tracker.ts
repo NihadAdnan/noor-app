@@ -103,7 +103,8 @@ export function allTrackers(prefs: TrackerPrefs): TrackerDef[] {
 function load(userId: number): Saved {
   const empty: Saved = { days: {}, prefs: null, unsent: {}, prefsUnsent: false };
   try {
-    return { ...empty, ...(JSON.parse(localStorage.getItem(cacheKey(userId)) ?? '{}') as Partial<Saved>) };
+    const saved = { ...empty, ...(JSON.parse(localStorage.getItem(cacheKey(userId)) ?? '{}') as Partial<Saved>) };
+    return saved.days && saved.unsent ? saved : empty;
   } catch {
     return empty;
   }

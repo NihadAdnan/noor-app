@@ -58,7 +58,11 @@ function load(): TasbihState {
       ...JSON.parse(localStorage.getItem(STATE_KEY) ?? '{}'),
       ...JSON.parse(localStorage.getItem(COUNT_KEY) ?? '{}')
     };
-    return TASBIH_PRESETS.some(p => p.id === saved.presetId) ? saved : { ...fresh, total: saved.total };
+    const isCount = (n: unknown) => typeof n === 'number' && Number.isFinite(n) && n >= 0;
+    if (!isCount(saved.total)) saved.total = 0;
+    if (!saved.days || typeof saved.days !== 'object') saved.days = {};
+    const isWhole = TASBIH_PRESETS.some(p => p.id === saved.presetId) && isCount(saved.count) && isCount(saved.goal);
+    return isWhole ? saved : { ...fresh, total: saved.total, days: saved.days };
   } catch {
     return fresh;
   }
@@ -132,10 +136,10 @@ export function useTasbih(onToast: (msg: string) => void, onCounted: (at: number
 
   const tap = () => {
     const reached = goal > 0 && (isDone ? 1 : count + 1) === goal;
-    // Only the last week is kept
-    const days = Object.fromEntries(week.filter(d => state.days[d]).map(d => [d, state.days[d]]));
-    setState(countOne({ ...state, days }, Date.now()));
-    onCounted(Date.now(), 1);
+    const at = Date.now();
+    // From the newest state, so that no tap is lost however fast they come. Only the last week is kept.
+    setState(prev => countOne({ ...prev, days: Object.fromEntries(week.filter(d => prev.days[d]).map(d => [d, prev.days[d]])) }, at));
+    onCounted(at, 1);
     if (step !== null && reached) {
       const following = PRAYER_SET[step + 1];
       onToast(following ? t('Now {label} × {goal}', { label: tr(following.preset.label), goal: following.goal }) : t('After-prayer tasbih complete, alhamdulillah'));

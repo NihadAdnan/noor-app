@@ -25,6 +25,15 @@ export function HadithCard({ book, chapter, hadith: h, settings, isSaved, chosen
   const textRef = useRef<HTMLDivElement>(null);
   const lang = settings.translationLang;
   const url = sunnahUrl(book, h);
+  const missing = !h.b && !h.e
+    ? t('No translation for this hadith.')
+    : lang !== 'en' && !h.b
+      ? t('No Bangla translation for this hadith.')
+      : lang !== 'bn' && !h.e
+        ? t('No English translation for this hadith.')
+        : lang !== 'en' && h.part
+          ? t('The Bangla here may be only a part of this hadith. The full text is in English above.')
+          : '';
   const { hadith, note } = splitNote(book.id, h.a);
   const isLong = Object.values(tall).some(Boolean);
   const fold = (id: string) => ({
@@ -68,7 +77,7 @@ export function HadithCard({ book, chapter, hadith: h, settings, isSaved, chosen
         <Fold {...fold('ar')} lines={4}>
           <Arabic text={hadith} size={Math.max(18, settings.arabicFontSize - 6)} />
         </Fold>
-        {h.e && (lang !== 'bn' || !h.b) && (
+        {h.e && (lang !== 'bn' || !h.b || h.part) && (
           <Fold {...fold('en')} lines={6}>
             <Translation text={tidyEnglish(h.e)} lang="en" />
           </Fold>
@@ -78,8 +87,7 @@ export function HadithCard({ book, chapter, hadith: h, settings, isSaved, chosen
             <Translation text={h.b} lang="bn" />
           </Fold>
         )}
-        {lang === 'bn' && !h.b && <p className="text-xs faint" style={{ margin: '6px 0 0' }}>{t('No Bangla translation for this hadith.')}</p>}
-        {lang === 'en' && !h.e && <p className="text-xs faint" style={{ margin: '6px 0 0' }}>{t('No English translation for this hadith.')}</p>}
+        {missing && <p className="hadith-missing">{missing}</p>}
       </div>
 
       {isLong && (

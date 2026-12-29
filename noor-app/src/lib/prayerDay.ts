@@ -82,8 +82,15 @@ export function usePrayerDay(settings: AppSettings, prayers: PrayerItem[]): Pray
   const beforeFajr = now < fajr;
   let current: Period | null;
   if (beforeFajr) {
-    const last = periods.find(p => p.id === (now >= tahajjudToday ? 'tahajjud' : 'isha'))!;
-    current = { ...last, start: last.id === 'tahajjud' ? tahajjudToday : last.start - DAY, end: fajr };
+    // In the far north Isha can begin after midnight
+    const [maghrib, isha, tahajjud] = ['maghrib', 'isha', 'tahajjud'].map(id => periods.find(p => p.id === id)!);
+    const ishaStart = isha.start - DAY;
+    current =
+      now >= tahajjudToday
+        ? { ...tahajjud, start: tahajjudToday, end: fajr }
+        : now >= ishaStart
+          ? { ...isha, start: ishaStart, end: fajr }
+          : { ...maghrib, start: maghrib.start - DAY, end: ishaStart };
   } else {
     // Tahajjud falls inside Isha's time, so the period that began last is the current one
     current = periods.filter(p => p.start <= now && now < p.end).at(-1) ?? null;

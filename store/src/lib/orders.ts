@@ -205,9 +205,10 @@ export async function notifyPlaced(order: Order) {
 }
 
 export async function setOrderStatus(id: number, status: OrderStatus, message = "") {
-  const order = await db.select().from(orders).where(eq(orders.id, id)).then((r) => r[0]);
-  if (!order || order.status === status) return;
-  await db.transaction(async (tx) => {
+  const order = await db.transaction(async (tx) => {
+    // Locked, so that two taps at the same moment cannot put the stock back twice
+    const order = await tx.select().from(orders).where(eq(orders.id, id)).for("update").then((r) => r[0]);
+    if (!order || order.status === status) return null;
     await tx.update(orders).set({ status, updatedAt: new Date() }).where(eq(orders.id, id));
     // Put stock back when an order is cancelled.
     if (status === "cancelled" && order.status !== "returned") {
@@ -218,8 +219,19 @@ export async function setOrderStatus(id: number, status: OrderStatus, message = 
           .where(eq(products.id, it.productId));
       }
     }
+    // …and take it again when a cancelled order is brought back
+    if (order.status === "cancelled" && status !== "returned") {
+      const items = await tx.select().from(orderItems).where(eq(orderItems.orderId, id));
+      for (const it of items) {
+        await tx.update(products)
+          .set({ stock: sql`greatest(0, ${products.stock} - ${it.qty})`, soldCount: sql`${products.soldCount} + ${it.qty}` })
+          .where(eq(products.id, it.productId));
+      }
+    }
     await tx.insert(orderEvents).values({ orderId: id, status, message });
+    return order;
   });
+  if (!order) return;
   const text = statusSms[status];
   if (text) await sendSms(order.phone, `${store.name}: order ${order.number} ${text}. ${trackingUrl(order)}`);
 }

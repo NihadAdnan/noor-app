@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Bookmark, BookmarkCheck, BookOpenText, ChevronLeft, ChevronRight, Copy, Loader2, Pause, Play, RotateCw } from 'lucide-react';
 import { digits, reference, surahMeaning, surahName, t, tr } from '../lib/i18n';
-import { fetchSurahDetail, RECITERS, surahMeta } from '../lib/quranApi';
+import { BASMALA, fetchSurahDetail, RECITERS, surahMeta } from '../lib/quranApi';
 import type { OpenSurah } from '../lib/usePlace';
 import type { AppSettings, AyahDetail, SurahDetail, SurahSummary } from '../types';
 import { TafsirSheet } from './TafsirSheet';
@@ -49,7 +49,7 @@ export function SurahReader({ surah, at, settings, isSaved, recitation, playingA
 
   useEffect(() => {
     let active = true;
-    void fetchSurahDetail(surah.number, surah).then(d => active && setDetail(d));
+    void fetchSurahDetail(surah.number).then(d => active && setDetail(d));
     return () => {
       active = false;
     };
@@ -213,9 +213,8 @@ export function SurahReader({ surah, at, settings, isSaved, recitation, playingA
               {t('Show earlier ayahs')}
             </button>
           ) : (
-            surah.number !== 1 && surah.number !== 9 && <p className="font-arabic basmala" lang="ar" dir="rtl">بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ</p>
+            surah.number !== 1 && surah.number !== 9 && <p className="font-arabic basmala" lang="ar" dir="rtl">{BASMALA}</p>
           )}
-          {detail.isOfflineFallback && <p className="notice">{t('Showing offline preview copy')}</p>}
           {detail.ayahs.slice(range.from, range.to).map(a => {
             const n = a.numberInSurah;
             const ref = digits(`${surah.number}:${n}`);

@@ -4,10 +4,12 @@ import { db, schema } from "@/db";
 import { Card, StatusBadge } from "@/components/admin-ui";
 import { formatDateTime, taka } from "@/lib/format";
 import { daysAgo, startOfTodayDhaka } from "@/lib/time";
+import { requireAdmin } from "@/lib/admin-auth";
 
 const { orders, products } = schema;
 
 export default async function Dashboard() {
+  await requireAdmin();
   const since30 = daysAgo(30);
   const startToday = startOfTodayDhaka();
 

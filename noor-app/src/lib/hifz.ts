@@ -63,7 +63,7 @@ const EMPTY: HifzState = { plan: null, portions: [], today: { day: '', learned: 
 function read(): HifzState {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Partial<HifzState> | null;
-    return saved && Array.isArray(saved.portions) ? { ...EMPTY, ...saved } : EMPTY;
+    return saved && Array.isArray(saved.portions) && saved.today !== null ? { ...EMPTY, ...saved } : EMPTY;
   } catch {
     return EMPTY;
   }

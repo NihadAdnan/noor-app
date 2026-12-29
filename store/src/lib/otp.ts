@@ -30,17 +30,22 @@ export async function issueOtp(phone: string) {
 
 /** Checks the latest unexpired code for this phone. Marks it used on success. */
 export async function verifyOtp(phone: string, code: string) {
-  const row = await db
-    .select()
-    .from(otps)
-    .where(and(eq(otps.phone, phone), eq(otps.verified, false), gt(otps.expiresAt, new Date())))
-    .orderBy(desc(otps.createdAt))
-    .then((r) => r[0]);
-  if (!row) return { ok: false as const, error: "Your code has expired. Please request a new one." };
-  if (row.attempts >= MAX_ATTEMPTS) return { ok: false as const, error: "Too many wrong tries. Please request a new code." };
-  const good = safeEqual(row.codeHash, hmac(`${phone}:${code.trim()}`));
-  await db.update(otps)
-    .set(good ? { verified: true } : { attempts: row.attempts + 1 })
-    .where(eq(otps.id, row.id));
-  return good ? { ok: true as const } : { ok: false as const, error: "That code is not right. Please check the SMS and try again." };
+  return db.transaction(async (tx) => {
+    // Locked, so that guesses sent at the same moment are all counted
+    const row = await tx
+      .select()
+      .from(otps)
+      .where(and(eq(otps.phone, phone), gt(otps.expiresAt, new Date())))
+      .orderBy(desc(otps.id))
+      .limit(1)
+      .for("update")
+      .then((r) => r[0]);
+    if (!row || row.verified) return { ok: false as const, error: "Your code has expired. Please request a new one." };
+    if (row.attempts >= MAX_ATTEMPTS) return { ok: false as const, error: "Too many wrong tries. Please request a new code." };
+    const good = safeEqual(row.codeHash, hmac(`${phone}:${code.trim()}`));
+    await tx.update(otps)
+      .set(good ? { verified: true } : { attempts: row.attempts + 1 })
+      .where(eq(otps.id, row.id));
+    return good ? { ok: true as const } : { ok: false as const, error: "That code is not right. Please check the SMS and try again." };
+  });
 }

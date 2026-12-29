@@ -4,11 +4,13 @@ import { db, schema } from "@/db";
 import { ORDER_STATUSES } from "@/db/schema";
 import { StatusBadge, input } from "@/components/admin-ui";
 import { formatDateTime, taka } from "@/lib/format";
+import { requireAdmin } from "@/lib/admin-auth";
 
 const { orders } = schema;
 const tabs = ["all", ...ORDER_STATUSES, "returns"] as const;
 
 export default async function OrdersAdmin({ searchParams }: PageProps<"/admin/orders">) {
+  await requireAdmin();
   const sp = await searchParams;
   const status = (typeof sp.status === "string" ? sp.status : "all") as (typeof tabs)[number];
   const q = typeof sp.q === "string" ? sp.q.trim() : "";

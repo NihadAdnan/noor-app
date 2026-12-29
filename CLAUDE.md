@@ -17,6 +17,7 @@ passwords, email addresses or other personal details in it.
 - If something you said turns out to be wrong, say so.
 - "Publish the APK" means a GitHub pre-release with a direct download link (steps in HANDOVER.md).
 - Never ask for keys or passwords in the chat. They go in Render's environment settings.
+- Every admin page and action of the store begins with `await requireAdmin()`.
 - Don't touch the live store's database or its users' data.
 
 ## Design rules
@@ -34,4 +35,5 @@ passwords, email addresses or other personal details in it.
 ## Religious content
 
 - Only authentic texts, always with a reference. Never reword, shorten or invent Quran, hadith or tafsir text.
+- Run `npm run check-texts` in `noor-app/` after any change near these texts. How they are made and corrected: "Sacred texts" in HANDOVER.md.
 - Notifications and widgets never show a location. Forbidden prayer times are only marked during those times.

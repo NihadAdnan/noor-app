@@ -8,6 +8,7 @@
     "build": "tsc -b && vite build",
     "library": "node scripts/build-hadith.mjs && node --no-warnings scripts/build-search.mjs && node scripts/build-tafsir.mjs",
     "lint": "oxlint",
+    "check-texts": "node --no-warnings scripts/check-texts.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

@@ -23,6 +23,26 @@ export function wordsOf(text: string): string[] {
     .map(w => (w.startsWith('ال') && w.length > 4 ? w.slice(2) : w));
 }
 
+/** Names of the same thing, as different translators write them. Each list is written as normalize() leaves it. */
+const SAME: string[][] = [
+  ['নামায', 'নামাজ', 'নামায\u09BC', 'সালাত', 'সালাহ', 'সলাত', 'সলাহ', 'ছালাত', 'ছালাহ']
+];
+
+/** A searched word and its other names, endings kept: নামাজের → নামাযের, সালাতের … */
+export function sameWords(word: string): string[] {
+  for (const names of SAME) {
+    const name = names.filter(n => word.startsWith(n)).sort((a, b) => b.length - a.length)[0];
+    if (name) return names.map(n => n + word.slice(name.length));
+  }
+  return [word];
+}
+
+/** Whether a short text (a name, a title) has every searched word, in any spelling */
+export function hasWords(text: string, query: string): boolean {
+  const where = normalize(text);
+  return normalize(query).trim().split(/\s+/).every(w => sameWords(w).some(n => where.includes(n)));
+}
+
 /** Words are kept in files by their first two letters */
 export function shardOf(word: string): string {
   return [0, 1].map(i => word.charCodeAt(i).toString(16)).join('-');

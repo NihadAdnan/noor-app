@@ -2,7 +2,8 @@ import INDEX from '../data/hadithIndex.json';
 import { CHAPTERS_BN } from '../i18n/bnChapters';
 import { isBangla, plainRefNumber, refNumber, t, tr } from './i18n';
 import { isSavedOffline, libraryFile } from './library';
-import { normalize, shardOf, wordsOf } from './searchText';
+import { correctHadith } from './hadithFixes';
+import { normalize, sameWords, shardOf, wordsOf } from './searchText';
 
 /*
  * The hadiths come from the library: hadith/<book>/<chapter>/<part>, six hadiths in a part.
@@ -46,6 +47,8 @@ export interface Hadith {
   g?: Array<[number, string]>;
   /** 'c' = statement of a Companion, 's' = statement of a Successor */
   k?: 'c' | 's';
+  /** The Bangla covers only a part of this hadith */
+  part?: 1;
 }
 
 export interface HadithView {
@@ -122,12 +125,15 @@ const chapterPath = (book: string, chapter: number) => `hadith/${book}/${chapter
 export const bookFiles = (book: HadithBook) => book.chapters.flatMap(c => [`${chapterPath(book.id, c.id)}/all`, `${chapterPath(book.id, c.id)}/keys`]);
 export const bookDownload = (book: string) => `hadith/${book}`;
 
+/** Hadiths are always read here: the corrections are applied to every file of the library */
+const loadHadiths = async (book: string, chapter: number, file: string): Promise<Hadith[]> =>
+  (await libraryFile<Hadith[]>(`${chapterPath(book, chapter)}/${file}`)).map(h => correctHadith(book, h));
+
 export async function loadHadithPart(book: string, chapter: number, part: number): Promise<Hadith[]> {
   if (isSavedOffline(bookDownload(book))) {
-    const all = await libraryFile<Hadith[]>(`${chapterPath(book, chapter)}/all`);
-    return all.slice(part * HADITH_PART, (part + 1) * HADITH_PART);
+    return (await loadHadiths(book, chapter, 'all')).slice(part * HADITH_PART, (part + 1) * HADITH_PART);
   }
-  return libraryFile<Hadith[]>(`${chapterPath(book, chapter)}/${part}`);
+  return loadHadiths(book, chapter, String(part));
 }
 
 /** The numbers of every hadith in a chapter, in order */
@@ -152,7 +158,13 @@ async function findByNumber(book: HadithBook, q: string, exact: boolean): Promis
 }
 
 /** Every place in the library where a word begins with these letters. null = in too many hadiths to be of use. */
-async function placesOf(word: string): Promise<Set<number> | null> {
+async function placesOf(typed: string): Promise<Set<number> | null> {
+  const each = await Promise.all(sameWords(typed).map(placesOfOne));
+  if (each.includes(null)) return null;
+  return new Set(each.flatMap(places => [...places!]));
+}
+
+async function placesOfOne(word: string): Promise<Set<number> | null> {
   const out = new Set<number>();
   const file = shardOf(word);
   if (!(await libraryFile<string[]>('search/files')).includes(file)) return out;
@@ -170,10 +182,10 @@ async function placesOf(word: string): Promise<Set<number> | null> {
 async function readThrough(book: HadithBook, words: string[]): Promise<HadithPlace[]> {
   const out: HadithPlace[] = [];
   for (const chapter of book.chapters) {
-    const list = await libraryFile<Hadith[]>(`${chapterPath(book.id, chapter.id)}/all`);
+    const list = await loadHadiths(book.id, chapter.id, 'all');
     list.forEach((h, at) => {
       const text = normalize(`${h.e}\n${h.b}\n${h.a}`).replace(/'/g, '');
-      if (words.every(w => text.includes(w))) out.push({ chapter, at });
+      if (words.every(w => sameWords(w).some(n => text.includes(n)))) out.push({ chapter, at });
     });
   }
   return out;

@@ -28,6 +28,7 @@ import {
   type SavedHadith
 } from '../lib/hadithApi';
 import { digits, gradeName, num, t, tr } from '../lib/i18n';
+import { hasWords, sameWords } from '../lib/searchText';
 import { useListPageSize } from '../lib/useListPageSize';
 import { useParts } from '../lib/useParts';
 import type { AppSettings } from '../types';
@@ -216,7 +217,7 @@ function BookScreen({
   const topRef = useRef<HTMLDivElement>(null);
   const shownChapters = book.chapters.slice(page * pageSize, (page + 1) * pageSize);
   const matchingChapters = searching ? book.chapters.filter(c =>
-    [c.name, chapterName(book.id, c)].some(name => name.toLowerCase().includes(query.toLowerCase()))
+    [c.name, chapterName(book.id, c)].some(name => hasWords(name, query))
   ) : [];
   const openChapter = (c: HadithChapter) => onOpen({ book: book.id, chapter: c.id });
 
@@ -370,9 +371,11 @@ function ChapterCard({ book, chapter: c, onOpen }: { book: string; chapter: Hadi
 
 /** Part of the text around the first searched word, in the language it was found in. */
 function snippetFor(h: Hadith, query: string): string {
-  const word = query.toLowerCase().split(/\s+/)[0];
-  const text = [h.e, h.b].find(t => t.toLowerCase().includes(word)) ?? (h.e || h.b);
-  const at = Math.max(0, text.toLowerCase().indexOf(word));
+  const typed = query.trim().toLowerCase().split(/\s+/)[0];
+  const words = [typed, ...sameWords(typed)];
+  const place = (t: string) => Math.min(...words.map(w => t.toLowerCase().indexOf(w)).filter(i => i >= 0));
+  const text = [h.e, h.b].find(t => Number.isFinite(place(t))) ?? (h.e || h.b || h.a);
+  const at = Number.isFinite(place(text)) ? place(text) : 0;
   return at > 70 ? `…${text.slice(text.indexOf(' ', at - 60) + 1)}` : text;
 }
 
@@ -446,8 +449,8 @@ function ChapterReader({
   const copy = async (h: Hadith) => {
     const parts = [
       h.a,
-      settings.translationLang !== 'bn' && h.e,
-      settings.translationLang !== 'en' && h.b,
+      (settings.translationLang !== 'bn' || !h.b || h.part) && h.e,
+      (settings.translationLang !== 'en' || !h.e) && h.b,
       `[${hadithReference(book, chapter, h)}${h.q ? ` • ${gradeName(h.q)}` : ''}]`
     ];
     try {

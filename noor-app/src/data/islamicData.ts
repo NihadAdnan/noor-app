@@ -1,5 +1,5 @@
 import type { IslamicEventDef } from '../lib/prayerUtils';
-import type { CityLocation, SurahDetail, SurahSummary, TasbihPreset } from '../types';
+import type { CityLocation, TasbihPreset } from '../types';
 
 export const PRESET_CITIES: CityLocation[] = [
   { name: 'Dhaka', country: 'Bangladesh', lat: 23.8103, lng: 90.4125, timeZone: 'Asia/Dhaka' },
@@ -17,11 +17,12 @@ export const PRESET_CITIES: CityLocation[] = [
   { name: 'Kuala Lumpur', country: 'Malaysia', lat: 3.1390, lng: 101.6869, timeZone: 'Asia/Kuala_Lumpur' }
 ];
 
+/** Cut word for word from the app's own Quran (checked by scripts/check-texts.mjs) */
 export const DAILY_VERSES = [
   {
     arabic: 'فَإِنَّ مَعَ الْعُسْرِ يُسْرًا ۝ إِنَّ مَعَ الْعُسْرِ يُسْرًا',
     english: 'For indeed, with hardship [will be] ease. Indeed, with hardship [will be] ease.',
-    bangla: 'নিশ্চয়ই কষ্টের সাথেই রয়েছে স্বস্তি। অবশ্যই কষ্টের সাথে রয়েছে স্বস্তি।',
+    bangla: 'নিশ্চয় কষ্টের সাথে স্বস্তি রয়েছে। নিশ্চয় কষ্টের সাথে স্বস্তি রয়েছে।',
     reference: 'Ash-Sharh 94:5–6',
     surah: 94,
     ayah: 5
@@ -29,7 +30,7 @@ export const DAILY_VERSES = [
   {
     arabic: 'أَلَا بِذِكْرِ اللَّهِ تَطْمَئِنُّ الْقُلُوبُ',
     english: 'Unquestionably, by the remembrance of Allah hearts are assured.',
-    bangla: 'জেনে রাখো, আল্লাহর স্মরণেই অন্তরসমূহ প্রশান্তি লাভ করে।',
+    bangla: 'জেনে রাখ, আল্লাহর যিকির দ্বারাই অন্তর সমূহ শান্তি পায়।',
     reference: 'Ar-Ra\'d 13:28',
     surah: 13,
     ayah: 28
@@ -37,7 +38,7 @@ export const DAILY_VERSES = [
   {
     arabic: 'وَمَن يَتَوَكَّلْ عَلَى اللَّهِ فَهُوَ حَسْبُهُ',
     english: 'And whoever relies upon Allah — then He is sufficient for him.',
-    bangla: 'আর যে ব্যক্তি আল্লাহর ওপর ভরসা করে, তার জন্য তিনিই যথেষ্ট।',
+    bangla: 'যে ব্যক্তি আল্লাহর উপর ভরসা করে তার জন্যে তিনিই যথেষ্ট।',
     reference: 'At-Talaq 65:3',
     surah: 65,
     ayah: 3
@@ -45,14 +46,14 @@ export const DAILY_VERSES = [
   {
     arabic: 'رَبَّنَا آتِنَا فِي الدُّنْيَا حَسَنَةً وَفِي الْآخِرَةِ حَسَنَةً وَقِنَا عَذَابَ النَّارِ',
     english: 'Our Lord, give us in this world [that which is] good and in the Hereafter [that which is] good and protect us from the punishment of the Fire.',
-    bangla: 'হে আমাদের রব, আমাদেরকে দুনিয়াতে কল্যাণ দান করুন এবং আখিরাতেও কল্যাণ দান করুন এবং আমাদেরকে জাহান্নামের আজাব থেকে রক্ষা করুন।',
+    bangla: 'হে পরওয়ারদেগার! আমাদিগকে দুনিয়াতেও কল্যাণ দান কর এবং আখেরাতেও কল্যাণ দান কর এবং আমাদিগকে দোযখের আযাব থেকে রক্ষা কর।',
     reference: 'Al-Baqarah 2:201',
     surah: 2,
     ayah: 201
   }
 ];
 
-/** Arabic and Bangla are the passages of the same hadiths in public/hadith */
+/** Arabic and Bangla are the passages of the same hadiths in the library */
 export const DAILY_HADITHS = [
   {
     text: 'The best among you are those who have the best manners and character.',
@@ -187,42 +188,3 @@ export const ISLAMIC_EVENTS: IslamicEventDef[] = [
   { name: 'Day of Arafah', month: 12, day: 9, note: 'Fasting today is recommended for those not on Hajj (Muslim 1162b).' },
   { name: 'Eid al-Adha', month: 12, day: 10 }
 ];
-
-export const OFFLINE_SURAH_INDEX: SurahSummary[] = [
-  { number: 1, name: 'سُورَةُ ٱلْفَاتِحَةِ', englishName: 'Al-Fatihah', englishNameTranslation: 'The Opening', numberOfAyahs: 7, revelationType: 'Meccan' },
-  { number: 2, name: 'سُورَةُ البَقَرَةِ', englishName: 'Al-Baqarah', englishNameTranslation: 'The Cow', numberOfAyahs: 286, revelationType: 'Medinan' },
-  { number: 18, name: 'سُورَةُ الكَهْفِ', englishName: 'Al-Kahf', englishNameTranslation: 'The Cave', numberOfAyahs: 110, revelationType: 'Meccan' },
-  { number: 36, name: 'سُورَةُ يسٓ', englishName: 'Ya-Sin', englishNameTranslation: 'Yaseen', numberOfAyahs: 83, revelationType: 'Meccan' },
-  { number: 55, name: 'سُورَةُ الرَّحْمَٰنِ', englishName: 'Ar-Rahman', englishNameTranslation: 'The Beneficent', numberOfAyahs: 78, revelationType: 'Medinan' },
-  { number: 67, name: 'سُورَةُ المُلْكِ', englishName: 'Al-Mulk', englishNameTranslation: 'The Sovereignty', numberOfAyahs: 30, revelationType: 'Meccan' },
-  { number: 94, name: 'سُورَةُ الشَّرْحِ', englishName: 'Ash-Sharh', englishNameTranslation: 'The Relief', numberOfAyahs: 8, revelationType: 'Meccan' },
-  { number: 112, name: 'سُورَةُ الإِخْلَاصِ', englishName: 'Al-Ikhlas', englishNameTranslation: 'Sincerity', numberOfAyahs: 4, revelationType: 'Meccan' },
-  { number: 113, name: 'سُورَةُ الفَلَقِ', englishName: 'Al-Falaq', englishNameTranslation: 'The Dawn', numberOfAyahs: 5, revelationType: 'Meccan' },
-  { number: 114, name: 'سُورَةُ النَّاسِ', englishName: 'An-Nas', englishNameTranslation: 'Mankind', numberOfAyahs: 6, revelationType: 'Meccan' }
-];
-
-export const OFFLINE_SURAH_DETAILS: Record<number, SurahDetail> = {
-  1: {
-    meta: OFFLINE_SURAH_INDEX[0],
-    isOfflineFallback: true,
-    ayahs: [
-      { numberInSurah: 1, arabic: 'بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ', english: 'In the name of Allah, the Entirely Merciful, the Especially Merciful.', bangla: 'শুরু করছি আল্লাহর নামে যিনি পরম করুণাময়, অতি দয়ালু।' },
-      { numberInSurah: 2, arabic: 'الْحَمْدُ لِلَّهِ رَبِّ الْعَالَمِينَ', english: '[All] praise is [due] to Allah, Lord of the worlds —', bangla: 'যাবতীয় প্রশংসা আল্লাহ তা’আলার যিনি সকল সৃষ্টি জগতের পালনকর্তা।' },
-      { numberInSurah: 3, arabic: 'الرَّحْمَٰنِ الرَّحِيمِ', english: 'The Entirely Merciful, the Especially Merciful,', bangla: 'যিনি নিতান্ত মেহেরবান ও দয়ালু।' },
-      { numberInSurah: 4, arabic: 'مَالِكِ يَوْمِ الدِّينِ', english: 'Sovereign of the Day of Recompense.', bangla: 'যিনি বিচার দিনের মালিক।' },
-      { numberInSurah: 5, arabic: 'إِيَّاكَ نَعْبُدُ وَإِيَّاكَ نَسْتَعِينُ', english: 'It is You we worship and You we ask for help.', bangla: 'আমরা একমাত্র তোমারই ইবাদত করি এবং শুধুমাত্র তোমারই সাহায্য প্রার্থনা করি।' },
-      { numberInSurah: 6, arabic: 'اهْدِنَا الصِّرَاطَ الْمُسْتَقِيمَ', english: 'Guide us to the straight path —', bangla: 'আমাদেরকে সরল পথ দেখাও,' },
-      { numberInSurah: 7, arabic: 'صِرَاطَ الَّذِينَ أَنْعَمْتَ عَلَيْهِمْ غَيْرِ الْمَغْضُوبِ عَلَيْهِمْ وَلَا الضَّالِّينَ', english: 'The path of those upon whom You have bestowed favor, not of those who have evoked [Your] anger or of those who are astray.', bangla: 'সে সমস্ত লোকের পথ, যাদেরকে তুমি নেয়ামত দান করেছ; তাদের পথ নয়, যাদের প্রতি তোমার গজব নাযিল হয়েছে এবং যারা পথভ্রষ্ট হয়েছে।' }
-    ]
-  },
-  112: {
-    meta: OFFLINE_SURAH_INDEX[7],
-    isOfflineFallback: true,
-    ayahs: [
-      { numberInSurah: 1, arabic: 'قُلْ هُوَ اللَّهُ أَحَدٌ', english: 'Say, "He is Allah, [who is] One,', bangla: 'বলুন, তিনি আল্লাহ, এক।' },
-      { numberInSurah: 2, arabic: 'اللَّهُ الصَّمَدُ', english: 'Allah, the Eternal Refuge.', bangla: 'আল্লাহ অমুখাপেক্ষী।' },
-      { numberInSurah: 3, arabic: 'لَمْ يَلِدْ وَلَمْ يُولَدْ', english: 'He neither begets nor is born,', bangla: 'তিনি কাউকে জন্ম দেননি এবং কেউ তাঁকে জন্ম দেয়নি।' },
-      { numberInSurah: 4, arabic: 'وَلَمْ يَكُن لَّهُ كُفُوًا أَحَدٌ', english: 'Nor is there to Him any equivalent."', bangla: 'এবং তাঁর সমতুল্য কেউ নেই।' }
-    ]
-  }
-};

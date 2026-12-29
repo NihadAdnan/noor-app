@@ -34,6 +34,7 @@ const METHODS: Record<AppSettings['calcMethod'], TKey> = {
 };
 
 const PROMPT_KEY = 'noor_alert_prompt_closed_v1';
+const LATE_KEY = 'noor_late_prompt_closed_v1';
 
 interface PrayerDayProps {
   settings: AppSettings;
@@ -43,10 +44,13 @@ interface PrayerDayProps {
   onToggleAlert: (prayerId: AlertId) => void;
   /** Asks for permission, or opens the phone's settings when it was refused */
   onAllowAlerts: () => void;
+  /** Android 14 and later hold reminders back, up to an hour, until exact alarms are allowed */
+  alertsLate: boolean;
+  onAllowExact: () => void;
   onOpenSettings: () => void;
 }
 
-export function PrayerDay({ settings, prayers, alertPermission, onToggleAlert, onAllowAlerts, onOpenSettings }: PrayerDayProps) {
+export function PrayerDay({ settings, prayers, alertPermission, onToggleAlert, onAllowAlerts, alertsLate, onAllowExact, onOpenSettings }: PrayerDayProps) {
   const { now, periods, current, beforeFajr, fmt } = usePrayerDay(settings, prayers);
   const [showInfo, setShowInfo] = useState(false);
   const [promptClosed, setPromptClosed] = useState(() => localStorage.getItem(PROMPT_KEY) !== null);
@@ -59,6 +63,12 @@ export function PrayerDay({ settings, prayers, alertPermission, onToggleAlert, o
     !promptClosed &&
     (alertPermission === 'prompt' || alertPermission === 'denied') &&
     Object.values(prayerAlerts).some(Boolean);
+  const [lateClosed, setLateClosed] = useState(() => localStorage.getItem(LATE_KEY) !== null);
+  const showLate = alertsLate && !lateClosed && alertPermission === 'granted' && Object.values(prayerAlerts).some(Boolean);
+  const closeLate = () => {
+    try { localStorage.setItem(LATE_KEY, '1'); } catch { /* ignore */ }
+    setLateClosed(true);
+  };
   const closePrompt = () => {
     try { localStorage.setItem(PROMPT_KEY, '1'); } catch { /* ignore */ }
     setPromptClosed(true);
@@ -141,6 +151,20 @@ export function PrayerDay({ settings, prayers, alertPermission, onToggleAlert, o
               {alertPermission === 'denied' ? t('Open settings') : t('Turn on')}
             </button>
             <button type="button" className="btn pd-prompt-close" onClick={closePrompt}>{t('Not now')}</button>
+          </div>
+        </div>
+      )}
+
+      {showLate && (
+        <div className="pd-prompt">
+          <BellRing size={20} aria-hidden="true" />
+          <p>
+            <strong>{t('Reminders may come late')}</strong>
+            {t('Your phone can hold them back for up to an hour. Allow alarms for Noor, and they come on the minute.')}
+          </p>
+          <div className="pd-prompt-actions">
+            <button type="button" className="btn btn-primary" onClick={onAllowExact}>{t('Allow')}</button>
+            <button type="button" className="btn pd-prompt-close" onClick={closeLate}>{t('Not now')}</button>
           </div>
         </div>
       )}

@@ -41,6 +41,7 @@ import { reverseGeocodeArea } from './lib/mosqueApi';
 import {
   checkAlertPermission,
   openAlertSettings,
+  openExactAlarmSettings,
   requestAlertPermission,
   syncPrayerAlerts,
   type AlertPermission,
@@ -100,8 +101,10 @@ interface LastRead {
 
 function loadJson<T>(key: string, fallback: T): T {
   try {
-    const raw = localStorage.getItem(key);
-    return raw ? (JSON.parse(raw) as T) : fallback;
+    const saved: unknown = JSON.parse(localStorage.getItem(key) ?? 'null');
+    // Damaged data must never keep the app from opening
+    if (saved === null || typeof saved !== 'object' || Array.isArray(saved) !== Array.isArray(fallback)) return fallback;
+    return saved as T;
   } catch {
     return fallback;
   }
@@ -114,7 +117,15 @@ export default function App() {
   const { tab, overlay } = place;
 
   const [settings, setSettings] = useState<AppSettings>(() => {
-    const saved = loadJson<Partial<AppSettings>>(SETTINGS_KEY, {});
+    const stored = loadJson<Partial<AppSettings>>(SETTINGS_KEY, {});
+    // A setting of another kind than expected counts as not set
+    const saved = Object.fromEntries(
+      Object.entries(stored).filter(([key, value]) => {
+        const usual = DEFAULT_SETTINGS[key as keyof AppSettings];
+        return value !== null && (usual === null || usual === undefined || typeof value === typeof usual);
+      })
+    ) as Partial<AppSettings>;
+    if (saved.location && !(Number.isFinite(saved.location.lat) && Number.isFinite(saved.location.lng))) delete saved.location;
     const merged: AppSettings = { ...DEFAULT_SETTINGS, ...saved };
     if (saved.look !== 2) {
       // The new design is dark first: everyone sees it so once, and can go back to light
@@ -437,6 +448,13 @@ export default function App() {
     } else {
       showToast(t('Notifications are blocked for Noor. Allow them in your settings.'));
     }
+  };
+
+  const handleAllowExact = async () => {
+    // Coming back from the phone's settings also sets every reminder again, now to the minute
+    const exact = await openExactAlarmSettings();
+    setAlertStatus(status => status && { ...status, exact });
+    showToast(exact ? t('Alerts will arrive on the exact minute') : t('Alerts may arrive up to an hour late'));
   };
 
   const handleToggleBookmark = (surahNumber: number) => {
@@ -774,6 +792,8 @@ export default function App() {
                   gpsError={gpsError}
                   gpsPosition={gpsPosition}
                   alertPermission={alertPermission}
+                  alertsLate={!!alertStatus?.native && !alertStatus.exact}
+                  onAllowExact={() => void handleAllowExact()}
                   prayers={schedule.prayers}
                   now={now}
                   onToggleAlert={handleToggleAlert}

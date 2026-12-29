@@ -110,7 +110,7 @@ function MoreHome({
   const allowExactAlarms = async () => {
     const exact = await openExactAlarmSettings();
     if (alertStatus) onAlertStatusChange({ ...alertStatus, exact });
-    onToast(exact ? t('Alerts will arrive on the exact minute') : t('Alerts may arrive a few minutes late'));
+    onToast(exact ? t('Alerts will arrive on the exact minute') : t('Alerts may arrive up to an hour late'));
   };
 
   const testAlert = async () => {
@@ -139,7 +139,7 @@ function MoreHome({
           : alertStatus.native
             ? alertStatus.exact
               ? t('On • {scheduled} set for the next {days} days', { scheduled: alertStatus.scheduled, days: DAYS_AHEAD })
-              : t('On • may arrive a few minutes late')
+              : t('On • may arrive up to an hour late')
             : t('On while this page is open');
 
   return (

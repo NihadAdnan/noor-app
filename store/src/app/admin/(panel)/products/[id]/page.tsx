@@ -4,8 +4,10 @@ import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { getCategories } from "@/lib/catalog";
 import { ProductForm } from "../product-form";
+import { requireAdmin } from "@/lib/admin-auth";
 
 export default async function EditProduct({ params, searchParams }: PageProps<"/admin/products/[id]">) {
+  await requireAdmin();
   const id = Number((await params).id);
   const sp = await searchParams;
   const product = Number.isInteger(id) ? await db.select().from(schema.products).where(eq(schema.products.id, id)).then((r) => r[0]) : undefined;

@@ -42,7 +42,9 @@ const VOWELS = 'َُِ';
 const [FATHA, DAMMA, KASRA] = VOWELS;
 const [AN, UN, IN] = 'ًٌٍ';
 const SUKUN = 'ْ', SHADDA = 'ّ', MADD = 'ٓ', HAMZA = 'ٔ', SMALL_ALIF = 'ٰ';
-const HIGH_MEEM = 'ۢ', LOW_MEEM = 'ۭ';
+const HIGH_MEEM = 'ۢ', LOW_MEEM = 'ۭ', SMALL_YA = 'ۧ';
+/** Before these an "n" stays clear */
+const THROAT = /^[ءأإؤئٱهعحغخ]/;
 /** Marks of the few words that every teacher shows by mouth */
 const SPECIAL = /[\u06DC\u06E3\u06E8\u06EA-\u06EC]/;
 
@@ -125,10 +127,9 @@ const allahLam = /^[أء]?[وفبت]{0,2}[ٱا]?لل(?=هم?$)/.exec(plain);
       if (tanween && isLast) {
         if (tanweenA && base !== 'ة') add('ا');
       } else if (tanween) {
-        const isMeem = marks.includes(tanween === IN ? LOW_MEEM : HIGH_MEEM);
-        const joins = marks.includes(tanween === IN ? HIGH_MEEM : LOW_MEEM);
+        const isMeem = has(unit, HIGH_MEEM, LOW_MEEM);
         add(isMeem ? 'م' : 'ن');
-        rules.add(isMeem ? 'becomesMeem' : joins ? 'next' : 'clear');
+        rules.add(isMeem ? 'becomesMeem' : THROAT.test(words[at + 1]) ? 'clear' : 'next');
       }
     };
 
@@ -146,6 +147,7 @@ const allahLam = /^[أء]?[وفبت]{0,2}[ٱا]?لل(?=هم?$)/.exec(plain);
     }
     if (base === 'ـ' && !has(unit, HAMZA)) {
       if (has(unit, SMALL_ALIF)) add('ا');
+      if (has(unit, SMALL_YA)) add('ـِي');
       return;
     }
     if ('ءأإؤئ'.includes(base) || has(unit, HAMZA) || (base === 'ا' && SPECIAL.test(marks))) {
@@ -167,7 +169,7 @@ const allahLam = /^[أء]?[وفبت]{0,2}[ٱا]?لل(?=هم?$)/.exec(plain);
       else add(vowel === KASRA ? 'ـِي' : vowel === FATHA && base === 'ى' ? 'ا' : 'ي');
       return;
     }
-    if (base === 'ن' && has(unit, HIGH_MEEM)) {
+    if (base === 'ن' && has(unit, HIGH_MEEM) && !has(unit, AN, UN)) {
       add('م');
       rules.add('becomesMeem');
       vowel = '';
