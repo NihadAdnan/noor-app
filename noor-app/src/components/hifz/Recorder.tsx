@@ -6,7 +6,7 @@ const canRecord = () => !!navigator.mediaDevices?.getUserMedia && 'MediaRecorder
 const BARS = 24;
 
 /** Records the user's own recitation. It is only kept in memory until the lesson closes, and never sent. */
-export function Recorder({ onStart, onRecording, onDone }: { onStart: () => void; onRecording: () => void; onDone: (url: string) => void }) {
+export function Recorder({ onStart, onRecording, onDone }: { onStart: () => void; onRecording: () => void; onDone: (url: string, file: Blob) => void }) {
   const [state, setState] = useState<'ready' | 'recording' | 'refused'>(canRecord() ? 'ready' : 'refused');
   const recorder = useRef<MediaRecorder | null>(null);
   const wave = useRef<HTMLSpanElement>(null);
@@ -49,7 +49,9 @@ export function Recorder({ onStart, onRecording, onDone }: { onStart: () => void
       clearInterval(timer);
       stream.getTracks().forEach(track => track.stop());
       void context.close();
-      if (!gone.current) onDone(URL.createObjectURL(new Blob(parts, { type: rec.mimeType })));
+      if (gone.current) return;
+      const file = new Blob(parts, { type: rec.mimeType });
+      onDone(URL.createObjectURL(file), file);
     };
     rec.start();
     setState('recording');
@@ -65,7 +67,7 @@ export function Recorder({ onStart, onRecording, onDone }: { onStart: () => void
           <span className="hz-wave" ref={wave} aria-hidden="true">{Array.from({ length: BARS }, (_, i) => <i key={i} />)}</span>
         </>
       ) : (
-        <><Mic size={18} aria-hidden="true" /> {t('Record myself')}</>
+        <><Mic size={18} aria-hidden="true" /> {t('Record and check')}</>
       )}
     </button>
   );

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ChevronRight,
   RotateCw,
@@ -14,38 +14,35 @@ import {
   HADITH_PART,
   HADITH_TOTAL,
   hadithKey,
-  hadithNumber,
   hadithReference,
-  loadHadith,
   loadHadithPart,
-  searchHadithBook,
   type Hadith,
   type HadithBook,
   type HadithChapter,
-  type HadithHit,
-  type HadithPlace,
+  type HadithFilter,
   type HadithView,
   type SavedHadith
 } from '../lib/hadithApi';
 import { digits, gradeName, num, t, tr } from '../lib/i18n';
-import { hasWords, sameWords } from '../lib/searchText';
 import { useListPageSize } from '../lib/useListPageSize';
 import { useParts } from '../lib/useParts';
 import type { AppSettings } from '../types';
 import { HadithCard } from './HadithCard';
+import { ChapterCard, HadithSearch } from './HadithSearch';
 import { OfflineButton } from './OfflineButton';
 import { Pager } from './Pager';
-import { BackButton, Empty, ReadingOptions, SearchField, Skeleton, PageTitle } from './ui';
+import { BackButton, Empty, ReadingOptions, Skeleton, PageTitle } from './ui';
 
 interface HadithScreenProps {
   settings: AppSettings;
   view: HadithView | null;
   lastRead: HadithView | null;
   saved: SavedHadith[];
-  /** The search and list page of an open book; they stay while a hadith is read */
+  /** The search, its filters and the list page; they stay while a hadith is read */
   search: string;
+  filter: HadithFilter | null;
   listPage: number | null;
-  onKeep: (change: { search?: string; listPage?: number }) => void;
+  onKeep: (change: { search?: string; hadithFilter?: HadithFilter | null; listPage?: number }) => void;
   onOpen: (view: HadithView) => void;
   /** Another chapter in place of this one */
   onReplace: (view: HadithView) => void;
@@ -70,7 +67,7 @@ export function HadithScreen(props: HadithScreenProps) {
 
 /* ------------------------------------------------------------- library */
 
-function Library({ lastRead, saved, onOpen }: HadithScreenProps) {
+function Library({ lastRead, saved, search, filter, settings, onKeep, onOpen }: HadithScreenProps) {
   const [subTab, setSubTab] = useState<'books' | 'saved'>('books');
   const [savedPage, setSavedPage] = useState(0);
   const savedAt = Math.min(savedPage, Math.max(0, Math.ceil(saved.length / PAGE) - 1));
@@ -82,6 +79,7 @@ function Library({ lastRead, saved, onOpen }: HadithScreenProps) {
     <div className="stack-md">
       <PageTitle title={t('Hadith')} sub={t('{count} authentic hadiths', { count: num(HADITH_TOTAL) })} />
 
+      <HadithSearch search={search} filter={filter} lang={settings.translationLang} onKeep={onKeep} onOpen={onOpen}>
       {lastBook && lastChapter && (
         <button
           className="hero-card"
@@ -153,6 +151,7 @@ function Library({ lastRead, saved, onOpen }: HadithScreenProps) {
           <Pager page={savedAt} pageSize={PAGE} total={saved.length} label={t('Pages of saved hadiths')} top={savedTop} onPage={setSavedPage} />
         </div>
       )}
+      </HadithSearch>
     </div>
   );
 }
@@ -184,30 +183,17 @@ function AboutSelection() {
 
 /* ---------------------------------------------------------------- book */
 
-interface SearchResult {
-  query: string;
-  places: HadithPlace[];
-  /** The ones that are open: the first of `places` */
-  hits: HadithHit[];
-  /** 'common' = the words are in nearly every hadith */
-  state: 'searching' | 'done' | 'error' | 'common';
-}
-
 function BookScreen({
   book,
   search,
+  filter,
+  settings,
   listPage,
   onKeep,
   onOpen,
   onBack,
   lastRead
 }: HadithScreenProps & { book: HadithBook }) {
-  const [result, setResult] = useState<SearchResult | null>(null);
-  const [attempt, setAttempt] = useState(0);
-  const query = search.trim();
-  // A single letter would match nearly everything
-  const searching = query.length >= 2 || /^[\d০-৯]$/.test(query);
-
   // Open on the page with the chapter that was read last
   const lastAt = lastRead?.book === book.id ? book.chapters.findIndex(c => c.id === lastRead.chapter) : -1;
   const pageSize = useListPageSize();
@@ -216,45 +202,7 @@ function BookScreen({
   const page = Math.min(chosenPage, Math.ceil(book.chapters.length / pageSize) - 1);
   const topRef = useRef<HTMLDivElement>(null);
   const shownChapters = book.chapters.slice(page * pageSize, (page + 1) * pageSize);
-  const matchingChapters = searching ? book.chapters.filter(c =>
-    [c.name, chapterName(book.id, c)].some(name => hasWords(name, query))
-  ) : [];
   const openChapter = (c: HadithChapter) => onOpen({ book: book.id, chapter: c.id });
-
-  // Finding the places is quick; the hadiths themselves are opened a page at a time
-  const showMore = useCallback(async (found: SearchResult) => {
-    const next = found.places.slice(found.hits.length, found.hits.length + PAGE);
-    setResult({ ...found, state: 'searching' });
-    try {
-      const hits = await Promise.all(next.map(place => loadHadith(book, place)));
-      setResult(now => (now?.query === found.query ? { ...found, hits: [...found.hits, ...hits], state: 'done' } : now));
-    } catch {
-      setResult(now => (now?.query === found.query ? { ...found, state: 'error' } : now));
-    }
-  }, [book]);
-
-  useEffect(() => {
-    if (!searching) return;
-    let active = true;
-    const timer = window.setTimeout(() => {
-      const empty: SearchResult = { query, places: [], hits: [], state: 'searching' };
-      setResult(empty);
-      searchHadithBook(book, query).then(
-        places => {
-          if (!active) return;
-          if (places) void showMore({ ...empty, places });
-          else setResult({ ...empty, state: 'common' });
-        },
-        () => active && setResult({ ...empty, state: 'error' })
-      );
-    }, 250);
-    return () => {
-      active = false;
-      window.clearTimeout(timer);
-    };
-  }, [book, query, searching, showMore, attempt]);
-
-  const current = result?.query === query ? result : null;
 
   return (
     <div className="stack-md">
@@ -270,7 +218,7 @@ function BookScreen({
         </div>
       </div>
 
-      {lastAt >= 0 && lastRead && !searching && (
+      {lastAt >= 0 && lastRead && !search && (
         <button type="button" className="card row-between hadith-list-item" onClick={() => onOpen(lastRead)}>
           <span style={{ minWidth: 0 }}>
             <span className="text-xs fw-600" style={{ color: 'var(--gold-text)', display: 'block' }}>{t('Continue reading')}</span>
@@ -280,62 +228,9 @@ function BookScreen({
         </button>
       )}
 
-      <div className="list-top" ref={topRef}>
-        <SearchField value={search} onChange={search => onKeep({ search })} placeholder={t('Chapter, hadith number or words…')} label={t('Search {name}', { name: tr(book.name) })} />
-      </div>
-
-      {searching ? (
-        <>
-          {matchingChapters.length > 0 && (
-            <div className="grid-2">
-              {matchingChapters.map(c => <ChapterCard key={c.id} book={book.id} chapter={c} onOpen={() => openChapter(c)} />)}
-            </div>
-          )}
-          {!current?.hits.length && (!current || current.state === 'searching') && <Skeleton rows={3} />}
-          <div className="text-sm muted" role="status">
-            {!current || (current.state === 'searching' && current.places.length === 0)
-              ? t('Searching…')
-              : current.state === 'common'
-                ? t('Nearly every hadith has these words. Add another word.')
-                : current.state !== 'error' && (current.places.length === 0
-                  ? t('No matching hadith in this book.')
-                  : t('{count} found', { count: num(current.places.length) }))}
-          </div>
-          <div className="stack-sm">
-            {current?.hits.map(({ chapter, hadith }) => (
-              <button
-                type="button"
-                key={hadithKey(hadith)}
-                className="card hadith-list-item"
-                onClick={() => onOpen({ book: book.id, chapter: chapter.id, target: hadithKey(hadith) })}
-              >
-                <div className="fw-600 text-sm" style={{ color: 'var(--primary)' }}>
-                  {hadithNumber(hadith)} <span className="muted" style={{ fontWeight: 500 }}>• {chapterName(book.id, chapter)}</span>
-                </div>
-                <div className="text-sm muted hadith-snippet">{snippetFor(hadith, query)}</div>
-              </button>
-            ))}
-            {current?.state === 'error' ? (
-              <Empty
-                action={
-                  <button type="button" className="btn btn-soft" onClick={() => (current.places.length ? void showMore(current) : setAttempt(n => n + 1))}>
-                    <RotateCw size={16} /> {t('Try again')}
-                  </button>
-                }
-              >
-                {t('The search needs internet. Connect and try again.')}
-              </Empty>
-            ) : current && current.hits.length > 0 && current.hits.length < current.places.length && (
-              <button type="button" className="btn btn-outline" disabled={current.state === 'searching'} onClick={() => void showMore(current)}>
-                {current.state === 'searching' ? t('Loading…') : t('Show more')}
-              </button>
-            )}
-          </div>
-        </>
-      ) : (
-        <>
-          <div className="grid-2">
-            {shownChapters.map(c => <ChapterCard key={c.id} book={book.id} chapter={c} onOpen={() => openChapter(c)} />)}
+      <HadithSearch book={book} search={search} filter={filter} lang={settings.translationLang} onKeep={onKeep} onOpen={onOpen}>
+          <div className="grid-2 list-top" ref={topRef}>
+            {shownChapters.map(c => <ChapterCard key={c.id} book={book} chapter={c} onOpen={() => openChapter(c)} />)}
           </div>
           <Pager
             page={page}
@@ -348,35 +243,9 @@ function BookScreen({
           <div className="card">
             <OfflineButton name={bookDownload(book.id)} files={bookFiles(book)} title={t('Download the whole book')} size={t('{mb} MB', { mb: digits(book.mb) })} />
           </div>
-        </>
-      )}
+      </HadithSearch>
     </div>
   );
-}
-
-function ChapterCard({ book, chapter: c, onOpen }: { book: string; chapter: HadithChapter; onOpen: () => void }) {
-  return (
-    <button type="button" id={`hadith-chapter-${c.id}`} className="card row hadith-list-item" style={{ gap: 12 }} onClick={onOpen}>
-      <span className="hadith-badge tabular-nums">{c.id ? digits(c.id) : '•'}</span>
-      <span style={{ minWidth: 0 }}>
-        <span className="fw-600" style={{ fontSize: 14, display: 'block' }}>{chapterName(book, c)}</span>
-        <span className="text-xs muted tabular-nums">
-          {t(c.count === 1 ? '{count} hadith' : '{count} hadiths', { count: c.count })} •{' '}
-          {t('No. {numbers}', { numbers: digits(c.from === c.to ? c.from : `${c.from}–${c.to}`) })}
-        </span>
-      </span>
-    </button>
-  );
-}
-
-/** Part of the text around the first searched word, in the language it was found in. */
-function snippetFor(h: Hadith, query: string): string {
-  const typed = query.trim().toLowerCase().split(/\s+/)[0];
-  const words = [typed, ...sameWords(typed)];
-  const place = (t: string) => Math.min(...words.map(w => t.toLowerCase().indexOf(w)).filter(i => i >= 0));
-  const text = [h.e, h.b].find(t => Number.isFinite(place(t))) ?? (h.e || h.b || h.a);
-  const at = Number.isFinite(place(text)) ? place(text) : 0;
-  return at > 70 ? `…${text.slice(text.indexOf(' ', at - 60) + 1)}` : text;
 }
 
 /* -------------------------------------------------------------- reader */

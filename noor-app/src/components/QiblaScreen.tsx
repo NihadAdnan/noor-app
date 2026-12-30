@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Compass, MapPin, Navigation, Sun } from 'lucide-react';
 import { feedback } from '../lib/feedback';
-import { isBangla, digits, num, reference, t, tr } from '../lib/i18n';
+import { isBangla, digits, num, t, tr } from '../lib/i18n';
 import {
   formatPrayerTime,
   getBearingLabel,
@@ -10,11 +10,11 @@ import {
   getQiblaBearing,
   zonedYmd
 } from '../lib/prayerUtils';
-import { fetchSurahDetail } from '../lib/quranApi';
 import { getSunPosition, nextSunAlignment } from '../lib/sun';
-import type { AppSettings, AyahDetail } from '../types';
+import type { AppSettings } from '../types';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { ShopPromo } from './Shop';
+import { QiblaVerse } from './QiblaIntro';
 import { PageTitle } from './ui';
 
 // Local Android plugin (android/.../NoorCompassPlugin.java)
@@ -232,17 +232,6 @@ export function QiblaScreen({ settings, onOpenLocationModal }: QiblaScreenProps)
   const alignment = useMemo(() => nextSunAlignment(now, lat, lng, targetBearing), [now, lat, lng, targetBearing]);
   const alignmentDay = alignment && zonedYmd(alignment.time, zone).d === zonedYmd(now, zone).d ? t('today') : t('tomorrow');
 
-  const [verse, setVerse] = useState<AyahDetail | null>(null);
-  useEffect(() => {
-    let mounted = true;
-    fetchSurahDetail(2).then(detail => {
-      if (mounted) setVerse(detail.ayahs.find(a => a.numberInSurah === 144) ?? null);
-    });
-    return () => {
-      mounted = false;
-    };
-  }, []);
-
   // Precompute compass dial tick marks (every 5°, major every 30°)
   const ticks = useMemo(() => {
     const arr: Array<{ angle: number; major: boolean }> = [];
@@ -446,14 +435,7 @@ export function QiblaScreen({ settings, onOpenLocationModal }: QiblaScreenProps)
         </div>
       </div>
 
-      {verse && (
-        <section className="card qibla-verse" aria-label={reference('Quran 2:144')}>
-          <div className="text-xs fw-600" style={{ color: 'var(--gold-text)' }}>{t('The Qibla in the Quran')} • {reference('Al-Baqarah 2:144')}</div>
-          <p className="ayah-arabic" lang="ar" style={{ fontSize: 22, margin: '10px 0 12px' }}>{verse.arabic}</p>
-          {settings.translationLang !== 'bn' && <p className="text-sm" style={{ margin: 0, lineHeight: 1.7 }}>{verse.english}</p>}
-          {settings.translationLang !== 'en' && verse.bangla && <p className="text-sm" lang="bn" style={{ margin: '8px 0 0', lineHeight: 1.7 }}>{verse.bangla}</p>}
-        </section>
-      )}
+      <QiblaVerse lang={settings.translationLang} />
 
       <ShopPromo
         category="prayer-essentials"

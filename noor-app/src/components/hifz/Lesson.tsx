@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, EyeOff, Mic, Play, Speech, Square, Volume2 } from 'lucide-react';
+import { Check, EyeOff, Mic, Play, RotateCcw, Speech, Square, Volume2 } from 'lucide-react';
 import { feedback } from '../../lib/feedback';
 import { HIFZ_RECITER, isKnown, knownIn, markLearned, nextAyahs, rateNow, todaysWork, useHifz } from '../../lib/hifz';
 import { digits, isBangla, surahName, t } from '../../lib/i18n';
@@ -9,6 +9,7 @@ import { playVoice, prepare, stopVoice } from '../../lib/voice';
 import { Empty, Skeleton } from '../ui';
 import { useAyahs, verseSize, wordAt, type HifzAyah } from './ayahs';
 import { Focus, SpeedChoice, Verse } from './parts';
+import { CheckResult, useRecitation } from './Checker';
 import { Recorder } from './Recorder';
 import { WordSheet } from './WordSheet';
 
@@ -56,6 +57,9 @@ function Steps({ surah, ayah, ayahs, onClose, onNext, onToast }: LessonProps & {
   const [drill, setDrill] = useState<{ ayah: number; words: number[] } | null>(null);
   const [voice, setVoice] = useState<string | null>(null);
   const [recording, setRecording] = useState(false);
+  /** Recorded in “Hide”: only the new ayah, without the ones before it */
+  const [alone, setAlone] = useState(false);
+  const [unsure, setUnsure] = useState<string[]>([]);
   const [open, setOpen] = useState<number | null>(null);
   const [learned, setLearned] = useState(false);
   const run = useRef(0);
@@ -68,7 +72,24 @@ function Steps({ surah, ayah, ayahs, onClose, onNext, onToast }: LessonProps & {
     n += ayahs[first - 2].words.length;
     if (n > 40) break;
   }
+  if (alone) first = ayah;
   const group = ayahs.slice(first - 1, ayah);
+  const recitation = useRecitation(group.flatMap(a => a.words), ({ result, marks }) => {
+    if (result !== 'checked') return;
+    const ids = group.flatMap(a => a.words.map((_, i) => `${a.numberInSurah}:${i}`));
+    setMissed(ids.filter((_, i) => marks[i] === 'missed'));
+    setUnsure(ids.filter((_, i) => marks[i] === 'unsure'));
+  });
+  const recorded = (url: string, file: Blob, isAlone: boolean) => {
+    setVoice(url);
+    setRecording(false);
+    setAlone(isAlone);
+    setMissed([]);
+    setUnsure([]);
+    setStep(3);
+    setChecking(true);
+    recitation.setFile(file);
+  };
 
   const url = (n: number) => getAyahAudioUrl(surah, n, HIFZ_RECITER);
   const current = getAyahAudioUrl(surah, ayah, HIFZ_RECITER);
@@ -120,7 +141,10 @@ function Steps({ surah, ayah, ayahs, onClose, onNext, onToast }: LessonProps & {
     setLevel(0);
     setChecking(false);
     setRecording(false);
+    setAlone(false);
     setMissed([]);
+    setUnsure([]);
+    recitation.clear();
     if (next !== 2) setDrill(null);
   };
 
@@ -180,6 +204,8 @@ function Steps({ surah, ayah, ayahs, onClose, onNext, onToast }: LessonProps & {
       const at = Math.min(...missed.map(m => Number(m.split(':')[0])));
       setStep(2);
       setChecking(false);
+      setUnsure([]);
+      recitation.clear();
       setDrill({ ayah: at, words: missed.filter(m => Number(m.split(':')[0]) === at).map(m => Number(m.split(':')[1])) });
       setMissed([]);
       return;
@@ -238,6 +264,7 @@ function Steps({ surah, ayah, ayahs, onClose, onNext, onToast }: LessonProps & {
     <button type="button" className={`btn ${isMain ? 'btn-primary' : 'btn-outline'}`} onClick={() => go(to)}>{label}</button>
   );
   const isFilled = heard >= times;
+  const recorder = (isAlone: boolean) => <Recorder key="recorder" onStart={stop} onRecording={() => setRecording(true)} onDone={(url, file) => recorded(url, file, isAlone)} />;
   const dock = [
     <>
       <div className="hz-two">
@@ -267,29 +294,32 @@ function Steps({ surah, ayah, ayahs, onClose, onNext, onToast }: LessonProps & {
       </button>
       {next(2, repeated)}
     </>,
-    drill ? next(3, true, t('I can say it')) : level >= 3 ? (
+    drill ? next(3, true, t('I can say it')) : recording ? recorder(true) : level >= 3 ? (
       <>
         {next(3, true, t('I can say it'))}
+        {recorder(true)}
         <button type="button" className="btn btn-outline" onClick={() => setLevel(0)}>{t('Show all words')}</button>
       </>
     ) : (
       <>
         <button type="button" className="btn btn-primary" onClick={() => setLevel(l => l + 1)}><EyeOff size={18} aria-hidden="true" /> {t('Hide more words')}</button>
+        {recorder(true)}
         {next(3, false, t('I can say it'))}
       </>
     ),
     checking ? (
       <>
-        <div className={voice ? 'hz-two' : 'hz-one'}>
+        <div className={voice ? 'hz-two is-three' : 'hz-one'}>
           {voice && <button type="button" className="btn btn-soft" onClick={() => { run.current++; setLit(-1); void playVoice(voice); }}><Mic size={18} aria-hidden="true" /> {t('My voice')}</button>}
           <button type="button" className="btn btn-soft" onClick={() => void hearAll()}><Volume2 size={18} aria-hidden="true" /> {t('The reciter')}</button>
+          {voice && <button type="button" className="btn btn-soft" onClick={() => { stop(); recitation.clear(); setMissed([]); setUnsure([]); setChecking(false); }}><RotateCcw size={18} aria-hidden="true" /> {t('Record again')}</button>}
         </div>
         <button type="button" className="btn btn-primary" onClick={finish}>{missed.length > 0 ? t('Practise {n} missed', { n: missed.length }) : t('No mistakes')}</button>
       </>
     ) : (
       <>
-        <Recorder onStart={stop} onRecording={() => setRecording(true)} onDone={file => { setVoice(file); setRecording(false); setChecking(true); }} />
-        {!recording && <button type="button" className="btn btn-primary" onClick={() => { stop(); setVoice(null); setChecking(true); }}>{t('Show the words and check')}</button>}
+        {recorder(false)}
+        {!recording && <button type="button" className="btn btn-primary" onClick={() => { stop(); setVoice(null); recitation.clear(); setChecking(true); }}>{t('Show the words and check')}</button>}
       </>
     )
   ][step];
@@ -310,6 +340,7 @@ function Steps({ surah, ayah, ayahs, onClose, onNext, onToast }: LessonProps & {
         <h2>{head}</h2>
         <p>{help}</p>
       </div>
+      {step === 3 && checking && <CheckResult recitation={recitation} />}
       {step === 3 ? (
         <div className="hz-group">
           {group.map((item, k) => {
@@ -325,7 +356,7 @@ function Steps({ surah, ayah, ayahs, onClose, onNext, onToast }: LessonProps & {
                   const id = `${item.numberInSurah}:${i}`;
                   const isMissed = missed.includes(id);
                   return (
-                    <button type="button" key={i} className={`hz-word${isMissed ? ' is-missed' : ''}${lit === offset + i ? ' is-lit' : ''}`} aria-pressed={isMissed} onClick={() => setMissed(m => (isMissed ? m.filter(x => x !== id) : [...m, id]))}>
+                    <button type="button" key={i} className={`hz-word${isMissed ? ' is-missed' : unsure.includes(id) ? ' is-weak' : ''}${lit === offset + i ? ' is-lit' : ''}`} aria-pressed={isMissed} onClick={() => setMissed(m => (isMissed ? m.filter(x => x !== id) : [...m, id]))}>
                       {word}
                     </button>
                   );

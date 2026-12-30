@@ -137,7 +137,10 @@ export function TodayScreen({
           />
         )}
 
-        <TasbihCard tasbih={tasbih} prayers={located ? prayers : []} now={now} onOpen={onOpenTasbih} />
+        <div className="today-daily">
+          <TasbihCard tasbih={tasbih} prayers={located ? prayers : []} now={now} onOpen={onOpenTasbih} />
+          <HifzCard onOpen={onOpenHifz} />
+        </div>
 
         <div className="reading">
           <section aria-labelledby="verse-title">
@@ -163,7 +166,6 @@ export function TodayScreen({
 
         <div className="today-doing">
           <TrackerCard tracker={tracker} isAhead={isAhead} onOpen={onOpenTracker} />
-          <HifzCard onOpen={onOpenHifz} />
         </div>
       </div>
 

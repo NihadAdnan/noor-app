@@ -3,6 +3,7 @@ import { CHAPTERS_BN } from '../i18n/bnChapters';
 import { isBangla, plainRefNumber, refNumber, t, tr } from './i18n';
 import { isSavedOffline, libraryFile } from './library';
 import { correctHadith } from './hadithFixes';
+import { distance, findWords, hasPhrase, parseQuery, type Query } from './searchQuery';
 import { normalize, sameWords, shardOf, wordsOf } from './searchText';
 
 /*
@@ -65,13 +66,15 @@ export interface SavedHadith {
   snippet: string;
 }
 
-/** Where a hadith is: its chapter, and its place in it */
+/** Where a hadith is: its book and chapter, and its place in it */
 export interface HadithPlace {
+  book: HadithBook;
   chapter: HadithChapter;
   at: number;
 }
 
 export interface HadithHit {
+  book: HadithBook;
   chapter: HadithChapter;
   hadith: Hadith;
 }
@@ -150,87 +153,202 @@ async function findByNumber(book: HadithBook, q: string, exact: boolean): Promis
       .filter(c => n >= c.from && n <= c.to)
       .map(async chapter =>
         (await loadKeys(book.id, chapter.id)).flatMap((keys, at) =>
-          keys.some(k => k === q || (!exact && k.replace(/[a-z]$/, '') === q)) ? [{ chapter, at }] : []
+          keys.some(k => k === q || (!exact && k.replace(/[a-z]$/, '') === q)) ? [{ book, chapter, at }] : []
         )
       )
   );
   return found.flat();
 }
 
-/** Every place in the library where a word begins with these letters. null = in too many hadiths to be of use. */
-async function placesOf(typed: string): Promise<Set<number> | null> {
+/** Every place in the library where a word begins with these letters: 2 = the word itself, 1 = a longer one. null = in too many hadiths to be of use. */
+async function placesOf(typed: string): Promise<Map<number, number> | null> {
   const each = await Promise.all(sameWords(typed).map(placesOfOne));
   if (each.includes(null)) return null;
-  return new Set(each.flatMap(places => [...places!]));
+  const out = new Map<number, number>();
+  for (const places of each) for (const [place, score] of places!) out.set(place, Math.max(score, out.get(place) ?? 0));
+  return out;
 }
 
-async function placesOfOne(word: string): Promise<Set<number> | null> {
-  const out = new Set<number>();
+async function readShard(word: string): Promise<Record<string, number[] | 0>> {
   const file = shardOf(word);
-  if (!(await libraryFile<string[]>('search/files')).includes(file)) return out;
-  const shard = await libraryFile<Record<string, number[] | 0>>(`search/${file}`);
-  for (const [w, steps] of Object.entries(shard)) {
+  return (await libraryFile<string[]>('search/files')).includes(file) ? libraryFile<Record<string, number[] | 0>>(`search/${file}`) : {};
+}
+
+async function placesOfOne(word: string): Promise<Map<number, number> | null> {
+  const out = new Map<number, number>();
+  for (const [w, steps] of Object.entries(await readShard(word))) {
     if (!w.startsWith(word)) continue;
     if (steps === 0) return null;
     let place = 0;
-    for (const step of steps) out.add((place += step));
+    for (const step of steps) {
+      place += step;
+      if (w === word || !out.has(place)) out.set(place, w === word ? 2 : 1);
+    }
   }
   return out;
 }
 
-/** Without internet a downloaded book is read through instead */
-async function readThrough(book: HadithBook, words: string[]): Promise<HadithPlace[]> {
+/** Without internet the downloaded books are read through instead */
+async function readThrough(books: HadithBook[], words: string[], isAny: boolean): Promise<HadithPlace[]> {
   const out: HadithPlace[] = [];
-  for (const chapter of book.chapters) {
-    const list = await loadHadiths(book.id, chapter.id, 'all');
-    list.forEach((h, at) => {
-      const text = normalize(`${h.e}\n${h.b}\n${h.a}`).replace(/'/g, '');
-      if (words.every(w => sameWords(w).some(n => text.includes(n)))) out.push({ chapter, at });
-    });
+  for (const book of books) {
+    for (const chapter of book.chapters) {
+      const list = await loadHadiths(book.id, chapter.id, 'all');
+      list.forEach((h, at) => {
+        const text = normalize(`${h.e}\n${h.b}\n${h.a}`).replace(/'/g, '');
+        const has = (w: string) => sameWords(w).some(n => text.includes(n));
+        if (isAny ? words.some(has) : words.every(has)) out.push({ book, chapter, at });
+      });
+    }
   }
   return out;
+}
+
+/** Books as people write them, beside their full names */
+const SHORT_NAMES: Record<string, string> = {
+  bukhari: 'bukhari bukhary bokhari বুখারি বুখারী বোখারী বোখারি البخاري', muslim: 'muslim মুসলিম مسلم',
+  abudawud: 'abudawud abu dawud dawood daud abi আবু দাউদ আবূ দাঊদ داود', tirmidhi: 'tirmidhi tirmizi তিরমিযী তিরমিজি তিরমিযি الترمذي',
+  nasai: 'nasai নাসাঈ নাসায়ী নাসাই النسائي', ibnmajah: 'ibnmajah ibn majah maja ইবনু মাজাহ ইবনে মাজাহ ماجه', malik: 'malik muwatta মালিক মুয়াত্তা مالك الموطأ'
+};
+/** The book somebody means before a number, like "Bukhari 52" */
+function bookNamed(typed: string): HadithBook | undefined {
+  const words = wordsOf(typed.replace(/ূ/g, 'ু').replace(/ী/g, 'ি')).filter(w => !/^(sahih|sunan|jami|hadith|no|সহিহ|সহীহ|সুনান|জামি|হাদিস|হাদীস|নং|صحيح|سنن|جامع|حديث)$/.test(w));
+  if (!words.length) return undefined;
+  return HADITH_BOOKS.find(b => {
+    const names = wordsOf(SHORT_NAMES[b.id].replace(/ূ/g, 'ু').replace(/ী/g, 'ি'));
+    return words.every(w => names.includes(w));
+  });
+}
+
+export interface HadithSearch {
+  places: HadithPlace[];
+  /** 'common' = the words are in nearly every hadith; 'saved' = without internet, only in the downloaded books */
+  note?: 'common' | 'saved';
+  /** Another spelling for words that are in no hadith */
+  instead?: string;
+}
+
+/** The hadith at a place that is counted through the whole library */
+function placeAt(place: number): HadithPlace {
+  let start = 0;
+  for (const book of HADITH_BOOKS) {
+    if (place >= start + book.count) {
+      start += book.count;
+      continue;
+    }
+    for (const chapter of book.chapters) {
+      if (place < start + chapter.count) return { book, chapter, at: place - start };
+      start += chapter.count;
+    }
+  }
+  throw new Error('No such place');
+}
+
+/** The nearest word that does exist, spelled as in the hadith it comes from */
+async function nearest(word: string): Promise<string | null> {
+  const most = word.length < 5 ? 1 : 2;
+  let best: { word: string; far: number; count: number; first: number } | undefined;
+  for (const [w, steps] of Object.entries(await readShard(word))) {
+    const far = distance(word, w, most);
+    if (far > most) continue;
+    const count = steps === 0 ? Infinity : steps.length;
+    if (count < 3 || (best && (far > best.far || (far === best.far && count <= best.count)))) continue;
+    best = { word: w, far, count, first: steps === 0 ? -1 : steps[0] };
+  }
+  if (!best) return null;
+  if (best.first < 0 || /^[a-z0-9]+$/.test(best.word)) return best.word;
+  const { hadith } = await loadHadith(placeAt(best.first));
+  const written = `${hadith.b} ${hadith.a}`.match(/[\p{L}\p{M}]+/gu) ?? [];
+  return written.find(w => wordsOf(w)[0] === best.word) ?? null;
 }
 
 /**
- * Searches one book, by number ("8", "8a") or by the beginning of words in Arabic, English or Bangla.
- * Returns only where they are; null = these words are in nearly every hadith.
+ * Searches one book or all of them: by number ("8", "Bukhari 52", "মুসলিম ৮ক") or by the beginning of words in
+ * Arabic, English or Bangla. Returns only where the hadiths are. Phrases and words to leave out are left to the
+ * caller (acceptsHadith), because they need the text itself.
  */
-export async function searchHadithBook(book: HadithBook, query: string): Promise<HadithPlace[] | null> {
-  const typed = query.trim();
-  if (/^[\d০-৯]+[a-zক-র]?$/i.test(typed)) {
+export async function searchHadiths(query: string, scope: HadithBook | null, { any, inOrder }: { any: boolean; inOrder: boolean }): Promise<HadithSearch> {
+  const [, name, typed] = /^(.*?)[\s:#]*([\d০-৯]+[a-zক-র]?)$/i.exec(query.trim()) ?? [];
+  const named = name ? bookNamed(name) : undefined;
+  if (typed && (!name || named)) {
     const q = plainRefNumber(typed).toLowerCase();
-    return findByNumber(book, q, /[a-z]$/.test(q));
+    const books = named ? [named] : scope ? [scope] : HADITH_BOOKS;
+    return { places: (await Promise.all(books.map(b => findByNumber(b, q, /[a-z]$/.test(q))))).flat() };
   }
-  const words = wordsOf(typed);
-  if (!words.length) return [];
-  let lists: Array<Set<number> | null>;
+  const { words } = parseQuery(query);
+  if (!words.length) return { places: [] };
+  const books = scope ? [scope] : HADITH_BOOKS;
+  let lists: Array<Map<number, number> | null>;
   try {
     lists = await Promise.all(words.map(placesOf));
   } catch (e) {
-    if (isSavedOffline(bookDownload(book.id))) return readThrough(book, words);
+    const saved = books.filter(b => isSavedOffline(bookDownload(b.id)));
+    if (saved.length) return { places: await readThrough(saved, words, any), note: scope ? undefined : 'saved' };
     throw e;
   }
   const useful = lists.filter(l => l !== null).sort((a, b) => a.size - b.size);
-  if (!useful.length) return null;
+  if (!useful.length) return { places: [], note: 'common' };
 
-  // Places count through the whole library: skip the books before this one
-  let start = 0;
-  for (const b of HADITH_BOOKS) {
-    if (b.id === book.id) break;
-    start += b.count;
+  // Places count through the whole library: only those of the chosen book
+  const before = scope ? HADITH_BOOKS.slice(0, HADITH_BOOKS.indexOf(scope)).reduce((n, b) => n + b.count, 0) : 0;
+  const end = scope ? before + scope.count : HADITH_TOTAL;
+  const scores = new Map<number, number>();
+  for (const place of any ? new Set(useful.flatMap(l => [...l.keys()])) : useful[0].keys()) {
+    if (place < before || place >= end || (!any && !useful.every(l => l.has(place)))) continue;
+    // Whole words before beginnings; with "any word", more words before fewer
+    scores.set(place, useful.reduce((n, l) => n + (l.has(place) ? 10 + l.get(place)! : 0), 0));
   }
-  const end = start + book.count;
-  const inAll = [...useful[0]].filter(p => p >= start && p < end && useful.every(l => l.has(p))).sort((a, b) => a - b);
-  const out: HadithPlace[] = [];
-  let c = 0;
-  for (const place of inAll) {
-    while (place >= start + book.chapters[c].count) start += book.chapters[c++].count;
-    out.push({ chapter: book.chapters[c], at: place - start });
+  const found = [...scores].sort((a, b) => (inOrder ? 0 : b[1] - a[1]) || a[0] - b[0]);
+
+  let instead: string | undefined;
+  const unknown = words.filter((_, i) => lists[i]?.size === 0);
+  if (unknown.length) {
+    const others = await Promise.all(unknown.map(w => nearest(w).catch(() => null)));
+    if (others.some(Boolean)) {
+      instead = query.replace(/[\p{L}\p{M}'’]+/gu, w => {
+        const at = unknown.indexOf(wordsOf(w)[0]);
+        return (at >= 0 && others[at]) || w;
+      });
+    }
   }
-  return out;
+  return { places: found.map(([place]) => placeAt(place)), instead };
 }
 
-export async function loadHadith(book: HadithBook, { chapter, at }: HadithPlace): Promise<HadithHit> {
+export interface HadithFilter {
+  book: string | null;
+  /** Only in the names at the beginning */
+  narrator: boolean;
+  any: boolean;
+  grade: 'all' | 'sahih' | 'hasan';
+  inOrder: boolean;
+}
+export const NO_FILTER: HadithFilter = { book: null, narrator: false, any: false, grade: 'all', inOrder: false };
+
+/** Where the narrators stand: the beginning of a translation, and the Arabic before its first quotation */
+const narrators = (h: Hadith) => [
+  /^[^:]{0,110}/.exec(h.e)?.[0] ?? '',
+  h.b.slice(0, 160).split(/বর্ণিত|বলেন|বলিলেন/)[0],
+  h.a.split('"')[0]
+];
+
+/** Whether these can be judged from the word lists alone, so that the number found is known at once */
+export const needsText = (query: Query, filter: HadithFilter) =>
+  query.phrases.length > 0 || query.without.length > 0 || (filter.narrator && query.words.length > 0) || filter.grade !== 'all';
+
+export function acceptsHadith(h: Hadith, { words, phrases, without }: Query, filter: HadithFilter): boolean {
+  const isHasan = /hasan/i.test(h.q ?? '');
+  if (filter.grade !== 'all' && isHasan !== (filter.grade === 'hasan')) return false;
+  const texts = [h.e, h.b, h.a];
+  if (phrases.some(p => !texts.some(text => hasPhrase(text, p)))) return false;
+  if (without.length && texts.some(text => findWords(text, without).count > 0)) return false;
+  if (filter.narrator && words.length) {
+    const most = Math.max(...narrators(h).map(text => findWords(text, words).count));
+    return filter.any ? most > 0 : most === words.length;
+  }
+  return true;
+}
+
+export async function loadHadith({ book, chapter, at }: HadithPlace): Promise<HadithHit> {
   const part = await loadHadithPart(book.id, chapter.id, Math.floor(at / HADITH_PART));
-  return { chapter, hadith: part[at % HADITH_PART] };
+  return { book, chapter, hadith: part[at % HADITH_PART] };
 }

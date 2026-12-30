@@ -3,7 +3,7 @@ import type { DuaView } from '../components/DuasPanel';
 import type { MoreView } from '../components/MoreScreen';
 import type { TrackerView } from '../components/TrackerScreen';
 import type { TabId } from '../types';
-import type { HadithView } from './hadithApi';
+import type { HadithFilter, HadithView } from './hadithApi';
 import type { HifzView } from './hifz';
 
 export interface OpenSurah {
@@ -28,11 +28,12 @@ export interface Place {
   moreView: MoreView | null;
   /** What is searched on this page, and the page of its list. Kept here so that they are still there on the way back. */
   search: string;
+  hadithFilter: HadithFilter | null;
   listPage: number | null;
 }
 
 const ROOT: Place = {
-  tab: 'today', overlay: null, surah: null, hifz: null, hadithView: null, dhikrTab: 'duas', duaView: null, trackerView: null, moreView: null, search: '', listPage: null
+  tab: 'today', overlay: null, surah: null, hifz: null, hadithView: null, dhikrTab: 'duas', duaView: null, trackerView: null, moreView: null, search: '', hadithFilter: null, listPage: null
 };
 
 interface State {
@@ -52,7 +53,7 @@ export function usePlace(first: TabId) {
   const open = useCallback((change: Partial<Place>) => {
     const y = window.scrollY;
     setState(s => ({
-      place: { ...s.place, overlay: null, search: '', listPage: null, ...change },
+      place: { ...s.place, overlay: null, search: '', hadithFilter: null, listPage: null, ...change },
       trail: [...s.trail, { place: s.place, y }].slice(-30),
       y: 0,
       moves: s.moves + 1
@@ -61,11 +62,11 @@ export function usePlace(first: TabId) {
 
   /** Show another page in place of this one, like the next chapter */
   const replace = useCallback((change: Partial<Place>) => {
-    setState(s => ({ ...s, place: { ...s.place, search: '', listPage: null, ...change }, y: 0, moves: s.moves + 1 }));
+    setState(s => ({ ...s, place: { ...s.place, search: '', hadithFilter: null, listPage: null, ...change }, y: 0, moves: s.moves + 1 }));
   }, []);
 
   /** Remember something about this page without moving */
-  const keep = useCallback((change: Pick<Partial<Place>, 'search' | 'listPage' | 'dhikrTab'>) => {
+  const keep = useCallback((change: Pick<Partial<Place>, 'search' | 'hadithFilter' | 'listPage' | 'dhikrTab'>) => {
     setState(s => ({ ...s, place: { ...s.place, ...change } }));
   }, []);
 

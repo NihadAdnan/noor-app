@@ -25,7 +25,10 @@ export function wordsOf(text: string): string[] {
 
 /** Names of the same thing, as different translators write them. Each list is written as normalize() leaves it. */
 const SAME: string[][] = [
-  ['নামায', 'নামাজ', 'নামায\u09BC', 'সালাত', 'সালাহ', 'সলাত', 'সলাহ', 'ছালাত', 'ছালাহ']
+  ['নামায', 'নামাজ', 'নামায\u09BC', 'সালাত', 'সালাহ', 'সলাত', 'সলাহ', 'ছালাত', 'ছালাহ'],
+  // Fasting: রোজা, রোযা, সিয়াম, সাওম
+  ['রোজা', 'রোযা', 'সিয\u09BCম', 'ছিয\u09BCম', 'সাওম', 'সওম', 'ছাওম', 'ছওম'],
+  ['রমজান', 'রমযান', 'রমাযান', 'রামাযান', 'রামাজান', 'রমাদান', 'রামাদান', 'রমাদ্বান']
 ];
 
 /** A searched word and its other names, endings kept: নামাজের → নামাযের, সালাতের … */

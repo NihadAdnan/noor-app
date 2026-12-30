@@ -40,7 +40,10 @@ interface HifzState {
 }
 
 export type HifzView =
-  | { page: 'home' | 'plan' | 'progress' }
+  | { page: 'home' }
+  /** juz: begin the plan with this one */
+  | { page: 'plan'; juz?: number }
+  | { page: 'progress'; by?: 'surah' | 'juz'; list?: number }
   | { page: 'juz'; juz: number }
   | { page: 'surah'; surah: number }
   | { page: 'learn'; surah: number; ayah: number }

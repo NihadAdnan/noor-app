@@ -1,11 +1,13 @@
 # Handover
 
-Last updated: 30 December 2026, after version 2.4.
+Last updated: 30 December 2026, after version 2.5.
 
 ## Where things stand
 
-- **Everything is on `main`.** Version 2.4 (Android version code 17) is published as the pre-release `v2.4-test`:
-  https://github.com/NihadAdnan/noor-app/releases/tag/v2.4-test
+- **Everything is on `main`.** Version 2.5 (Android version code 18) is published as the pre-release `v2.5-test`:
+  https://github.com/NihadAdnan/noor-app/releases/tag/v2.5-test
+  It was built on a computer without Noor's signing key, so it is a separate app, "Noor Test" (`com.noor.companion.test`), made with
+  `./gradlew clean assembleDebug -PsideBySide`. The last APK that updates the real app is 2.4.
 - **2.0:** midnight blue and gold design on every page.
 - **2.1:** tafsir (Bangla and English, short or detailed, with Listen), hadiths and tafsir moved out of the app to
   Cloudflare, offline saving, 20 fixes from a full review, About page. The APK went from 37 MB to 9 MB.
@@ -16,13 +18,21 @@ Last updated: 30 December 2026, after version 2.4.
   The whole design is calmer: one plain title per page, one picture (Today), no decorative calligraphy.
 - **2.4:** a full test of everything. All issues and results are in [docs/QA-2.4.md](docs/QA-2.4.md). The largest part is corrections
   of Quran marks and hadith texts, right prayer times far north, on-time reminders, and safer store pages.
+- **2.5:**
+  - Search in all hadiths at once (`HadithSearch.tsx`, `searchHadiths` in `hadithApi.ts`): "Bukhari 52", words, "exact words", -word,
+    filters (book, narrator, any word, grade, order), spelling help and recent searches. Search inside the Quran: `quranSearch.ts`.
+  - Memorize: by surah or by juz, any ayah can be chosen, a line on Today, and no more half-empty pages. Qibla has quick cities.
+  - Noor checks a recorded recitation on the phone (`reciteCheck.ts`, `reciteWorker.ts`, `reciteScore.ts`). The model (25 MB, Apache 2.0)
+    is downloaded from huggingface.co when the user asks, at a fixed version with its fingerprint checked. It judges words only, not vowels
+    or tajweed. Tested with 3 reciters it was not trained on: 588 words, none wrongly "missed", 3 "unsure"; 91% of added wrong words
+    "missed". **Not tested with ordinary voices or on a real phone.** It makes the APK about 4 MB larger (`onnxruntime-web`).
 - The live store, https://noor-store.onrender.com, deploys by itself when a push to `main` changes `store/**`.
 
 ## Next
 
-1. More words that mean the same can be added to `SAME` in `noor-app/src/lib/searchText.ts` (now only নামাজ, নামায, সালাত and their
-   spellings, as the owner asked). Ask before adding others.
-2. **Waiting for the owner's phone test of 2.1 to 2.4:** recording in Memorize (microphone permission), "Listen on repeat" with the
+1. More words that mean the same can be added to `SAME` in `noor-app/src/lib/searchText.ts` (now নামাজ, নামায, সালাত, and রোজা, রোযা,
+   সিয়াম, সাওম, and রমজান, রমযান, with their spellings, as the owner asked). Ask before adding others.
+2. **Waiting for the owner's phone test of 2.1 to 2.5:** the recitation checker with an ordinary voice, recording in Memorize (microphone permission), "Listen on repeat" with the
    screen locked, the page bar, long hadiths, Listen in Bangla (the phone needs a Bangla voice), and offline books.
    Also widgets, the compass and the new "Reminders may come late" question on Today. None of this was tested on a real phone.
 3. An idea the owner accepted for later: login only to back up the Memorize progress.
@@ -119,7 +129,7 @@ the Cloudflare login, the local test database of the store, and the browser test
    The library address comes from `.env.production`.
 3. Run the checks under "How to test". Check the version and signature of the APK, and that it contains the new build.
 4. Commit and push to `main`, then:
-   `gh release create v2.5-test Noor-2.5-test.apk --prerelease --target main --title "Noor 2.5 (test build)" --notes-file notes.md`
+   `gh release create v2.6-test Noor-2.6-test.apk --prerelease --target main --title "Noor 2.6 (test build)" --notes-file notes.md`
 
 ## The library on Cloudflare
 

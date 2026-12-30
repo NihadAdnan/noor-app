@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Square, Volume2 } from 'lucide-react';
+import { Mic, Square, Volume2 } from 'lucide-react';
 import { feedback } from '../../lib/feedback';
 import { HIFZ_RECITER, nextGap, rate, rateNow, useHifz, type Rating, type Span } from '../../lib/hifz';
 import { surahName, t } from '../../lib/i18n';
@@ -7,7 +7,9 @@ import { getAyahAudioUrl, surahMeta } from '../../lib/quranApi';
 import { playVoice, stopVoice } from '../../lib/voice';
 import { Empty, Skeleton } from '../ui';
 import { useAyahs, wordAt } from './ayahs';
+import { CheckResult, useRecitation } from './Checker';
 import { Focus, SpeedChoice, Verse } from './parts';
+import { Recorder } from './Recorder';
 
 /** Recites a portion from memory: the words appear one by one, and the answer decides the next day */
 export function Revise({ span, onClose, onToast }: { span: Span; onClose: () => void; onToast: (text: string) => void }) {
@@ -22,7 +24,16 @@ export function Revise({ span, onClose, onToast }: { span: Span; onClose: () => 
   const [missed, setMissed] = useState<string[]>([]);
   const [lit, setLit] = useState(-1);
   const [playing, setPlaying] = useState(false);
+  const [voice, setVoice] = useState<string | null>(null);
+  const [recording, setRecording] = useState(false);
+  const [unsure, setUnsure] = useState<string[]>([]);
   const run = useRef(0);
+  const recitation = useRecitation(ayahs.flatMap(a => a.words), ({ result, marks }) => {
+    if (result !== 'checked') return;
+    const ids = ayahs.flatMap(a => a.words.map((_, i) => `${a.numberInSurah}:${i}`));
+    setMissed(ids.filter((_, i) => marks[i] === 'missed'));
+    setUnsure(ids.filter((_, i) => marks[i] === 'unsure'));
+  });
   const now = useRef<HTMLDivElement>(null);
   const isEnd = total > 0 && seen >= total;
 
@@ -30,6 +41,9 @@ export function Revise({ span, onClose, onToast }: { span: Span; onClose: () => 
     run.current++;
     stopVoice();
   }, []);
+  useEffect(() => () => {
+    if (voice) URL.revokeObjectURL(voice);
+  }, [voice]);
   // The next word stays in view
   useEffect(() => {
     now.current?.scrollIntoView({ block: 'nearest' });
@@ -86,6 +100,7 @@ export function Revise({ span, onClose, onToast }: { span: Span; onClose: () => 
     <>
       <div className="hz-one">
         <SpeedChoice />
+        {voice && <button type="button" className="btn btn-soft" onClick={() => { stop(); void playVoice(voice); }}><Mic size={18} aria-hidden="true" /> {t('My voice')}</button>}
         <button type="button" className="btn btn-soft" onClick={() => void hear()}>
           {playing ? <Square size={16} fill="currentColor" aria-hidden="true" /> : <Volume2 size={18} aria-hidden="true" />} {playing ? t('Stop') : t('Hear the reciter')}
         </button>
@@ -102,8 +117,9 @@ export function Revise({ span, onClose, onToast }: { span: Span; onClose: () => 
     </>
   ) : (
     <>
-      <button type="button" className="btn btn-primary" onClick={() => setSeen(n => n + 1)}>{t('Show the next word')}</button>
-      <button type="button" className="btn btn-outline" onClick={() => setSeen(n => starts.find(s => s > n) ?? total)}>{t('Show the whole ayah')}</button>
+      {seen === 0 && <Recorder onStart={stop} onRecording={() => setRecording(true)} onDone={(url, file) => { setVoice(url); setRecording(false); setSeen(total); recitation.setFile(file); }} />}
+      {!recording && <button type="button" className="btn btn-primary" onClick={() => setSeen(n => n + 1)}>{t('Show the next word')}</button>}
+      {!recording && <button type="button" className="btn btn-outline" onClick={() => setSeen(n => starts.find(s => s > n) ?? total)}>{t('Show the whole ayah')}</button>}
     </>
   );
 
@@ -113,6 +129,7 @@ export function Revise({ span, onClose, onToast }: { span: Span; onClose: () => 
         <h2>{isEnd ? t('Did you miss a word?') : t('Recite from memory')}</h2>
         <p>{isEnd ? t('Tap the words you missed.') : hasWeak ? t('Say the next word, then show it. Underlined words were hard last time.') : t('Say the next word, then show it to check.')}</p>
       </div>
+      {isEnd && <CheckResult recitation={recitation} />}
       <div className="hz-group">
         {ayahs.map((item, k) => (
           <div key={item.numberInSurah} ref={seen >= starts[k] && seen < starts[k + 1] ? now : undefined} className="hz-line">
@@ -126,7 +143,7 @@ export function Revise({ span, onClose, onToast }: { span: Span; onClose: () => 
                 if (at >= seen) return <button type="button" key={i} className="hz-word is-hidden" tabIndex={at === seen ? 0 : -1} aria-label={t('Show the next word')} onClick={() => setSeen(n => n + 1)}><span className="hz-ink">{word}</span></button>;
                 const isMissed = missed.includes(id);
                 return (
-                  <button type="button" key={i} className={`hz-word${isMissed ? ' is-missed' : ''}${lit === at ? ' is-lit' : ''}${portion.weak?.includes(id) ? ' is-weak' : ''}`} aria-pressed={isMissed} onClick={() => setMissed(m => (isMissed ? m.filter(x => x !== id) : [...m, id]))}>
+                  <button type="button" key={i} className={`hz-word${isMissed ? ' is-missed' : ''}${lit === at ? ' is-lit' : ''}${unsure.includes(id) || portion.weak?.includes(id) ? ' is-weak' : ''}`} aria-pressed={isMissed} onClick={() => setMissed(m => (isMissed ? m.filter(x => x !== id) : [...m, id]))}>
                     {word}
                   </button>
                 );

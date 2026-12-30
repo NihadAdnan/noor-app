@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { BookMarked, BookmarkCheck, ChevronRight } from 'lucide-react';
-import { SURAHS_BN } from '../i18n/bnData';
-import { digits, latin, reference, surahMeaning, surahName, t } from '../lib/i18n';
+import { digits, reference, surahMeaning, surahName, t } from '../lib/i18n';
 import { surahMeta, SURAHS } from '../lib/quranApi';
+import { findSurahs } from '../lib/quranSearch';
 import { useListPageSize } from '../lib/useListPageSize';
 import type { OpenSurah } from '../lib/usePlace';
-import type { AppSettings } from '../types';
+import type { AppSettings, SurahSummary } from '../types';
+import { AyahSearch } from './AyahSearch';
 import { Pager } from './Pager';
 import { SurahReader, type Recitation } from './SurahReader';
 import { Empty, SearchField, PageTitle } from './ui';
@@ -111,17 +112,9 @@ export function QuranScreen({
     );
   }
 
-  const query = search.trim().toLowerCase();
-  const filtered = SURAHS.filter(s => {
-    const matchTab = subTab === 'all' || (subTab === 'bookmarks' ? bookmarks.includes(s.number) : s.revelationType.toLowerCase() === subTab);
-    const matchSearch =
-      !query ||
-      s.englishName.toLowerCase().includes(query) ||
-      s.englishNameTranslation.toLowerCase().includes(query) ||
-      SURAHS_BN[s.number - 1].some(name => name.includes(query)) ||
-      String(s.number) === latin(query);
-    return matchTab && matchSearch;
-  });
+  const query = search.trim();
+  const isInTab = (s: SurahSummary) => subTab === 'all' || (subTab === 'bookmarks' ? bookmarks.includes(s.number) : s.revelationType.toLowerCase() === subTab);
+  const filtered = findSurahs(query).filter(isInTab);
 
   // Search results are shown together; everything else is paged
   const lastReadAt = lastRead ? filtered.findIndex(s => s.number === lastRead.surahNumber) : 0;
@@ -162,7 +155,7 @@ export function QuranScreen({
       )}
 
       {/* Search & Filter */}
-      <SearchField value={search} onChange={setSearch} placeholder={t('Name, meaning or number…')} label={t('Search surahs')} />
+      <SearchField value={search} onChange={setSearch} placeholder={t('Surah, 2:255 or any words…')} label={t('Search the Quran')} />
 
       <div className="segmented list-top" ref={topRef}>
         {([['all', t('All')], ['meccan', t('Meccan')], ['medinan', t('Medinan')], ['bookmarks', savedCount ? t('Saved {count}', { count: savedCount }) : t('Saved')]] as Array<[SurahFilter, string]>).map(([id, label]) => (
@@ -195,8 +188,9 @@ export function QuranScreen({
         </div>
       )}
 
+      {query && filtered.length > 0 && <h2 className="settings-heading">{t('Surahs ({count})', { count: filtered.length })}</h2>}
       {filtered.length === 0 ? (
-        subTab === 'bookmarks' && !query ? (
+        query ? null : subTab === 'bookmarks' ? (
           savedAyahs.length === 0 && <Empty>{t('Save a surah, or an ayah in it, to keep it here.')}</Empty>
         ) : (
           <Empty action={<button type="button" className="btn btn-soft" onClick={() => { setSearch(''); setSubTab('all'); }}>{t('Show all surahs')}</button>}>
@@ -254,6 +248,8 @@ export function QuranScreen({
           })}
         </div>
       )}
+
+      {query && <AyahSearch key={query} query={query} isIn={(surah, ayah) => isInTab(surah) || (subTab === 'bookmarks' && savedAyahs.some(s => s.surah === surah.number && s.ayah === ayah))} hasSurahs={filtered.length > 0} lang={settings.translationLang} onOpen={(number, ayah) => onOpen({ number, ayah, peek: true })} onShowAll={subTab === 'all' ? undefined : () => setSubTab('all')} />}
 
       {!query && (
         <Pager

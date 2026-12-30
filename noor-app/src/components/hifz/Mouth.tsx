@@ -43,6 +43,8 @@ export function Mouth({ letter, label }: { letter: Letter; label: string }) {
             <stop offset="1" stopColor="#F2BE5C" stopOpacity="0" />
           </radialGradient>
         </defs>
+        {/* The head goes on behind the drawing, so that a wide screen has no empty side */}
+        <rect x="319" y="20" width="900" height="290" fill="#33407F" />
         <path data-part="face" d={first.face} fill="#33407F" />
         <path d="M74 124C80 100 108 74 152 71C194 69 224 82 233 112L250 126L250 300L222 300L222 150C214 128 200 122 180 120L118 121C100 123 88 128 74 124Z" fill="#0A1030" />
         <path d="M112 100C140 88 176 88 206 100M118 111C144 102 174 102 204 111" fill="none" stroke="#26336B" strokeWidth="5" strokeLinecap="round" />

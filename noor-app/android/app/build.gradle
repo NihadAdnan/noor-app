@@ -7,8 +7,8 @@ android {
         applicationId "com.noor.companion"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 17
-        versionName "2.4"
+        versionCode 18
+        versionName "2.5"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -16,7 +16,14 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    // -PsideBySide: a separate app "Noor Test" that installs next to Noor, for a computer without Noor's signing key
+    if (project.hasProperty('sideBySide')) {
+        sourceSets.debug.res.srcDirs += 'src/sidebyside/res'
+    }
     buildTypes {
+        debug {
+            if (project.hasProperty('sideBySide')) applicationIdSuffix '.test'
+        }
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'

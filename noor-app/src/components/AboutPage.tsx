@@ -4,10 +4,10 @@ import { PageTitle } from './ui';
 
 /* Keep this true: when the app starts to store or send something new, say it here. */
 const PRIVACY: Array<{ title: TKey; text: TKey }> = [
-  { title: 'On your phone', text: 'Your settings, reading place, saved surahs, ayahs, hadiths and duas, tasbih counts, Zakat amounts and what you memorize stay on this phone. Your phone’s own backup may include them. If you record your own recitation, it is not saved and not sent: it is gone when you leave the lesson.' },
+  { title: 'On your phone', text: 'Your settings, reading place, saved surahs, ayahs, hadiths and duas, tasbih counts, Zakat amounts, your last hadith searches and what you memorize stay on this phone. Your phone’s own backup may include them. If you record your own recitation, it is checked on this phone, not saved and not sent: it is gone when you leave the lesson.' },
   { title: 'Your location', text: 'Noor uses it for prayer times, the Qibla and nearby mosques. It is never sent to our server. To find the name of your area and the mosques near you, the app sends your position to map services that work with OpenStreetMap. If you choose a city instead, your prayer times use only that city.' },
   { title: 'Your tracker account', text: 'Only if you log in: our server keeps your email address, your name if you or Google gave it, and what you mark in the tracker. Login codes are sent through the email service Brevo. “Delete my account” in the tracker removes all of this from our server.' },
-  { title: 'Other services', text: 'Hadiths and tafsir come from our online library, and what you open is kept on your phone. Recitations are played from everyayah.com, and the single words of the Memorize pages and their meanings come from quran.com. Directions open in Google Maps. The Barakah shop is ours and opens as its own website, with its own privacy policy. These services see your internet address when you use them.' },
+  { title: 'Other services', text: 'Hadiths and tafsir come from our online library, and what you open is kept on your phone. Recitations are played from everyayah.com, and the single words of the Memorize pages and their meanings come from quran.com. The checker for your recitation is downloaded once from huggingface.co, only if you ask for it. Directions open in Google Maps. The Barakah shop is ours and opens as its own website, with its own privacy policy. These services see your internet address when you use them.' },
   { title: 'Ads and tracking', text: 'Noor has no outside ads and no tools that follow you. It does show products from our own shop, always marked as such.' }
 ];
 
@@ -33,7 +33,7 @@ export function AboutPage({ onBack }: { onBack: () => void }) {
           <a href="https://tanzil.net/updates/" target="_blank" rel="noopener noreferrer">{t('Check for updates at tanzil.net')}</a>
         </p>
         <p>{t('Tafsir: Al-Mukhtasar, Abu Bakr Zakaria and Ibn Kathir, copied from quran.com and the Quranic Universal Library.')}</p>
-        <p>{t('Memorize: Mishary Rashid Alafasy recites. The times of the words are by cpfair/quran-align (CC BY 4.0), adapted for Noor; the word recordings and meanings are from quran.com.')}</p>
+        <p>{t('Memorize: Mishary Rashid Alafasy recites. The times of the words are by cpfair/quran-align (CC BY 4.0), adapted for Noor; the word recordings and meanings are from quran.com. The checker uses the model quran-recitation-align-v2 by ridloabelian (Apache 2.0).')}</p>
         <p>{t('Hadiths and duas carry their reference and grade, so you can check them yourself.')}</p>
       </section>
     </div>

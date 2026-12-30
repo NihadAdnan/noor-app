@@ -1,16 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
-import { CalendarDays, Check, ChevronRight, Library, Minus, Plus, Repeat, Square } from 'lucide-react';
+import { CalendarDays, Check, ChevronLeft, ChevronRight, Library, Minus, Plus, Repeat, Square } from 'lucide-react';
 import {
-  addDays, countAyahs, forgetSurah, HIFZ_RECITER, juzSpans, knownIn, knownSurahs, markKnown, nextAyahs, planSpans, rateNow, setPlan, todayKey, todaysWork, useHifz,
+  addDays, countAyahs, forgetSurah, HIFZ_RECITER, isKnown, juzSpans, knownIn, knownSurahs, markKnown, nextAyahs, planSpans, rateNow, setPlan, todayKey, todaysWork, useHifz,
   type HifzView, type Plan, type Portion, type Span
 } from '../../lib/hifz';
 import { getLang, num, surahMeaning, surahName, digits, t } from '../../lib/i18n';
-import { getAyahAudioUrl, surahMeta } from '../../lib/quranApi';
+import { getAyahAudioUrl, surahMeta, SURAHS } from '../../lib/quranApi';
+import { findSurahs } from '../../lib/quranSearch';
 import { useListPageSize } from '../../lib/useListPageSize';
 import { playVoice, stopVoice } from '../../lib/voice';
 import { Pager } from '../Pager';
 import { ProgressRing } from '../ProgressRing';
-import { PageTitle } from '../ui';
+import { Empty, PageTitle, SearchField, Skeleton } from '../ui';
+import { useAyahs } from './ayahs';
 import { Lesson } from './Lesson';
 import { Revise } from './Revise';
 
@@ -46,8 +48,8 @@ export function HifzScreen(props: HifzScreenProps) {
     return <Lesson key={`${view.surah}:${view.ayah}`} surah={view.surah} ayah={view.ayah} onClose={onBack} onToast={onToast} onNext={(surah, ayah) => onReplace({ page: 'learn', surah, ayah })} />;
   }
   if (view.page === 'revise') return <Revise key={`${view.surah}:${view.from}`} span={view} onClose={onBack} onToast={onToast} />;
-  if (view.page === 'plan') return <PlanPage {...props} />;
-  if (view.page === 'progress') return <Progress {...props} />;
+  if (view.page === 'plan') return <PlanPage {...props} juz={view.juz} />;
+  if (view.page === 'progress') return <Progress {...props} by={view.by ?? 'surah'} list={view.list ?? 0} />;
   if (view.page === 'juz') return <JuzPage key={view.juz} {...props} juz={view.juz} />;
   if (view.page === 'surah') return <SurahPage key={view.surah} {...props} surah={view.surah} />;
   return <Home {...props} />;
@@ -62,6 +64,25 @@ function Row({ icon, title, sub, onClick, children }: { icon: React.ReactNode; t
     </>
   );
   return onClick ? <button type="button" className="hz-row" onClick={onClick}>{inside}</button> : <div className="hz-row">{inside}</div>;
+}
+
+/** Said in every prayer, or short and well known */
+const BEGIN_WITH = [1, 112, 113, 114, 108];
+
+/** One surah, or the part of it that is in a juz, with how much of it is known */
+function SurahRow({ surah, span, known, onClick }: { surah: number; span?: Span; known: number; onClick: () => void }) {
+  const meta = surahMeta(surah)!;
+  const count = span ? span.to - span.from + 1 : meta.numberOfAyahs;
+  return (
+    <Row
+      icon={<ProgressRing progress={known / count} size={40} width={3.5} className="hz-ring">{known === count ? <Check size={17} strokeWidth={3} aria-hidden="true" /> : digits(surah)}</ProgressRing>}
+      title={nameOf(surah)}
+      sub={known === count ? t('By heart') : known > 0 ? t('{known} of {total} ayahs by heart', { known, total: count }) : count === meta.numberOfAyahs ? t('{count} ayahs', { count }) : t('Ayahs {from} to {to}', { from: span!.from, to: span!.to })}
+      onClick={onClick}
+    >
+      <span className="hz-row-arabic font-arabic" lang="ar" aria-hidden="true">{meta.name.replace('سُورَةُ ', '')}</span>
+    </Row>
+  );
 }
 
 /* ---------------------------------------------------------------- home */
@@ -86,6 +107,10 @@ function Home({ onOpen, onBack, onToast }: HifzScreenProps) {
           <ol className="hz-how-list">{how.map(([title, sub], i) => <li key={title}><span>{digits(i + 1)}</span><div><strong>{title}</strong><small>{sub}</small></div></li>)}</ol>
           <button type="button" className="btn btn-primary" onClick={() => onOpen({ page: 'plan' })}>{t('Make my plan')}</button>
           <button type="button" className="btn btn-outline" onClick={() => onOpen({ page: 'progress' })}>{t('I already know some surahs')}</button>
+        </section>
+        <section className="card hz-card hz-links" aria-labelledby="hz-short">
+          <h2 id="hz-short">{t('Or begin with a short surah')}</h2>
+          {BEGIN_WITH.map(n => <SurahRow key={n} surah={n} known={0} onClick={() => onOpen({ page: 'surah', surah: n })} />)}
         </section>
         <p className="hz-note">{t('No login is needed. Your progress is kept on this phone only.')}</p>
       </div>
@@ -165,7 +190,7 @@ function Home({ onOpen, onBack, onToast }: HifzScreenProps) {
           </Row>
         )}
         <Row icon={<CalendarDays size={20} aria-hidden="true" />} title={t('My plan')} sub={hifz.plan ? `${hifz.plan.by === 'juz' ? t('Juz {n}', { n: hifz.plan.n }) : nameOf(hifz.plan.n)} • ${t('{n} new a day', { n: hifz.plan.day })}` : t('Not made yet')} onClick={() => onOpen({ page: 'plan' })} />
-        <Row icon={<Library size={20} aria-hidden="true" />} title={t('All juz and surahs')} sub={t('What you know, and what is left')} onClick={() => onOpen({ page: 'progress' })} />
+        <Row icon={<Library size={20} aria-hidden="true" />} title={t('All surahs and juz')} sub={t('What you know, and what is left')} onClick={() => onOpen({ page: 'progress' })} />
       </section>
       <p className="hz-note">{t('Your progress is kept on this phone only. If you delete the app, it is gone.')}</p>
     </div>
@@ -174,9 +199,9 @@ function Home({ onOpen, onBack, onToast }: HifzScreenProps) {
 
 /* ---------------------------------------------------------------- plan */
 
-function PlanPage({ onBack, onToast }: HifzScreenProps) {
+function PlanPage({ juz, onBack, onToast }: HifzScreenProps & { juz?: number }) {
   const hifz = useHifz();
-  const [plan, setDraft] = useState<Plan>(hifz.plan ?? { by: 'juz', n: 30, fromEnd: true, day: 3 });
+  const [plan, setDraft] = useState<Plan>(juz ? { by: 'juz', n: juz, fromEnd: juz === 30, day: hifz.plan?.day ?? 3 } : hifz.plan ?? { by: 'juz', n: 30, fromEnd: true, day: 3 });
   const spans = planSpans(plan);
   const total = countAyahs(spans);
   const left = total - spans.reduce((n, s) => n + knownIn(hifz.portions, s), 0);
@@ -235,78 +260,132 @@ function PlanPage({ onBack, onToast }: HifzScreenProps) {
 
 /* ------------------------------------------------------------ progress */
 
-/** Thirty petals for the thirty juz. A petal fills from the inside as its ayahs are memorized. */
-function Petals({ shares }: { shares: number[] }) {
-  return (
-    <svg className="hz-petals" viewBox="-142 -142 284 284" aria-hidden="true">
-      <defs>
-        {shares.map((share, i) => share > 0 && share < 1 && (
-          <linearGradient key={i} id={`hz-p${i}`} gradientUnits="userSpaceOnUse" x1="0" y1="-62" x2="0" y2="-138">
-            <stop offset={share} stopColor="var(--gold)" /><stop offset={share} stopColor="var(--gold)" stopOpacity="0" />
-          </linearGradient>
-        ))}
-      </defs>
-      {shares.map((share, i) => (
-        <path key={i} d="M0 -62C15 -84 13 -112 0 -138C-13 -112 -15 -84 0 -62Z" transform={`rotate(${i * 12 + 6})`} className={share > 0 ? 'is-on' : ''} style={{ fill: share >= 1 ? 'var(--gold)' : share > 0 ? `url(#hz-p${i})` : undefined }} />
-      ))}
-    </svg>
-  );
-}
+const ALL_AYAHS = SURAHS.reduce((n, s) => n + s.numberOfAyahs, 0);
 
-function Progress({ onOpen, onBack }: HifzScreenProps) {
+function Progress({ by, list, onOpen, onReplace, onBack }: HifzScreenProps & { by: 'surah' | 'juz'; list: number }) {
   const { portions } = useHifz();
-  const juz = Array.from({ length: 30 }, (_, i) => {
-    const spans = juzSpans(i + 1);
-    return spans.reduce((n, s) => n + knownIn(portions, s), 0) / countAyahs(spans);
-  });
+  const [search, setSearch] = useState('');
+  const pageSize = useListPageSize();
+  const top = useRef<HTMLDivElement>(null);
+  const known = countAyahs(portions);
   const surahs = knownSurahs(portions);
+  const found = findSurahs(search);
+  const page = Math.min(list, Math.max(0, Math.ceil(SURAHS.length / pageSize) - 1));
+  const shown = search.trim() ? found : SURAHS.slice(page * pageSize, (page + 1) * pageSize);
   return (
     <div className="stack-md">
-      <PageTitle title={t('All juz and surahs')} sub={t('Open a juz to learn from it, or to mark what you know')} onBack={onBack} />
-      <div className="hz-flower">
-        <Petals shares={juz} />
-        <p><strong>{digits(surahs)}</strong>{surahs === 1 ? t('surah by heart') : t('surahs by heart')}</p>
+      <PageTitle title={t('All surahs and juz')} sub={t('Open one to learn from it, or to mark what you know')} onBack={onBack} />
+      <section className="card hz-total" aria-label={t('What you know by heart')}>
+        <span><strong className="tabular-nums">{digits(surahs)}</strong>{surahs === 1 ? t('surah by heart') : t('surahs by heart')}</span>
+        <span><strong className="tabular-nums">{num(known)}</strong>{t('of {total} ayahs', { total: num(ALL_AYAHS) })}</span>
+        <i aria-hidden="true"><b style={{ width: `${(known / ALL_AYAHS) * 100}%` }} /></i>
+      </section>
+      <div className="segmented" role="group" aria-label={t('Show by')}>
+        <button type="button" className={by === 'surah' ? 'active' : ''} aria-pressed={by === 'surah'} onClick={() => onReplace({ page: 'progress', by: 'surah' })}>{t('By surah')}</button>
+        <button type="button" className={by === 'juz' ? 'active' : ''} aria-pressed={by === 'juz'} onClick={() => onReplace({ page: 'progress', by: 'juz' })}>{t('By juz')}</button>
       </div>
-      <div className="hz-juz">
-        {juz.map((share, i) => (
-          <button type="button" key={i} onClick={() => onOpen({ page: 'juz', juz: i + 1 })} aria-label={t('Juz {n}, {percent} percent by heart', { n: i + 1, percent: Math.floor(share * 100) })}>
-            {digits(i + 1)}
-            <i aria-hidden="true"><b style={{ width: `${share * 100}%` }} /></i>
-          </button>
-        ))}
-      </div>
+      {by === 'surah' ? (
+        <>
+          <SearchField value={search} onChange={setSearch} placeholder={t('Name, meaning or number…')} label={t('Search surahs')} />
+          {shown.length === 0 ? <Empty>{t('No matching Surahs found.')}</Empty> : (
+            <div className="card hz-card hz-links hz-surahs list-top" ref={top}>
+              {shown.map(s => <SurahRow key={s.number} surah={s.number} known={knownIn(portions, { surah: s.number, from: 1, to: s.numberOfAyahs })} onClick={() => onOpen({ page: 'surah', surah: s.number })} />)}
+            </div>
+          )}
+          {!search.trim() && (
+            <Pager page={page} pageSize={pageSize} total={SURAHS.length} label={t('Pages of surahs')} top={top} describe={(first, last) => `${nameOf(first + 1)} – ${nameOf(last + 1)}`} onPage={next => onReplace({ page: 'progress', by, list: next })} />
+          )}
+        </>
+      ) : (
+        <div className="hz-juz-tiles">
+          {Array.from({ length: 30 }, (_, i) => {
+            const spans = juzSpans(i + 1);
+            const share = spans.reduce((n, s) => n + knownIn(portions, s), 0) / countAyahs(spans);
+            return (
+              <button type="button" key={i} className="card" onClick={() => onOpen({ page: 'juz', juz: i + 1 })} aria-label={`${t('Juz {n}, {percent} percent by heart', { n: i + 1, percent: Math.floor(share * 100) })}, ${nameOf(spans[0].surah)}`}>
+                <strong>{t('Juz {n}', { n: i + 1 })}</strong>
+                <small>{nameOf(spans[0].surah)}</small>
+                <i aria-hidden="true"><b style={{ width: `${share * 100}%` }} /></i>
+              </button>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }
 
-function JuzPage({ juz, onOpen, onBack }: HifzScreenProps & { juz: number }) {
-  const { portions } = useHifz();
+function JuzPage({ juz, onOpen, onReplace, onBack }: HifzScreenProps & { juz: number }) {
+  const hifz = useHifz();
+  const { portions } = hifz;
   const spans = juzSpans(juz);
   const known = spans.reduce((n, s) => n + knownIn(portions, s), 0);
   const total = countAyahs(spans);
+  const [next] = nextAyahs({ plan: { by: 'juz', n: juz, fromEnd: false, day: 1 }, portions }, 1);
+  const isPlan = hifz.plan?.by === 'juz' && hifz.plan.n === juz;
+  const opening = useAyahs(spans[0].surah)?.[spans[0].from - 1];
   const pageSize = useListPageSize();
   const [page, setPage] = useState(0);
   const top = useRef<HTMLDivElement>(null);
   return (
     <div className="stack-md">
       <PageTitle title={t('Juz {n}', { n: juz })} sub={t('{known} of {total} ayahs by heart', { known, total })} onBack={onBack} />
-      <div className="card hz-card hz-links list-top" ref={top}>
-        {spans.slice(page * pageSize, (page + 1) * pageSize).map(span => {
-          const n = knownIn(portions, span);
-          const count = span.to - span.from + 1;
-          return (
-            <Row
-              key={span.surah}
-              icon={<span className={`hz-tick${n === count ? ' is-done' : ''}`}>{n === count ? <Check size={18} strokeWidth={3} aria-hidden="true" /> : digits(span.surah)}</span>}
-              title={nameOf(span.surah)}
-              sub={n === count ? t('By heart') : n > 0 ? t('{known} of {total} ayahs by heart', { known: n, total: count }) : count === surahMeta(span.surah)!.numberOfAyahs ? t('{count} ayahs', { count }) : t('Ayahs {from} to {to}', { from: span.from, to: span.to })}
-              onClick={() => onOpen({ page: 'surah', surah: span.surah })}
-            />
-          );
-        })}
+      <section className="card hz-card">
+        <i className="hz-bar" aria-hidden="true"><b style={{ width: `${(known / total) * 100}%` }} /></i>
+        {next && <button type="button" className="btn btn-primary" onClick={() => onOpen({ page: 'learn', ...next })}>{t('Learn {surah}, ayah {ayah}', { surah: nameOf(next.surah), ayah: next.ayah })}</button>}
+        {next && !isPlan && <button type="button" className="btn btn-outline" onClick={() => onOpen({ page: 'plan', juz })}>{t('Make this juz my plan')}</button>}
+        {!next && <p className="hz-promise">{t('You know this juz by heart, alhamdulillah')}</p>}
+      </section>
+      <div className="card hz-card hz-links hz-surahs list-top" ref={top}>
+        {spans.slice(page * pageSize, (page + 1) * pageSize).map(span => (
+          <SurahRow key={span.surah} surah={span.surah} span={span} known={knownIn(portions, span)} onClick={() => onOpen({ page: 'surah', surah: span.surah })} />
+        ))}
       </div>
       <Pager page={page} pageSize={pageSize} total={spans.length} label={t('Pages of the list')} top={top} onPage={setPage} />
+      <nav className="hz-two" aria-label={t('Other juz')}>
+        <button type="button" className="btn btn-soft" disabled={juz === 1} onClick={() => onReplace({ page: 'juz', juz: juz - 1 })}><ChevronLeft size={18} aria-hidden="true" /> {t('Juz {n}', { n: Math.max(1, juz - 1) })}</button>
+        <button type="button" className="btn btn-soft" disabled={juz === 30} onClick={() => onReplace({ page: 'juz', juz: juz + 1 })}>{t('Juz {n}', { n: Math.min(30, juz + 1) })} <ChevronRight size={18} aria-hidden="true" /></button>
+      </nav>
+      {opening && (
+        <section className="card hz-card hz-opening" aria-labelledby="hz-opening">
+          <h2 id="hz-opening">{t('How this juz begins')}</h2>
+          <p className="ayah-arabic" lang="ar" dir="rtl">{opening.arabic}</p>
+          <p>{getLang() === 'bn' ? opening.bangla : opening.english}</p>
+          <small>{nameOf(spans[0].surah)} {digits(`${spans[0].surah}:${spans[0].from}`)}</small>
+        </section>
+      )}
     </div>
+  );
+}
+
+const AYAHS_ON_PAGE = 8;
+
+/** Every ayah of a surah: begin with any of them */
+function AyahList({ surah, next, onOpen }: { surah: number; next: number; onOpen: (ayah: number) => void }) {
+  const { portions } = useHifz();
+  const ayahs = useAyahs(surah);
+  const [chosen, setChosen] = useState<number | null>(null);
+  const top = useRef<HTMLElement>(null);
+  if (!ayahs) return <Skeleton rows={4} />;
+  if (!ayahs.length) return <Empty>{t('This surah could not be opened.')}</Empty>;
+  // Open where the learning goes on
+  const page = chosen ?? Math.floor((Math.min(next, ayahs.length) - 1) / AYAHS_ON_PAGE);
+  return (
+    <>
+      <section className="card hz-card hz-links list-top" ref={top} aria-labelledby="hz-ayahs">
+        <h2 id="hz-ayahs">{t('Choose an ayah to learn')}</h2>
+        {ayahs.slice(page * AYAHS_ON_PAGE, (page + 1) * AYAHS_ON_PAGE).map(a => {
+          const isDone = isKnown(portions, surah, a.numberInSurah);
+          return (
+            <button type="button" key={a.numberInSurah} className="hz-row hz-ayah" aria-label={`${t('Ayah {ayah}', { ayah: a.numberInSurah })}${isDone ? `, ${t('By heart')}` : ''}`} onClick={() => onOpen(a.numberInSurah)}>
+              <span className={`hz-tick${isDone ? ' is-done' : ''}`}>{isDone ? <Check size={18} strokeWidth={3} aria-hidden="true" /> : digits(a.numberInSurah)}</span>
+              <span className="font-arabic" lang="ar" dir="rtl">{a.arabic}</span>
+            </button>
+          );
+        })}
+      </section>
+      <Pager page={page} pageSize={AYAHS_ON_PAGE} total={ayahs.length} label={t('Pages of the list')} top={top} onPage={setChosen} />
+    </>
   );
 }
 
@@ -346,10 +425,13 @@ function SurahPage({ surah, onOpen, onBack, onToast }: HifzScreenProps & { surah
             ))}
           </section>
           <Pager page={page} pageSize={pageSize} total={mine.length} label={t('Pages of the list')} top={top} onPage={setPage} />
+        </>
+      )}
+      <AyahList surah={surah} next={next} onOpen={ayah => onOpen({ page: 'learn', surah, ayah })} />
+      {mine.length > 0 && (
           <button type="button" className="btn btn-outline" onClick={() => { if (!sure) return setSure(true); forgetSurah(surah); setSure(false); onToast(t('Removed from what you know')); }}>
             {sure ? t('Tap again to remove it') : t('I do not know it by heart')}
           </button>
-        </>
       )}
     </div>
   );

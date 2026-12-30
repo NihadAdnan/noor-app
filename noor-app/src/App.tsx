@@ -26,6 +26,7 @@ import { HifzScreen } from './components/hifz/HifzScreen';
 import { QuranScreen } from './components/QuranScreen';
 import { LocationDialog } from './components/LocationDialog';
 import { LocationSetup } from './components/LocationSetup';
+import { QiblaIntro } from './components/QiblaIntro';
 import { ShopScreen } from './components/Shop';
 import type { SavedAyah } from './components/QuranScreen';
 import type { Recitation } from './components/SurahReader';
@@ -852,6 +853,7 @@ export default function App() {
                   settings={settings}
                   view={place.hadithView}
                   search={place.search}
+                  filter={place.hadithFilter}
                   listPage={place.listPage}
                   onKeep={keep}
                   onBack={back}
@@ -871,7 +873,7 @@ export default function App() {
                 (located ? (
                   <QiblaScreen settings={settings} onOpenLocationModal={openLocationModal} />
                 ) : (
-                  <div className="stack-lg">
+                  <div className="stack-md">
                     <PageTitle title={t('Qibla Compass')} />
                     <LocationSetup
                       gpsStatus={gpsStatus}
@@ -879,6 +881,7 @@ export default function App() {
                       onChooseCity={openLocationModal}
                       reason={t('The direction of the Kaaba depends on where you stand, so Noor needs your location first.')}
                     />
+                    <QiblaIntro lang={settings.translationLang} onSelectCity={handleSelectCity} />
                   </div>
                 ))}
               {tab === 'dhikr' && (
