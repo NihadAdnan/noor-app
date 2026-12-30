@@ -1,13 +1,13 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, ChevronLeft, ChevronRight, Copy, Square, Volume2, X } from 'lucide-react';
-import { HIFZ_RECITER, rateNow, wordAudioUrl, wordMeanings } from '../lib/hifz';
+import { signsIn, type Script } from '../data/soundSigns';
+import { HIFZ_RECITER, RATE, rateNow, setSpeed, useHifz, wordAudioUrl, wordMeanings, type Speed } from '../lib/hifz';
 import { digits, isBangla, reference, surahName, t, tr } from '../lib/i18n';
 import { getAyahAudioUrl } from '../lib/quranApi';
 import { LETTERS, spell, spellAlone, spellAyah } from '../lib/transliterate';
-import { playVoice, prepare, stopVoice } from '../lib/voice';
+import { playVoice, prepare, setVoiceRate, stopVoice } from '../lib/voice';
 import type { SurahSummary } from '../types';
 import { useAyahs, wordAt } from './hifz/ayahs';
-import { SpeedChoice } from './hifz/parts';
 import { WordSheet } from './hifz/WordSheet';
 import { Empty, Skeleton } from './ui';
 
@@ -24,13 +24,33 @@ interface SoundSheetProps {
   onClose: () => void;
 }
 
-/** An ayah in Bangla and English letters. Its words light up while they are recited, and each can be heard by itself. */
+const LETTERS_KEY = 'noor_letters_v1';
+const appScript = (): Script => (isBangla() ? 'bn' : 'en');
+
+/** The letters of the app's language, unless others were chosen here since */
+function savedScript(): Script {
+  try {
+    const [app, chosen] = (localStorage.getItem(LETTERS_KEY) ?? '').split(':');
+    if (app === appScript() && (chosen === 'bn' || chosen === 'en')) return chosen;
+  } catch {
+    // Without storage it is the language of the app
+  }
+  return appScript();
+}
+
+/** A letter of Arabic in a sentence has the Arabic font and stays beside the word before it */
+const withArabic = (text: string) =>
+  text.replace(/ (?=[\u0621-\u064A])/g, '\u00A0').split(/([\u0621-\u064A])/).map((part, i) => (i % 2 ? <bdi key={i} lang="ar">{part}</bdi> : part));
+
+/** An ayah in Bangla or English letters, under the Arabic. Its words light up while they are recited, and each can be heard by itself. */
 export function SoundSheet({ surah, ayah, count, arabicSize, onAyah, onToast, onSpeak, onClose }: SoundSheetProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const ayahs = useAyahs(surah.number);
   const verse = ayahs?.[ayah - 1];
   const spelled = useMemo(() => (verse ? spell(verse.arabic) : []), [verse]);
+  const [script, setScript] = useState(savedScript);
+  const { speed } = useHifz();
   const [playing, setPlaying] = useState(false);
   /** The word that is heard now */
   const [lit, setLit] = useState(-1);
@@ -112,9 +132,22 @@ export function SoundSheet({ surah, ayah, count, arabicSize, onAyah, onToast, on
     body.current?.scrollBy({ top: word.top - box.top - 40, behavior: calm ? 'auto' : 'smooth' });
   }, [playing, lit]);
 
+  const chooseScript = (next: Script) => {
+    setScript(next);
+    try {
+      localStorage.setItem(LETTERS_KEY, `${appScript()}:${next}`);
+    } catch {
+      // It is then chosen for this time only
+    }
+  };
+  const chooseSpeed = (next: Speed) => {
+    setSpeed(next);
+    setVoiceRate(RATE[next]);
+  };
+
   const copy = async () => {
     if (!verse) return;
-    const text = [verse.arabic, spellAyah(spelled, 'bn'), spellAyah(spelled, 'en'), `[${reference(`${surah.englishName} ${key}`)}]`];
+    const text = [verse.arabic, spellAyah(spelled, script), `[${reference(`${surah.englishName} ${key}`)}]`];
     try {
       await navigator.clipboard.writeText(text.join('\n\n'));
       onToast(t('Ayah copied with its reference'));
@@ -128,7 +161,8 @@ export function SoundSheet({ surah, ayah, count, arabicSize, onAyah, onToast, on
       {text}
     </button>
   );
-  const scripts = isBangla() ? (['bn', 'en'] as const) : (['en', 'bn'] as const);
+  const lang = script === 'bn' ? 'bn' : 'ar-Latn';
+  const signs = signsIn(spelled, script);
   const alone = verse && chosen !== null ? spellAlone(verse.words, chosen) : null;
 
   return (
@@ -150,7 +184,13 @@ export function SoundSheet({ surah, ayah, count, arabicSize, onAyah, onToast, on
             <h2 id="sound-title" className="sub-title">{t('Transliteration')}: {title}</h2>
             <button type="button" className="btn-icon" onClick={onClose} aria-label={t('Close')}><X size={20} /></button>
           </div>
-          <SpeedChoice />
+          <div className="segmented" role="group" aria-label={t('Letters of the transliteration')}>
+            {(['bn', 'en'] as const).map(id => (
+              <button type="button" key={id} lang={id} className={script === id ? 'active' : ''} aria-pressed={script === id} onClick={() => chooseScript(id)}>
+                {id === 'bn' ? 'বাংলা' : 'English'}
+              </button>
+            ))}
+          </div>
         </header>
 
         <div className="tafsir-body" ref={body} tabIndex={0} role="region" aria-labelledby="sound-title">
@@ -160,38 +200,57 @@ export function SoundSheet({ surah, ayah, count, arabicSize, onAyah, onToast, on
             <Empty>{t('This surah could not be opened.')}</Empty>
           ) : (
             <>
-              <p className="snd-hint">{t('Tap a word to hear it.')}</p>
+              <div className="tafsir-line">
+                <p className="snd-hint">{t('Tap a word to hear it.')}</p>
+                <label>
+                  <select value={speed} aria-label={t('Speed of the recitation')} onChange={e => chooseSpeed(e.target.value as Speed)}>
+                    <option value="slow">{t('Slow')}</option>
+                    <option value="normal">{t('Normal speed')}</option>
+                  </select>
+                  <ChevronDown size={16} aria-hidden="true" />
+                </label>
+              </div>
               <section className="snd-part">
                 <p className="snd-words" lang="ar" dir="rtl" style={{ fontSize: arabicSize }}>
                   {verse.words.map((text, i) => <span key={i}>{word(i, text)} </span>)}
                 </p>
               </section>
-              {scripts.map(script => (
-                <section key={script} className="snd-part">
-                  <h3>{script === 'bn' ? t('In Bangla letters') : t('In English letters')}</h3>
-                  <p className="snd-words" lang={script === 'bn' ? 'bn' : 'ar-Latn'} dir="ltr">
-                    {spelled.map((x, i) => (
-                      <span key={i}>{i > 0 && !x.joined && ' '}{word(i, x[script])}{x.stops && ','}</span>
+              <section className="snd-part">
+                <p className="snd-words" lang={lang} dir="ltr">
+                  {spelled.map((x, i) => (
+                    <span key={i}>{i > 0 && !x.joined && ' '}{word(i, x[script])}{x.stops && ','}</span>
+                  ))}
+                </p>
+              </section>
+
+              {signs.length > 0 && (
+                <section className="snd-part snd-signs">
+                  <h3>{t('Why are there signs?')}</h3>
+                  <p>{t('Arabic has sounds that Bangla and English letters do not have. A sign shows the right one, because another sound can be another word: {summer} means summer, but {sword} means sword.', script === 'bn' ? { summer: 'স\u09BCাইফ', sword: 'সাইফ' } : { summer: 'ṣayf', sword: 'sayf' })}</p>
+                  <ul>
+                    {signs.map(s => (
+                      <li key={s.sign}>
+                        <strong lang={lang}>{s.sign}</strong>
+                        <span className="snd-ar" lang="ar">{s.ar}</span>
+                        <span>{withArabic(t(s.why))}</span>
+                      </li>
                     ))}
-                  </p>
+                  </ul>
                 </section>
-              ))}
+              )}
 
               <details className="snd-key">
-                <summary>{t('How to read these letters')} <ChevronDown size={18} aria-hidden="true" /></summary>
-                <ul>
-                  <li>{t('This is a help for beginners. No other letters can carry every sound of the Quran: read the Arabic, listen, and learn from a teacher.')}</li>
-                  <li>{t('It is written as the ayah sounds in one breath, with a stop at its end. A comma shows where one must stop.')}</li>
-                  <li>{t('Long sounds: {bangla} in Bangla, {english} in English. Hold them for two counts or more.', { bangla: 'বা-, বী, বূ', english: 'bā, bī, bū' })}</li>
-                  <li>{t('A dot below shows the heavy or deep letter: {bangla} in Bangla, {english} in English.', { bangla: 'স়, দ়, ত়, ক়, হ়', english: 'ṣ, ḍ, ṭ, ẓ, ḥ' })}</li>
-                  <li>{t('In Bangla letters, a consonant without a vowel sign has no vowel at all.')}</li>
-                  <li>{t('The signs in {bangla} and {english} mean: say it through the nose.', { bangla: 'মিঁ', english: 'miⁿ' })}</li>
-                </ul>
+                <summary>{t('All the letters')} <ChevronDown size={18} aria-hidden="true" /></summary>
                 <div className="snd-letters">
                   {LETTERS.map(l => (
-                    <div key={l.ar}><span lang="ar">{l.ar}</span><span lang="bn">{l.bn}</span><span lang="en">{l.en}</span></div>
+                    <div key={l.ar}><span lang="ar">{l.ar}</span><span lang={lang}>{l[script]}</span></div>
                   ))}
                 </div>
+                <ul>
+                  <li>{t('It is written as the ayah sounds in one breath, with a stop at its end.')}</li>
+                  {script === 'bn' && <li>{t('In Bangla letters, a consonant without a vowel sign has no vowel at all.')}</li>}
+                  <li>{t('This is a help for beginners. No other letters can carry every sound of the Quran: read the Arabic, listen, and learn from a teacher.')}</li>
+                </ul>
               </details>
               <div className="tafsir-end">
                 <div className="tafsir-source">
@@ -209,7 +268,7 @@ export function SoundSheet({ surah, ayah, count, arabicSize, onAyah, onToast, on
         {verse && alone && chosen !== null && (
           <div className="snd-one">
             <div role="status">
-              <p><span lang="ar" dir="rtl">{verse.words[chosen]}</span> • <span lang="bn">{alone.bn}</span> • <span lang="ar-Latn">{alone.en}</span></p>
+              <p><span lang="ar" dir="rtl">{verse.words[chosen]}</span> • <span lang={lang}>{alone[script]}</span></p>
               <p>{(meanings?.key === key && meanings.list.length === verse.words.length && meanings.list[chosen]) || t('This word by itself')}</p>
             </div>
             <button type="button" className="btn btn-soft" onClick={() => { quiet(); setLearning(true); }}>{t('Letters')}</button>

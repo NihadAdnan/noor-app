@@ -145,7 +145,7 @@ export function TafsirSheet({ surah, ayahs, ayah, settings, onAyah, onUpdateSett
       <div className="tafsir-frame">
         <header className="tafsir-head">
           <div className="row-between">
-            <h2 id="tafsir-title" className="sub-title">{t('Tafsir')}: {title}</h2>
+            <h2 id="tafsir-title" className="sub-title">{t('Explanation')}: {title}</h2>
             <button type="button" className="btn-icon" onClick={onClose} aria-label={t('Close')}>
               <X size={20} />
             </button>

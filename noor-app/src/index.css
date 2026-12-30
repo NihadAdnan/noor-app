@@ -1854,14 +1854,21 @@ select.input-field { font-size: calc(14px * var(--type)); text-overflow: ellipsi
 .tafsir-tools { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
 /* The ayah in Bangla and English letters */
 .snd-part + .snd-part { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border-subtle); }
-.snd-part h3 { margin: 0 0 4px; font-size: calc(13px * var(--type)); font-weight: 600; color: var(--gold-text); }
+.snd-signs h3 { margin: 0 0 4px; font-size: calc(15px * var(--type)); font-weight: 600; }
+.snd-signs p, .snd-signs li { font-size: calc(14.5px * var(--type)); line-height: 1.6; color: var(--text-muted); }
+.snd-signs p { margin: 0 0 8px; }
+.snd-signs ul { margin: 0; padding: 0; list-style: none; }
+.snd-signs li { display: grid; grid-template-columns: minmax(3.4em, auto) 2em minmax(0, 1fr); align-items: center; gap: 10px; padding: 7px 0; border-top: 1px solid var(--border-subtle); }
+.snd-signs strong { font-size: 1.25em; font-weight: 600; line-height: 1.5; color: var(--gold-text); white-space: nowrap; }
+.snd-signs bdi { font-family: var(--font-arabic); font-size: 1.25em; line-height: 1; color: var(--text); }
+.snd-signs .snd-ar { font-family: var(--font-arabic); font-size: 1.5em; line-height: 1.5; color: var(--text); }
 .snd-words { font-size: calc(19px * var(--type)); line-height: 2.3; overflow-wrap: anywhere; }
 .snd-words[lang="ar"] { font-family: var(--font-arabic); line-height: 2.2; }
 .snd-words button { display: inline; padding: 5px 2px; border: 0; border-radius: 7px; background: none; color: inherit; font: inherit; line-height: inherit; cursor: pointer; transition: background 0.15s ease; }
 .snd-words button:hover { background: var(--bg-subtle); }
 .snd-words button.is-now { background: var(--gold-soft); box-shadow: 0 0 0 1.5px var(--gold); }
-.snd-words[lang="bn"], .snd-one [lang="bn"], .snd-letters [lang="bn"] { font-family: "Plus Jakarta Sans", "Noto Sans Bengali", sans-serif; }
-.snd-hint { margin: 10px 0 14px; font-size: calc(14px * var(--type)); color: var(--text-muted); }
+.snd-words[lang="bn"], .snd-one [lang="bn"], .snd-signs strong[lang="bn"], .snd-letters [lang="bn"] { font-family: "Plus Jakarta Sans", "Noto Sans Bengali", sans-serif; }
+.snd-hint { margin: 0; font-size: calc(14px * var(--type)); color: var(--text-muted); }
 .snd-one { flex: none; max-height: 32vh; overflow-y: auto; display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 20px; border-top: 1px solid var(--border-subtle); background: var(--bg-subtle); }
 .snd-one > div { flex: 1; min-width: 0; }
 .snd-one p { margin: 0; line-height: 1.6; overflow-wrap: anywhere; }

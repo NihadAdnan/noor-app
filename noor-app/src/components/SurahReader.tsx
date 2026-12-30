@@ -254,7 +254,7 @@ export function SurahReader({ surah, at, settings, isSaved, recitation, playingA
               {lang !== 'en' && a.bangla && <p className="ayah-translation" lang="bn">{a.bangla}</p>}
               <div className="ayah-more">
                 <button type="button" onClick={() => setExplained(n)}>
-                  <BookOpenText size={16} aria-hidden="true" /> {t('Tafsir')}<span className="sr-only">: {ref}</span>
+                  <BookOpenText size={16} aria-hidden="true" /> {t('Explanation')}<span className="sr-only">: {ref}</span>
                 </button>
                 <button type="button" onClick={() => setSpelled(n)}>
                   <Languages size={16} aria-hidden="true" /> {t('Transliteration')}<span className="sr-only">: {ref}</span>

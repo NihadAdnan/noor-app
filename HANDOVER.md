@@ -1,11 +1,11 @@
 # Handover
 
-Last updated: 30 December 2026, at version 2.7.
+Last updated: 30 December 2026, at version 2.8.
 
 ## Where things stand
 
-- **Version 2.7 (Android version code 20) is on `main` and published as the pre-release `v2.7-test`** (APK 14.6 MB):
-  https://github.com/NihadAdnan/noor-app/releases/tag/v2.7-test
+- **Version 2.8 (Android version code 21) is on `main` and published as the pre-release `v2.8-test`** (APK 14.6 MB):
+  https://github.com/NihadAdnan/noor-app/releases/tag/v2.8-test
   The web version for iPhones is still 2.6.
   The APK was built on a computer without Noor's signing key, so it is a separate app, "Noor Test" (`com.noor.companion.test`), made with
   `./gradlew clean assembleDebug -PsideBySide`. The last APK that updates the real app is 2.4.
@@ -52,13 +52,14 @@ Last updated: 30 December 2026, at version 2.7.
     payments on the live site (`store/src/lib/services.ts`): until SMS is connected, only cash on delivery, orders are marked "Phone number
     not checked", and new shop accounts are closed. Invented star ratings and "sold" numbers are gone.
   - **Transliteration:** a button beside Tafsir under every ayah. See "The Quran in Bangla and English letters" below.
+- **2.8:** Transliteration shows one script with a switch, and the reason of every sign. In English the tafsir button is "Explanation".
 - The live store, https://noor-store.onrender.com, deploys by itself when a push to `main` changes `store/**`.
 
 ## Next
 
 1. More words that mean the same can be added to `SAME` in `noor-app/src/lib/searchText.ts` (now নামাজ, নামায, সালাত, and রোজা, রোযা,
    সিয়াম, সাওম, and রমজান, রমযান, with their spellings, as the owner asked). Ask before adding others.
-2. **Waiting for the owner's phone test of 2.1 to 2.7:** first reminders after a restart, the controls on the lock screen, the location, the mosques and the recitation checker with a real voice.
+2. **Waiting for the owner's phone test of 2.1 to 2.8:** first reminders after a restart, the controls on the lock screen, the location, the mosques and the recitation checker with a real voice.
    Also Listen in Bangla (the phone needs a Bangla voice), offline books, widgets and the
    compass. None of this was tested on a real phone.
 3. An idea the owner accepted for later: login only to back up the Memorize progress.
@@ -105,6 +106,9 @@ no complete Bangla one with a free licence was found, and the English ones found
 - English follows the ALA-LC letters (ḥ ṣ ḍ ṭ ẓ ā ī ū). Bangla follows the tables on Bangla Wikipedia, with a dot for ح ص ض ط ق ز.
 - Checked on all 6,236 ayahs: 471,080 sounds against quranic-phonemizer, 311,878 consonants and long vowels against quran-transcript (both MIT),
   and both spellings read back to the same sounds. The differences left are listed with their reason in `check-sounds.mjs`.
+- The sheet shows the Arabic and **one** script: the app's language, or the one chosen on its switch (kept until the app's language changes).
+  Under the text is the reason of every sign used in that ayah (`src/data/soundSigns.ts`), as the owner asked. A new sign needs its reason there.
+- The two buttons are both in the language of the app: "Explanation" and "Transliteration", in Bangla তাফসির and উচ্চারণ.
 - Bangla here is set in Noto Sans Bengali. **Anek Bangla draws ু and ূ under the wrong letter after a letter with a dot** (ক়ূ, হ়ূ).
 - Sound: the ayah by Mishary Rashid Alafasy (everyayah.com) with the word times of the Memorize pages, single words from quran.com. In about 130 of
   77,429 words the word time is far too short, so that word hardly lights up. The sound itself is right.
@@ -202,7 +206,7 @@ the Cloudflare login, the local test database of the store, and the browser test
    The library address comes from `.env.production`.
 3. Run the checks under "How to test". Check the version and signature of the APK, and that it contains the new build.
 4. Commit and push to `main`, then:
-   `gh release create v2.8-test Noor-2.8-test.apk --prerelease --target main --title "Noor 2.8 (test build)" --notes-file notes.md`
+   `gh release create v2.9-test Noor-2.9-test.apk --prerelease --target main --title "Noor 2.9 (test build)" --notes-file notes.md`
 
 ### The web version (for iPhones)
 
