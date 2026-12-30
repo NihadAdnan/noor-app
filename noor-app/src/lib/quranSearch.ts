@@ -3,7 +3,7 @@ import type { AyahDetail, SurahSummary } from '../types';
 import { juzSpans } from './hifz';
 import { latin } from './i18n';
 import { fetchSurahDetail, SURAHS } from './quranApi';
-import { distance, foldName, parseQuery, type Query } from './searchQuery';
+import { distance, foldName, parseQuery, type Query, withoutBrackets } from './searchQuery';
 import { hasWords, normalize, sameWords } from './searchText';
 
 /*
@@ -88,7 +88,8 @@ function arabicPattern(word: string): string {
   return pattern;
 }
 
-const lines = (text: string) => ` ${normalize(text).replace(/'/g, '').replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ')} `;
+/** What is in brackets is the translator's explanation, so it is not searched */
+const lines = (text: string) => ` ${normalize(withoutBrackets(text)).replace(/'/g, '').replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ')} `;
 
 let rows: Promise<Row[]> | undefined;
 

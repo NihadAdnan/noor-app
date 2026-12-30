@@ -4,6 +4,7 @@ import {
 } from 'lucide-react';
 import { TRACKERS, type TrackerDef } from '../data/trackers';
 import { DUAS } from '../data/duas';
+import { ask } from '../lib/ask';
 import { feedback } from '../lib/feedback';
 import { digits, formatDate, isBangla, latin, num, t, tr } from '../lib/i18n';
 import { deleteAccount, logOut, renameAccount, type Account } from '../lib/account';
@@ -446,8 +447,9 @@ function Customise({ tracker, onBack }: { tracker: Tracker; onBack: () => void }
     setName('');
     setGoal('1');
   };
-  const remove = (d: TrackerDef) => {
-    if (!window.confirm(t('Remove “{name}” from your tracker?', { name: d.name }))) return;
+  const remove = async (d: TrackerDef) => {
+    const said = await ask({ icon: 'remove', title: t('Remove “{name}” from your tracker?', { name: d.name }), text: t('It will no longer be on your list.'), yes: t('Remove'), no: t('Keep it'), danger: true });
+    if (said !== 'yes') return;
     setPrefs({ ...prefs, enabled: prefs.enabled.filter(x => x !== d.id), custom: prefs.custom.filter(c => c.id !== d.id) });
   };
 
@@ -470,7 +472,7 @@ function Customise({ tracker, onBack }: { tracker: Tracker; onBack: () => void }
                   ) : d.hint ? tr(d.hint) : (countable ? t('{goal} {unit} a day', { goal: d.goal, unit: tr(d.unit ?? 'time') }) : t('Once a day'))}
                 </span>
               </div>
-              {d.custom && <button type="button" className="btn-icon" onClick={() => remove(d)} aria-label={t('Remove {name}', { name: tr(d.name) })}><Trash2 size={16} /></button>}
+              {d.custom && <button type="button" className="btn-icon" onClick={() => void remove(d)} aria-label={t('Remove {name}', { name: tr(d.name) })}><Trash2 size={16} /></button>}
               <button type="button" role="switch" aria-checked={on} aria-label={t('Track {name}', { name: tr(d.name) })} className="switch" onClick={() => toggle(d.id)}><span /></button>
             </div>
           );
@@ -536,7 +538,7 @@ function AccountPage({ account, tracker, onViewChange, onToast }: TrackerScreenP
   const leave = async () => {
     setBusy('out');
     // What was marked on this phone must reach the account first
-    if (!(await tracker.syncNow()) && !window.confirm(t('You are offline. Changes that are not saved to your account yet will be lost. Log out anyway?'))) {
+    if (!(await tracker.syncNow()) && (await ask({ icon: 'question', title: t('Log out anyway?'), text: t('You are offline. Changes that are not saved to your account yet will be lost.'), yes: t('Log out'), no: t('Stay logged in'), danger: true })) !== 'yes') {
       setBusy(null);
       return;
     }
@@ -546,7 +548,8 @@ function AccountPage({ account, tracker, onViewChange, onToast }: TrackerScreenP
     onToast(t('You are logged out'));
   };
   const remove = async () => {
-    if (!window.confirm(t('Delete your account and everything in your tracker? This cannot be undone.'))) return;
+    const said = await ask({ icon: 'remove', title: t('Delete your account?'), text: t('Your account and everything in your tracker will be deleted. This cannot be undone.'), yes: t('Delete'), no: t('Keep it'), danger: true });
+    if (said !== 'yes') return;
     setBusy('delete');
     try {
       await deleteAccount();

@@ -1,2 +1,2 @@
 /** Shown in More → About. Keep in step with versionName in android/app/build.gradle. */
-export const APP_VERSION = '2.5';
+export const APP_VERSION = '2.6';

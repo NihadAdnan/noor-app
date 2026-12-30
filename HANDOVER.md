@@ -1,11 +1,11 @@
 # Handover
 
-Last updated: 30 December 2026, after version 2.5.
+Last updated: 30 December 2026, after version 2.6.
 
 ## Where things stand
 
-- **Everything is on `main`.** Version 2.5 (Android version code 18) is published as the pre-release `v2.5-test`:
-  https://github.com/NihadAdnan/noor-app/releases/tag/v2.5-test
+- **Everything is on `main`.** Version 2.6 (Android version code 19) is published as the pre-release `v2.6-test`:
+  https://github.com/NihadAdnan/noor-app/releases/tag/v2.6-test
   It was built on a computer without Noor's signing key, so it is a separate app, "Noor Test" (`com.noor.companion.test`), made with
   `./gradlew clean assembleDebug -PsideBySide`. The last APK that updates the real app is 2.4.
 - **2.0:** midnight blue and gold design on every page.
@@ -26,15 +26,28 @@ Last updated: 30 December 2026, after version 2.5.
     is downloaded from huggingface.co when the user asks, at a fixed version with its fingerprint checked. It judges words only, not vowels
     or tajweed. Tested with 3 reciters it was not trained on: 588 words, none wrongly "missed", 3 "unsure"; 91% of added wrong words
     "missed". **Not tested with ordinary voices or on a real phone.** It makes the APK about 4 MB larger (`onnxruntime-web`).
+- **2.6:**
+  - **Location** (`lib/gps.ts`, `lib/location.ts`, Android `NoorLocationPlugin.java`): the phone's own GPS until it is exact to about 150 m,
+    asked again when the app is opened. A position is only replaced by a better or a really different one. A rough position is
+    said to be rough, and mosques are not listed from it. A place can also be searched by name (Nominatim, only on the button:
+    its rules forbid search while typing).
+  - **Mosques** (`lib/mosqueApi.ts`, `lib/useMosques.ts`): every mosque on OpenStreetMap around the spot, without a limit that could drop the
+    nearest. Shrines and Eid fields are left out. A mosque that is not on OpenStreetMap cannot be shown.
+  - **Prayer times**: see "Prayer times" below. The method is "Automatic" now; a saved "Karachi" becomes Automatic once (`times: 2`).
+  - **Popups**: every question (location, notifications, exact alarms, microphone, download, "are you sure?") goes through `ask()` in
+    `lib/ask.ts`, shown by `AskDialog.tsx`. Never use `window.confirm` or a message in the page for this.
+  - **Search** ignores words in brackets of the translations, because they are the translator's explanation (`withoutBrackets`).
+    The word lists of the library still have them, so every hadith found is checked on its own text; the page says "found so far".
+  - **Recitation checker**: see "The recitation checker" below.
 - The live store, https://noor-store.onrender.com, deploys by itself when a push to `main` changes `store/**`.
 
 ## Next
 
 1. More words that mean the same can be added to `SAME` in `noor-app/src/lib/searchText.ts` (now নামাজ, নামায, সালাত, and রোজা, রোযা,
    সিয়াম, সাওম, and রমজান, রমযান, with their spellings, as the owner asked). Ask before adding others.
-2. **Waiting for the owner's phone test of 2.1 to 2.5:** the recitation checker with an ordinary voice, recording in Memorize (microphone permission), "Listen on repeat" with the
-   screen locked, the page bar, long hadiths, Listen in Bangla (the phone needs a Bangla voice), and offline books.
-   Also widgets, the compass and the new "Reminders may come late" question on Today. None of this was tested on a real phone.
+2. **Waiting for the owner's phone test of 2.1 to 2.6:** first the location, the mosques and the recitation checker with a real voice.
+   Also "Listen on repeat" with the screen locked, Listen in Bangla (the phone needs a Bangla voice), offline books, widgets and the
+   compass. None of this was tested on a real phone.
 3. An idea the owner accepted for later: login only to back up the Memorize progress.
 4. When a library version 2 is made, `scripts/build-hadith.mjs` puts the hadith corrections into it. Until then the search files still
    hold the uncorrected words, so a search can find a hadith by a word that is no longer shown.
@@ -45,6 +58,7 @@ In `noor-app/`:
 
 - `npm run check-texts`: Quran (number of ayahs and a fingerprint of the Arabic), duas, reminders, daily texts, names and the keys of
   the hadith corrections. **Run it before every release.** If it fails, a sacred text was changed: find out why, never just update it.
+- `npm run check-times`: the times of all 64 districts against the official timetable of Ramadan 1448.
 - `npx tsc -b` (also finds missing Bangla) and `npx oxlint src`.
 - `node scripts/qa-crawl.mjs 390 844 bn dark` with `npm run dev` running: opens all pages in Chrome and lists overflow, small
   targets, buttons without a name, cut text, mixed languages and script errors. Use other sizes, `en` and `light` too. Text of 11px in
@@ -80,6 +94,32 @@ found by comparing three copies by computer and reading each case; someone with 
 `src/lib/prayerUtils.ts` uses the `adhan` package. North of 48° it takes the twilight-angle rule, and where the sun does not rise or
 set the nearest day that has both. A time after midnight still belongs to the evening before (`prayerDay.ts`, `tracker.ts`).
 
+The rule for the minutes is the one the Islamic Foundation Bangladesh prints on its timetable for Ramadan 1448 (corrected on 17 December
+2026, islamicfoundation.gov.bd): the sun at 18°, the end of Sahri rounded down, and Fajr and Iftar rounded up. For a whole district Sahri
+follows its eastern edge, and Fajr and Iftar its western edge. The edges in `src/data/districts.ts` were worked out from that timetable:
+5616 of 5760 times are the same minute, and the other 144 are one minute to the safe side. The table is in `scripts/ramadan-1448.json`.
+**Only Ramadan 1448 was compared.** With GPS the times are for the spot itself, so they can differ from the district's table by a few minutes.
+Outside Bangladesh, "Automatic" takes the method of the country, told from the time zone.
+
+### The recitation checker
+
+`reciteCheck.ts` (download and result), `reciteWorker.ts` (runs the models), `reciteAlign.ts` (which word, letter and vowel was heard).
+Two models, 200 MB together, at fixed versions with their fingerprint checked, in pieces, so a stopped download goes on:
+
+- `mrmuminov/quran-fastconformer-ctc-ar` (CC BY 4.0, from NVIDIA's Arabic FastConformer) decides about words and letters.
+- `ridloabelian/quran-recitation-align-v2` (Apache 2.0) decides about the vowels, in voices it can follow.
+
+Phones with 2 GB of memory or less, or where the big model failed to start twice, use only the small one. Measured on this computer:
+
+| Test | Result |
+| --- | --- |
+| Well-known reciters, complete (43 ayahs of 4 reciters, 668 words) | no wrong mark |
+| One word left out / replaced (40 each) | 40 / 40 found |
+| One wrong vowel (spliced in, one reciter, 66) | 59 found |
+| Ordinary people, labelled correct (54 recordings, 215 words) | 3 "missed", 21 "say again" (2.5: 30 and 66) |
+
+It is not perfect and does not judge tajweed; the page says so. The vowels could be followed in only 18 of those 54 recordings.
+
 ## Before a public release
 
 - Get permission from the tafsir publishers, and check the terms of the Quran text and translations.
@@ -92,7 +132,8 @@ set the nearest day that has both. A time after midnight still belongs to the ev
 - Add a contact address to the privacy page, publish that page at a public address for Google Play, and get a domain.
 - Fill in the `[bracketed]` texts on the store's About, Contact and other pages. Payments and SMS are still in test mode.
   In test mode the SMS code is shown on the screen, so **anyone can confirm any phone number**: set up a real SMS service before real orders.
-- Decide on `USE_EXACT_ALARM`: with it, reminders are on time without asking, but Google Play must accept the reason.
+- `USE_EXACT_ALARM` is in the app since 2.6, so reminders are on time without asking. Google Play only allows it for alarm and calendar
+  apps: explain there that prayer reminders are the main purpose, or take it out of the manifest.
 - Find a complete Bangla text for the hadiths marked as a part.
 - Check that the old Google client secret was deleted.
 - The APKs are debug builds. Google Play needs a release build with its own signing key.
@@ -129,7 +170,7 @@ the Cloudflare login, the local test database of the store, and the browser test
    The library address comes from `.env.production`.
 3. Run the checks under "How to test". Check the version and signature of the APK, and that it contains the new build.
 4. Commit and push to `main`, then:
-   `gh release create v2.6-test Noor-2.6-test.apk --prerelease --target main --title "Noor 2.6 (test build)" --notes-file notes.md`
+   `gh release create v2.7-test Noor-2.7-test.apk --prerelease --target main --title "Noor 2.7 (test build)" --notes-file notes.md`
 
 ## The library on Cloudflare
 

@@ -1,172 +1,77 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { ExternalLink, Footprints, RefreshCw } from 'lucide-react';
+import { useEffect, useRef } from 'react';
+import { ExternalLink, Footprints, LocateFixed, MapPin, RefreshCw } from 'lucide-react';
 import { digits, t } from '../lib/i18n';
-import { fetchNearbyMosques, formatDistance, formatWalkingLabel, mosqueName } from '../lib/mosqueApi';
-import type { GpsPosition, MosqueItem } from '../types';
+import { directionsUrl, formatDistance, mosqueName, mosqueWay } from '../lib/mosqueApi';
+import { useMosques } from '../lib/useMosques';
+import type { GpsPosition } from '../types';
 import { Skeleton, PageTitle } from './ui';
 
 interface MosquesScreenProps {
-  gpsStatus: 'idle' | 'locating' | 'ready' | 'error';
-  gpsError: string | null;
-  gpsPosition: GpsPosition | null;
+  /** Where to measure from; null = not known exactly. accuracy 0 = a place the user picked by name. */
+  place: GpsPosition | null;
+  isLocating: boolean;
   onBack: () => void;
-  onRequestFreshGps: () => Promise<GpsPosition | null>;
+  /** Finds the phone; asks and explains in popups */
+  onFind: () => Promise<unknown>;
+  onChooseArea: () => void;
 }
 
-const MAX_MOSQUES = 5;
+export function MosquesScreen({ place, isLocating, onBack, onFind, onChooseArea }: MosquesScreenProps) {
+  const { mosques, from, state, reload } = useMosques(place);
+  const isBusy = isLocating || (!!place && state === 'loading');
 
-export function MosquesScreen({
-  gpsStatus,
-  gpsError,
-  gpsPosition,
-  onBack,
-  onRequestFreshGps
-}: MosquesScreenProps) {
-  const [mosques, setMosques] = useState<MosqueItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [fromCache, setFromCache] = useState(false);
-  const [activeCoords, setActiveCoords] = useState<{ lat: number; lng: number } | null>(null);
-
-  const requestId = useRef(0);
-  const shownFor = useRef<{ lat: number; lng: number } | null>(null);
-
-  const loadForCoords = useCallback(async (lat: number, lng: number, force = false) => {
-    const id = ++requestId.current;
-    setLoading(true);
-    setError(null);
-    setActiveCoords({ lat, lng });
-    try {
-      const res = await fetchNearbyMosques(lat, lng, MAX_MOSQUES, {
-        force,
-        // Real walking distances (or a refreshed old list) arrive a moment later
-        onUpdate: list => {
-          if (requestId.current === id && list.length > 0) setMosques(list.slice(0, MAX_MOSQUES));
-        }
-      });
-      if (requestId.current !== id) return;
-      setMosques(res.mosques.slice(0, MAX_MOSQUES));
-      setFromCache(res.fromCache);
-      shownFor.current = { lat, lng };
-    } catch (err) {
-      if (requestId.current !== id) return;
-      setError(err instanceof Error ? err.message : t('Unable to fetch nearby mosques.'));
-    } finally {
-      if (requestId.current === id) setLoading(false);
-    }
+  // This page is of no use without the location, so it asks at once
+  const start = useRef({ place, isLocating, onFind });
+  useEffect(() => {
+    const { place: known, isLocating: isSearching, onFind: find } = start.current;
+    if (!known && !isSearching) void find();
+    start.current.isLocating = true;
   }, []);
 
-  const refreshWithFreshGps = useCallback(
-    async (force: boolean) => {
-      setError(null);
-      const fresh = await onRequestFreshGps();
-      if (!fresh) {
-        if (!shownFor.current) setMosques([]);
-        return;
-      }
-      const prev = shownFor.current;
-      // Same ~100 m spot and nothing forced: the list on screen is already right
-      if (!force && prev && Math.abs(prev.lat - fresh.lat) < 0.001 && Math.abs(prev.lng - fresh.lng) < 0.001) return;
-      await loadForCoords(fresh.lat, fresh.lng, force);
-    },
-    [onRequestFreshGps, loadForCoords]
+  const mapUrl = place ? `https://www.google.com/maps/search/mosque/@${place.lat},${place.lng},16z` : 'https://www.google.com/maps/search/mosque/';
+  const onGoogle = (
+    <a href={mapUrl} target="_blank" rel="noopener noreferrer" className="btn btn-outline" style={{ textDecoration: 'none' }}>
+      <ExternalLink size={16} /> {t('View all on Google Maps')}
+    </a>
   );
 
-  // Show mosques for the position we already know right away (usually from the cache), while a
-  // fresh GPS fix is taken in the background; the list only reloads if the phone has moved.
-  // The Refresh button skips the cache.
-  useEffect(() => {
-    if (gpsPosition) loadForCoords(gpsPosition.lat, gpsPosition.lng);
-    refreshWithFreshGps(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const hasList = mosques.length > 0;
-  const isBusy = loading || gpsStatus === 'locating';
-  const displayCoords = activeCoords ?? gpsPosition;
-  const googleMapsSearchUrl = displayCoords
-    ? `https://www.google.com/maps/search/mosque/@${displayCoords.lat},${displayCoords.lng},15z`
-    : 'https://www.google.com/maps/search/mosque/';
-
-  const subtitle =
-    gpsStatus === 'locating' && !hasList
-      ? t('Finding your location…')
-      : gpsStatus === 'error'
-        ? t('Your location is not known yet')
-        : t('Walking distance from where you are');
+  const sub = isLocating
+    ? t('Finding your location…')
+    : !place
+      ? t('Measured from the exact place where you stand')
+      : place.accuracy === 0
+        ? t('Measured from the place you chose')
+        : t('Measured from where you are, right to about {distance}', { distance: formatDistance(place.accuracy / 1000) });
 
   return (
     <div className="stack-md">
       <PageTitle
         title={t('5 Nearest Mosques')}
-        sub={subtitle}
+        sub={sub}
         onBack={onBack}
         action={
-          <button className="btn btn-outline btn-back" onClick={() => refreshWithFreshGps(true)} disabled={isBusy} aria-label={t('Refresh nearby mosques')}>
+          <button
+            type="button"
+            className="btn btn-outline btn-back"
+            onClick={() => {
+              if (place) reload();
+              void onFind();
+            }}
+            disabled={isBusy}
+            aria-label={t('Refresh nearby mosques')}
+          >
             <RefreshCw size={18} className={isBusy ? 'spin' : ''} />
           </button>
         }
       />
 
-      {fromCache && !isBusy && (
-        <p className="notice">{t('You are offline. This list was saved earlier.')}</p>
-      )}
+      {from === 'saved' && <p className="notice">{t('You are offline. This list was saved earlier.')}</p>}
+      {from === 'partial' && <p className="notice">{t('The main map service did not answer, so a nearer mosque may be missing. Refresh in a moment.')}</p>}
 
-      {isBusy && !hasList ? (
+      {isBusy && mosques.length === 0 ? (
         <Skeleton rows={5} height={92} />
-      ) : gpsStatus === 'error' && !hasList ? (
-        <div className="card stack-sm" style={{ padding: 28, textAlign: 'center', alignItems: 'center' }}>
-          <div className="text-sm" style={{ color: 'var(--danger)' }}>
-            {gpsError || t('Noor could not get your location. Turn on location on your phone and try again.')}
-          </div>
-          <div className="row" style={{ gap: 10, flexWrap: 'wrap', justifyContent: 'center', marginTop: 6 }}>
-            <button className="btn btn-primary" onClick={() => refreshWithFreshGps(true)}>
-              <RefreshCw size={14} /> {t('Try again')}
-            </button>
-            <a
-              href={googleMapsSearchUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="btn btn-soft"
-              style={{ textDecoration: 'none' }}
-            >
-              <ExternalLink size={14} /> {t('Open Google Maps')}
-            </a>
-          </div>
-        </div>
-      ) : error && !hasList ? (
-        <div className="card stack-sm" style={{ padding: 28, textAlign: 'center', alignItems: 'center' }}>
-          <div className="text-sm" style={{ color: 'var(--danger)' }}>{error}</div>
-          <div className="row" style={{ gap: 10, flexWrap: 'wrap', justifyContent: 'center', marginTop: 6 }}>
-            <button className="btn btn-primary" onClick={() => refreshWithFreshGps(true)}>
-              <RefreshCw size={14} /> {t('Try again')}
-            </button>
-            <a
-              href={googleMapsSearchUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="btn btn-soft"
-              style={{ textDecoration: 'none' }}
-            >
-              <ExternalLink size={14} /> {t('Open Google Maps')}
-            </a>
-          </div>
-        </div>
-      ) : mosques.length === 0 ? (
-        <div className="card stack-sm" style={{ padding: 32, textAlign: 'center', alignItems: 'center' }}>
-          <div className="muted text-sm">{t('No nearby mosques found right now.')}</div>
-          <a
-            href={googleMapsSearchUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="btn btn-primary"
-            style={{ textDecoration: 'none', marginTop: 4 }}
-          >
-            <ExternalLink size={14} /> {t('Search in Google Maps')}
-          </a>
-        </div>
-      ) : (
-        <div className="stack-md">
+      ) : mosques.length > 0 ? (
+        <>
           <ol className="card mosque-list">
             {mosques.map((m, idx) => (
               <li key={m.id}>
@@ -175,12 +80,12 @@ export function MosquesScreen({
                   <h2 dir="auto">{mosqueName(m)}</h2>
                   {m.address && <p>{m.address}</p>}
                   <p className="mosque-walk tabular-nums">
-                    <strong>{formatDistance(m.walkingDistanceKm ?? m.distanceKm)}</strong> • {m.isEstimatedWalk ? '~' : ''}{formatWalkingLabel(m)}
+                    {mosqueWay(m)}
                     {' '}{idx === 0 && <span className="mosque-nearest">{t('Nearest')}</span>}
                   </p>
                 </div>
                 <a
-                  href={`https://www.google.com/maps/dir/?api=1&destination=${m.lat},${m.lng}&travelmode=walking`}
+                  href={directionsUrl(m)}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="btn btn-soft"
@@ -191,17 +96,30 @@ export function MosquesScreen({
               </li>
             ))}
           </ol>
-
-          <div style={{ display: 'flex', justifyContent: 'center', paddingTop: 4 }}>
-            <a
-              href={googleMapsSearchUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="btn btn-outline"
-              style={{ textDecoration: 'none' }}
-            >
-              <ExternalLink size={14} /> {t('View all on Google Maps')}
-            </a>
+          <div className="mosque-more">
+            {onGoogle}
+            <p>{t('Distances are in a straight line. The mosques come from OpenStreetMap, where a new or small one can be missing.')}</p>
+          </div>
+        </>
+      ) : (
+        <div className="card mosque-none">
+          <p>
+            {!place
+              ? t('Noor measures from the exact place where you stand.')
+              : state === 'failed'
+                ? t('The mosques could not be loaded. Check your internet.')
+                : t('The map shows no mosque within 20 km.')}
+          </p>
+          <div>
+            {place ? (
+              <button type="button" className="btn btn-primary" onClick={reload}><RefreshCw size={16} /> {t('Try again')}</button>
+            ) : (
+              <>
+                <button type="button" className="btn btn-primary" onClick={() => void onFind()}><LocateFixed size={16} /> {t('Use my location')}</button>
+                <button type="button" className="btn btn-soft" onClick={onChooseArea}><MapPin size={16} /> {t('Choose my area')}</button>
+              </>
+            )}
+            {onGoogle}
           </div>
         </div>
       )}

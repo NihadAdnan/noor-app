@@ -1,15 +1,9 @@
 import type { IslamicEventDef } from '../lib/prayerUtils';
 import type { CityLocation, TasbihPreset } from '../types';
+import { BD_DISTRICTS } from './districts.ts';
 
 export const PRESET_CITIES: CityLocation[] = [
-  { name: 'Dhaka', country: 'Bangladesh', lat: 23.8103, lng: 90.4125, timeZone: 'Asia/Dhaka' },
-  { name: 'Chattogram', country: 'Bangladesh', lat: 22.3569, lng: 91.7832, timeZone: 'Asia/Dhaka' },
-  { name: 'Sylhet', country: 'Bangladesh', lat: 24.8949, lng: 91.8687, timeZone: 'Asia/Dhaka' },
-  { name: 'Rajshahi', country: 'Bangladesh', lat: 24.3745, lng: 88.6042, timeZone: 'Asia/Dhaka' },
-  { name: 'Khulna', country: 'Bangladesh', lat: 22.8456, lng: 89.5403, timeZone: 'Asia/Dhaka' },
-  { name: 'Barishal', country: 'Bangladesh', lat: 22.7010, lng: 90.3535, timeZone: 'Asia/Dhaka' },
-  { name: 'Rangpur', country: 'Bangladesh', lat: 25.7439, lng: 89.2752, timeZone: 'Asia/Dhaka' },
-  { name: 'Mymensingh', country: 'Bangladesh', lat: 24.7471, lng: 90.4203, timeZone: 'Asia/Dhaka' },
+  ...BD_DISTRICTS,
   { name: 'Makkah', country: 'Saudi Arabia', lat: 21.4225, lng: 39.8262, timeZone: 'Asia/Riyadh' },
   { name: 'Madinah', country: 'Saudi Arabia', lat: 24.4672, lng: 39.6112, timeZone: 'Asia/Riyadh' },
   { name: 'London', country: 'United Kingdom', lat: 51.5072, lng: -0.1276, timeZone: 'Europe/London' },

@@ -1,13 +1,51 @@
 import { useEffect, useRef, useState } from 'react';
 import { Mic, Square } from 'lucide-react';
+import { ask } from '../../lib/ask';
+import { hasPhoneSettings, openPhoneSettings } from '../../lib/gps';
 import { t } from '../../lib/i18n';
 
 const canRecord = () => !!navigator.mediaDevices?.getUserMedia && 'MediaRecorder' in window;
 const BARS = 24;
+/** Set once the microphone worked: from then on Noor need not explain it */
+const MIC_OK_KEY = 'noor_mic_ok_v1';
+
+/** Says why, before the phone asks */
+async function mayAsk(): Promise<boolean> {
+  if (localStorage.getItem(MIC_OK_KEY)) return true;
+  const said = await ask({
+    icon: 'microphone',
+    title: t('Record your recitation'),
+    text: t('Noor needs the microphone to hear you. Your phone will ask you too.'),
+    points: [t('It listens only while you record.'), t('The recording stays on this phone and is gone when you leave the lesson.')],
+    yes: t('Use the microphone'),
+    no: t('Not now')
+  });
+  return said === 'yes';
+}
+
+/** Returns whether to try once more */
+async function explainRefusal(isBlocked: boolean): Promise<boolean> {
+  const inPhone = hasPhoneSettings();
+  const said = await ask({
+    icon: 'microphone',
+    title: isBlocked ? t('The microphone is not allowed') : t('The microphone did not start'),
+    text: !isBlocked
+      ? t('Another app may be using it. Close that one, then try again.')
+      : inPhone
+        ? t('Open the settings of Noor, tap Permissions, then Microphone, and allow it.')
+        : t('Your browser blocks the microphone for this page. Allow it with the icon beside the address, then try again.'),
+    yes: isBlocked && inPhone ? t('Open settings') : t('Try again'),
+    no: t('Not now')
+  });
+  if (said !== 'yes') return false;
+  if (!isBlocked || !inPhone) return true;
+  await openPhoneSettings('app').catch(() => undefined);
+  return false;
+}
 
 /** Records the user's own recitation. It is only kept in memory until the lesson closes, and never sent. */
 export function Recorder({ onStart, onRecording, onDone }: { onStart: () => void; onRecording: () => void; onDone: (url: string, file: Blob) => void }) {
-  const [state, setState] = useState<'ready' | 'recording' | 'refused'>(canRecord() ? 'ready' : 'refused');
+  const [state, setState] = useState<'ready' | 'recording'>('ready');
   const recorder = useRef<MediaRecorder | null>(null);
   const wave = useRef<HTMLSpanElement>(null);
   const gone = useRef(false);
@@ -22,20 +60,24 @@ export function Recorder({ onStart, onRecording, onDone }: { onStart: () => void
 
   const start = async () => {
     onStart();
-    let stream: MediaStream;
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    } catch {
-      setState('refused');
-      return;
+    if (!(await mayAsk())) return;
+    let stream: MediaStream | undefined;
+    while (!stream) {
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        try { localStorage.setItem(MIC_OK_KEY, '1'); } catch { /* ignore */ }
+      } catch (e) {
+        if (gone.current || !(await explainRefusal((e as Error).name === 'NotAllowedError'))) return;
+      }
     }
-    if (gone.current) return stream.getTracks().forEach(track => track.stop());
+    const mic = stream;
+    if (gone.current) return mic.getTracks().forEach(track => track.stop());
     const parts: Blob[] = [];
-    const rec = new MediaRecorder(stream);
+    const rec = new MediaRecorder(mic);
     recorder.current = rec;
     const context = new AudioContext();
     const meter = context.createAnalyser();
-    context.createMediaStreamSource(stream).connect(meter);
+    context.createMediaStreamSource(mic).connect(meter);
     const data = new Uint8Array(meter.fftSize);
     const levels = Array<number>(BARS).fill(0);
     const timer = window.setInterval(() => {
@@ -47,7 +89,7 @@ export function Recorder({ onStart, onRecording, onDone }: { onStart: () => void
     rec.ondataavailable = e => parts.push(e.data);
     rec.onstop = () => {
       clearInterval(timer);
-      stream.getTracks().forEach(track => track.stop());
+      mic.getTracks().forEach(track => track.stop());
       void context.close();
       if (gone.current) return;
       const file = new Blob(parts, { type: rec.mimeType });
@@ -58,7 +100,7 @@ export function Recorder({ onStart, onRecording, onDone }: { onStart: () => void
     onRecording();
   };
 
-  if (state === 'refused') return <p className="hz-note">{t('To hear your own recitation, allow the microphone for Noor in your phone settings.')}</p>;
+  if (!canRecord()) return null;
   return (
     <button type="button" className={`btn ${state === 'recording' ? 'btn-primary' : 'btn-soft'}`} onClick={() => (state === 'recording' ? recorder.current?.stop() : void start())}>
       {state === 'recording' ? (

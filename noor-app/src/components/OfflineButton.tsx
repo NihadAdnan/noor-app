@@ -1,6 +1,12 @@
 import { Check, Download, RotateCw, Trash2 } from 'lucide-react';
+import { ask } from '../lib/ask';
 import { digits, t } from '../lib/i18n';
 import { removeOffline, saveOffline, useSaveState } from '../lib/library';
+
+async function removeAfterAsking(name: string, files: string[]) {
+  const said = await ask({ icon: 'remove', title: t('Remove the download?'), text: t('You can still read it online.'), yes: t('Remove'), no: t('Keep it'), danger: true });
+  if (said === 'yes') await removeOffline(name, files);
+}
 
 interface OfflineButtonProps {
   /** The name of the download, see lib/library.ts */
@@ -36,7 +42,7 @@ export function OfflineButton({ name, files, title, size }: OfflineButtonProps) 
             type="button"
             className="btn-icon"
             aria-label={t('Remove the download')}
-            onClick={() => window.confirm(t('Remove the download? You can still read it online.')) && void removeOffline(name, files)}
+            onClick={() => void removeAfterAsking(name, files)}
           >
             <Trash2 size={18} />
           </button>
@@ -57,7 +63,7 @@ export function SaveButton({ name, files, label }: { name: string; files: string
   const now = useSaveState(name);
   if (now.state === 'saved') {
     return (
-      <button type="button" className="btn btn-outline" onClick={() => window.confirm(t('Remove the download? You can still read it online.')) && void removeOffline(name, files)}>
+      <button type="button" className="btn btn-outline" onClick={() => void removeAfterAsking(name, files)}>
         <Check size={16} className="offline-done" /> {t('Saved offline')}
       </button>
     );

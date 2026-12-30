@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { TASBIH_PRESETS } from '../data/islamicData';
 import type { TasbihPreset } from '../types';
+import { ask } from './ask';
 import { feedback } from './feedback';
 import { getLang, t, tr } from './i18n';
 import { showOnTasbihWidget, takeWidgetTaps, type WidgetTap } from './widgets';
@@ -131,8 +132,10 @@ export function useTasbih(onToast: (msg: string) => void, onCounted: (at: number
   const week = lastWeek();
   const isDone = goal > 0 && count >= goal;
 
-  const confirmReset = (what: string) =>
-    count === 0 || isDone || window.confirm(t('{what} Your current count of {count} will be reset (your totals are kept).', { what, count }));
+  const confirmReset = async (what: string) =>
+    count === 0 ||
+    isDone ||
+    (await ask({ icon: 'question', title: what, text: t('Your current count of {count} will be reset. Your totals are kept.', { count }), yes: t('Start again'), no: t('Keep counting') })) === 'yes';
 
   const tap = () => {
     const reached = goal > 0 && (isDone ? 1 : count + 1) === goal;
@@ -149,23 +152,23 @@ export function useTasbih(onToast: (msg: string) => void, onCounted: (at: number
     feedback(!reached ? 'bead' : step === PRAYER_SET.length - 1 ? 'complete' : 'goal');
   };
 
-  const choose = (id: string) => {
+  const choose = async (id: string) => {
     if (id === preset.id && step === null) return;
     const chosen = TASBIH_PRESETS.find(p => p.id === id);
-    if (!chosen || !confirmReset(t('Start {label}?', { label: tr(chosen.label) }))) return;
+    if (!chosen || !(await confirmReset(t('Start {label}?', { label: tr(chosen.label) })))) return;
     setState(prev => ({ ...prev, count: 0, presetId: id, goal: chosen.defaultGoal, step: null }));
   };
 
   /** Returns false when the user chose to keep the current count. */
-  const startSet = (): boolean => {
-    if (!confirmReset(t('Start the after-prayer tasbih?'))) return false;
+  const startSet = async (): Promise<boolean> => {
+    if (!(await confirmReset(t('Start the after-prayer tasbih?')))) return false;
     const [first] = PRAYER_SET;
     setState(prev => ({ ...prev, count: 0, presetId: first.preset.id, goal: first.goal, step: 0 }));
     return true;
   };
 
-  const reset = () => {
-    if (count > 0 && confirmReset(t('Reset?'))) setState(prev => ({ ...prev, count: 0 }));
+  const reset = async () => {
+    if (count > 0 && (await confirmReset(t('Reset the count?')))) setState(prev => ({ ...prev, count: 0 }));
   };
 
   return {

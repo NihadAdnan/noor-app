@@ -92,7 +92,7 @@ await send('Browser.setPermission', { permission: { name: 'geolocation' }, setti
 await send('Emulation.setGeolocationOverride', { latitude: 23.8103, longitude: 90.4125, accuracy: 20 })
 // The dashed section is the notification test, which is not in public builds.
 await send('Page.addScriptToEvaluateOnNewDocument', {
-  source: `if(!localStorage.noor_lang_v1){localStorage.setItem('noor_gps_ok_v1','1');localStorage.setItem('noor_lang_v1','${lang}');localStorage.setItem('noor_settings_v1',${JSON.stringify(JSON.stringify(settings))})}
+  source: `if(!localStorage.noor_lang_v1){for(const k of ['noor_gps_ok_v1','noor_alert_prompt_closed_v1','noor_late_prompt_closed_v1','noor_where_asked_v1'])localStorage.setItem(k,'1');localStorage.setItem('noor_lang_v1','${lang}');localStorage.setItem('noor_settings_v1',${JSON.stringify(JSON.stringify(settings))})}
 addEventListener('DOMContentLoaded',()=>{const s=document.createElement('style');s.textContent='section[style*="dashed"]{display:none!important}';document.head.append(s)});
 window.__e=[];addEventListener('error',e=>__e.push('ERR '+e.message));addEventListener('unhandledrejection',e=>__e.push('REJ '+e.reason));
 const ce=console.error;console.error=(...a)=>{__e.push('CON '+a.join(' ').slice(0,200));ce(...a)}`,

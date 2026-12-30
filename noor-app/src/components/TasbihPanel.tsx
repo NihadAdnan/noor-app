@@ -23,8 +23,8 @@ export function TasbihPanel({ tasbih, onOpenHadith }: TasbihPanelProps) {
     if (row && pill) row.scrollLeft += pill.getBoundingClientRect().left - row.getBoundingClientRect().left - 16;
   }, [preset.id]);
 
-  const startSet = () => {
-    if (tasbih.startSet()) window.scrollTo({ top: 0, behavior: 'smooth' });
+  const startSet = async () => {
+    if (await tasbih.startSet()) window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   return (
@@ -35,7 +35,7 @@ export function TasbihPanel({ tasbih, onOpenHadith }: TasbihPanelProps) {
             key={p.id}
             className={`pill tasbih-pill ${p.id === preset.id ? 'pill-primary' : ''}`}
             aria-pressed={p.id === preset.id}
-            onClick={() => tasbih.choose(p.id)}
+            onClick={() => void tasbih.choose(p.id)}
           >
             {tr(p.label)}
           </button>
@@ -74,7 +74,7 @@ export function TasbihPanel({ tasbih, onOpenHadith }: TasbihPanelProps) {
           ) : (
             <span className="text-sm fw-600" style={{ color: 'var(--gold-text)' }}>{t('After prayer • {step} of {total}', { step: step + 1, total: PRAYER_SET.length })}</span>
           )}
-          <button className="btn btn-outline" onClick={tasbih.reset}>
+          <button className="btn btn-outline" onClick={() => void tasbih.reset()}>
             <RotateCcw size={14} /> {t('Reset')}
           </button>
         </div>
@@ -105,7 +105,7 @@ export function TasbihPanel({ tasbih, onOpenHadith }: TasbihPanelProps) {
             })}
           </ol>
           <div className="tasbih-info-foot">
-            <button className={`btn ${step === null ? 'btn-primary' : 'btn-outline'}`} onClick={startSet}>
+            <button className={`btn ${step === null ? 'btn-primary' : 'btn-outline'}`} onClick={() => void startSet()}>
               {step === null ? t('Start') : t('Start again')}
             </button>
             <button type="button" className="tasbih-source" onClick={() => onOpenHadith({ book: 'muslim', chapter: 5, target: '596a' })}>

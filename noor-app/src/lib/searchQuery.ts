@@ -29,6 +29,33 @@ export function parseQuery(typed: string): Query {
   return { words: [...new Set(wordsOf(rest))], phrases, without };
 }
 
+/**
+ * A translation without what stands in brackets: those words are the translator's explanation, they are not in the
+ * Quran or the hadith itself. Spaces take their place, so every other word keeps its position. Arabic originals are
+ * left as they are: there the brackets hold the text itself.
+ */
+export function withoutBrackets(text: string): string {
+  if (!/[([{]/.test(text)) return text;
+  const open: Array<{ sign: string; at: number }> = [];
+  let out = text;
+  for (const { 0: sign, index } of text.matchAll(/[()[\]{}]/g)) {
+    const pair = ')]}'.indexOf(sign);
+    if (pair < 0) {
+      open.push({ sign, at: index });
+      continue;
+    }
+    // A bracket without its partner hides nothing
+    const from = open.findLastIndex(o => o.sign === '([{'[pair]);
+    if (from < 0) continue;
+    const { at } = open[from];
+    open.length = from;
+    const inside = text.slice(at, index + 1);
+    if (/[\u0621-\u064A]/.test(inside) && !/[a-z\u0980-\u09FF]/i.test(inside)) continue;
+    out = out.slice(0, at) + ' '.repeat(inside.length) + out.slice(index + 1);
+  }
+  return out;
+}
+
 const WORD = /[\p{L}\p{M}\p{N}'’‘`´]+/gu;
 
 /** The same word as wordsOf() leaves it; '' for a single letter */
@@ -44,7 +71,7 @@ export function isSearched(word: string, searched: string[]): boolean {
 
 /** Whether the words stand in this order, next to each other. The last one may go on: "pray" finds "prayer". */
 export function hasPhrase(text: string, phrase: string[]): boolean {
-  return ` ${wordsOf(text).join(' ')}`.includes(` ${phrase.join(' ')}`);
+  return ` ${wordsOf(withoutBrackets(text)).join(' ')}`.includes(` ${phrase.join(' ')}`);
 }
 
 export interface Piece {
@@ -52,12 +79,15 @@ export interface Piece {
   isHit: boolean;
 }
 
-/** The text in pieces, with the searched words apart */
-export function markWords(text: string, searched: string[]): Piece[] {
+/**
+ * The text in pieces, with the searched words apart. Words in brackets are shown, but never marked.
+ * from: what is before it is left out. The whole text is needed, to know what is in brackets.
+ */
+export function markWords(text: string, searched: string[], from = 0): Piece[] {
   const out: Piece[] = [];
-  let at = 0;
-  for (const match of text.matchAll(WORD)) {
-    if (!isSearched(match[0], searched)) continue;
+  let at = from;
+  for (const match of withoutBrackets(text).matchAll(WORD)) {
+    if (match.index < from || !isSearched(match[0], searched)) continue;
     if (match.index > at) out.push({ text: text.slice(at, match.index), isHit: false });
     out.push({ text: match[0], isHit: true });
     at = match.index + match[0].length;
@@ -70,7 +100,7 @@ export function markWords(text: string, searched: string[]): Piece[] {
 export function findWords(text: string, searched: string[]): { count: number; at: number } {
   const left = new Set(searched);
   let at = -1;
-  for (const match of text.matchAll(WORD)) {
+  for (const match of withoutBrackets(text).matchAll(WORD)) {
     for (const s of left) {
       if (!isSearched(match[0], [s])) continue;
       left.delete(s);

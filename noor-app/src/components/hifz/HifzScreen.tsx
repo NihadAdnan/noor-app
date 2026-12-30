@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { CalendarDays, Check, ChevronLeft, ChevronRight, Library, Minus, Plus, Repeat, Square } from 'lucide-react';
+import { AudioLines, CalendarDays, Check, ChevronLeft, ChevronRight, Library, Minus, Plus, Repeat, Square } from 'lucide-react';
 import {
   addDays, countAyahs, forgetSurah, HIFZ_RECITER, isKnown, juzSpans, knownIn, knownSurahs, markKnown, nextAyahs, planSpans, rateNow, setPlan, todayKey, todaysWork, useHifz,
   type HifzView, type Plan, type Portion, type Span
@@ -8,11 +8,13 @@ import { getLang, num, surahMeaning, surahName, digits, t } from '../../lib/i18n
 import { getAyahAudioUrl, surahMeta, SURAHS } from '../../lib/quranApi';
 import { findSurahs } from '../../lib/quranSearch';
 import { useListPageSize } from '../../lib/useListPageSize';
+import { canCheck, CHECKER_MB, useChecker } from '../../lib/reciteCheck';
 import { playVoice, stopVoice } from '../../lib/voice';
 import { Pager } from '../Pager';
 import { ProgressRing } from '../ProgressRing';
 import { Empty, PageTitle, SearchField, Skeleton } from '../ui';
 import { useAyahs } from './ayahs';
+import { CheckerDialog } from './CheckerDialog';
 import { Lesson } from './Lesson';
 import { Revise } from './Revise';
 
@@ -66,6 +68,29 @@ function Row({ icon, title, sub, onClick, children }: { icon: React.ReactNode; t
   return onClick ? <button type="button" className="hz-row" onClick={onClick}>{inside}</button> : <div className="hz-row">{inside}</div>;
 }
 
+/** Where the checker of recitations is downloaded, and removed */
+function CheckerRow() {
+  const checker = useChecker();
+  const [isOpen, setOpen] = useState(false);
+  if (!canCheck()) return null;
+  return (
+    <>
+      <Row
+        icon={<AudioLines size={20} aria-hidden="true" />}
+        title={t('Recitation checker')}
+        sub={
+          checker.state === 'ready' ? t('On your phone. Record yourself in a lesson.')
+          : checker.state === 'loading' ? t('Downloading… {percent}%', { percent: digits(Math.floor(checker.part * 100)) })
+          : checker.state === 'failed' ? t('The download stopped. Tap to go on.')
+          : t('Hears your mistakes • {mb} MB, once', { mb: CHECKER_MB })
+        }
+        onClick={() => setOpen(true)}
+      />
+      {isOpen && <CheckerDialog onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
 /** Said in every prayer, or short and well known */
 const BEGIN_WITH = [1, 112, 113, 114, 108];
 
@@ -112,6 +137,7 @@ function Home({ onOpen, onBack, onToast }: HifzScreenProps) {
           <h2 id="hz-short">{t('Or begin with a short surah')}</h2>
           {BEGIN_WITH.map(n => <SurahRow key={n} surah={n} known={0} onClick={() => onOpen({ page: 'surah', surah: n })} />)}
         </section>
+        <section className="card hz-card hz-links"><CheckerRow /></section>
         <p className="hz-note">{t('No login is needed. Your progress is kept on this phone only.')}</p>
       </div>
     );
@@ -191,6 +217,7 @@ function Home({ onOpen, onBack, onToast }: HifzScreenProps) {
         )}
         <Row icon={<CalendarDays size={20} aria-hidden="true" />} title={t('My plan')} sub={hifz.plan ? `${hifz.plan.by === 'juz' ? t('Juz {n}', { n: hifz.plan.n }) : nameOf(hifz.plan.n)} • ${t('{n} new a day', { n: hifz.plan.day })}` : t('Not made yet')} onClick={() => onOpen({ page: 'plan' })} />
         <Row icon={<Library size={20} aria-hidden="true" />} title={t('All surahs and juz')} sub={t('What you know, and what is left')} onClick={() => onOpen({ page: 'progress' })} />
+        <CheckerRow />
       </section>
       <p className="hz-note">{t('Your progress is kept on this phone only. If you delete the app, it is gone.')}</p>
     </div>

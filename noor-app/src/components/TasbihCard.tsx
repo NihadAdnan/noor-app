@@ -45,7 +45,7 @@ export function TasbihCard({ tasbih, prayers, now, onOpen }: TasbihCardProps) {
         </span>
       </button>
       {offer ? (
-        <button type="button" className="btn btn-primary" onClick={tasbih.startSet} aria-label={t('Start the tasbih after {name}', { name: tr(offer.name) })}>
+        <button type="button" className="btn btn-primary" onClick={() => void tasbih.startSet()} aria-label={t('Start the tasbih after {name}', { name: tr(offer.name) })}>
           {t('Start')}
         </button>
       ) : (

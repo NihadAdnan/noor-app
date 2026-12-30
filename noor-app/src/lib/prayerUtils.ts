@@ -1,9 +1,23 @@
-import { CalculationMethod, Coordinates, HighLatitudeRule, Madhab, PolarCircleResolution, PrayerTimes, Qibla } from 'adhan';
+import { CalculationMethod, Coordinates, HighLatitudeRule, Madhab, PolarCircleResolution, PrayerTimes, Qibla, Rounding } from 'adhan';
 import { model as geomagneticModel } from 'geomagnetism';
 import { digits, formatDate, formatTime, t } from './i18n';
-import type { CalcMethodId, CityLocation, MadhabId, PrayerItem } from '../types';
+import type { CalcMethodId, CityLocation, FixedMethodId, MadhabId, PrayerItem } from '../types';
 
-function getMethodParams(method: CalcMethodId) {
+const ZONE_METHODS: Record<string, FixedMethodId> = {
+  'Asia/Riyadh': 'UmmAlQura', 'Asia/Dubai': 'Dubai', 'Asia/Kuwait': 'Kuwait', 'Asia/Qatar': 'Qatar',
+  'Africa/Cairo': 'Egypt', 'Europe/Istanbul': 'Turkey', 'Asia/Istanbul': 'Turkey',
+  ...Object.fromEntries(['Dhaka', 'Karachi', 'Kolkata', 'Calcutta', 'Kabul', 'Colombo', 'Kathmandu', 'Katmandu', 'Thimphu'].map(z => [`Asia/${z}`, 'Karachi'])),
+  ...Object.fromEntries(['Kuala_Lumpur', 'Kuching', 'Singapore', 'Brunei', 'Jakarta', 'Pontianak', 'Makassar', 'Jayapura'].map(z => [`Asia/${z}`, 'Singapore']))
+};
+
+/** The method in use. 'Auto' is the one of the country's own authority, told from the time zone, so it needs no internet. */
+export function methodFor(method: CalcMethodId, { timeZone }: Pick<CityLocation, 'timeZone'>): FixedMethodId {
+  if (method !== 'Auto') return method;
+  const zone = timeZone ?? deviceTimeZone() ?? '';
+  return ZONE_METHODS[zone] ?? (/^(America|US|Canada)\//.test(zone) ? 'ISNA' : 'MWL');
+}
+
+function getMethodParams(method: FixedMethodId) {
   switch (method) {
     case 'Karachi':
       return CalculationMethod.Karachi();
@@ -15,6 +29,16 @@ function getMethodParams(method: CalcMethodId) {
       return CalculationMethod.Egyptian();
     case 'UmmAlQura':
       return CalculationMethod.UmmAlQura();
+    case 'Singapore':
+      return CalculationMethod.Singapore();
+    case 'Turkey':
+      return CalculationMethod.Turkey();
+    case 'Dubai':
+      return CalculationMethod.Dubai();
+    case 'Kuwait':
+      return CalculationMethod.Kuwait();
+    case 'Qatar':
+      return CalculationMethod.Qatar();
   }
 }
 
@@ -57,19 +81,23 @@ export function formatPrayerTime(d: Date, timeZone?: string): string {
   return formatTime(d, timeZone);
 }
 
+const MINUTE = 60_000;
 /**
- * Prayer times for the location's calendar day that is `dayOffset` days after the day
- * containing `from` (both judged in the location's own time zone, not the phone's).
+ * The sums are right to within 4 seconds, and 11 for Asr. That much is added, so that a time is never shown before it has
+ * really begun. The edges of a district need nothing more: they were measured on the official timetable itself.
  */
-export function prayerTimesForDay(
-  location: CityLocation,
-  method: CalcMethodId,
-  madhab: MadhabId,
-  from: Date,
-  dayOffset = 0
-): Array<Omit<PrayerItem, 'status'>> {
-  const coords = new Coordinates(location.lat, location.lng);
+const SURE = 4000;
+const SURE_ASR = 11_000;
+/** A prayer begins with the first full minute after its time has come */
+const begins = (d: Date, sure = SURE) => new Date(Math.ceil((d.getTime() + sure) / MINUTE) * MINUTE);
+/** What ends (the time to eat, the time for Fajr) ends with the last full minute before */
+const ends = (d: Date, sure = SURE) => new Date(Math.floor((d.getTime() - sure) / MINUTE) * MINUTE);
+
+/** The moments of one day as the sun makes them, to the second, at one longitude */
+function sunTimes(location: CityLocation, lng: number, chosen: CalcMethodId, madhab: MadhabId, from: Date, dayOffset: number): PrayerTimes {
+  const method = methodFor(chosen, location);
   const params = getMethodParams(method);
+  params.rounding = Rounding.None;
   params.madhab = madhab === 'Hanafi' ? Madhab.Hanafi : Madhab.Shafi;
   // Far from the equator the summer sky never gets dark enough for the usual angles; Fajr and Isha are then a share of the night
   if (Math.abs(location.lat) > 48) params.highLatitudeRule = HighLatitudeRule.TwilightAngle;
@@ -81,20 +109,46 @@ export function prayerTimesForDay(
     params.adjustments.isha = 30;
   }
   // adhan reads only the year/month/day of this Date
-  const pt = new PrayerTimes(coords, new Date(y, m, d + dayOffset), params);
+  return new PrayerTimes(new Coordinates(location.lat, lng), new Date(y, m, d + dayOffset), params);
+}
+
+/**
+ * Prayer times for the location's calendar day that is `dayOffset` days after the day
+ * containing `from` (both judged in the location's own time zone, not the phone's).
+ *
+ * The minutes follow the rule of the Islamic Foundation Bangladesh (see data/districts.ts): what begins is
+ * rounded up and what ends is rounded down, so nothing is early or late. With GPS that is for the very
+ * spot; for a whole district the times are right from its eastern to its western end.
+ */
+export function prayerTimesForDay(
+  location: CityLocation,
+  method: CalcMethodId,
+  madhab: MadhabId,
+  from: Date,
+  dayOffset = 0
+): Array<Omit<PrayerItem, 'status'>> {
+  const at = (lng: number) => sunTimes(location, lng, method, madhab, from, dayOffset);
+  const { edges } = location;
+  const west = at(edges?.dusk ?? location.lng);
+  const sure = edges ? 0 : SURE;
   const times: Record<PrayerItem['id'], Date> = {
-    fajr: pt.fajr,
-    sunrise: pt.sunrise,
-    dhuhr: pt.dhuhr,
-    asr: pt.asr,
-    maghrib: pt.maghrib,
-    isha: pt.isha
+    fajr: begins((edges ? at(edges.dawn) : west).fajr, sure),
+    sunrise: ends((edges ? at(edges.east) : west).sunrise, sure),
+    dhuhr: begins(west.dhuhr),
+    asr: begins(west.asr, SURE_ASR),
+    maghrib: begins(west.maghrib, sure),
+    isha: begins(west.isha, sure)
   };
   return PRAYER_META.map(p => ({
     ...p,
     time: times[p.id],
     formatted: formatPrayerTime(times[p.id], location.timeZone)
   }));
+}
+
+/** The last minute to eat before a fast: dawn itself, with the seconds left out */
+export function sahriEnds(location: CityLocation, method: CalcMethodId, madhab: MadhabId, from: Date, dayOffset = 0): Date {
+  return ends(sunTimes(location, location.edges?.east ?? location.lng, method, madhab, from, dayOffset).fajr, location.edges ? 0 : SURE);
 }
 
 /**

@@ -13,6 +13,7 @@ npm install
 npm run dev          # http://localhost:5173
 npx tsc -b && npm run lint
 npm run check-texts  # the Quran, dua and reminder texts are unchanged; run it before every release
+npm run check-times  # the prayer times against the official Ramadan timetable of all 64 districts
 node scripts/qa-crawl.mjs 390 844 bn dark   # opens every page in Chrome and lists what looks wrong
 ```
 

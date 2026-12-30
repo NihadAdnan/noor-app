@@ -6,5 +6,5 @@ const show = (pieces: Piece[]) => pieces.map((p, i) => (p.isHit ? <mark key={i}>
 export function Marked({ text, words, short }: { text: string; words: string[]; short?: boolean }) {
   const at = short ? findWords(text, words).at : 0;
   const from = at > 70 ? text.indexOf(' ', at - 60) + 1 : 0;
-  return <>{from > 0 && '…'}{show(markWords(text.slice(from), words))}</>;
+  return <>{from > 0 && '…'}{show(markWords(text, words, from))}</>;
 }

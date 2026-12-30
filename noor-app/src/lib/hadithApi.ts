@@ -3,7 +3,7 @@ import { CHAPTERS_BN } from '../i18n/bnChapters';
 import { isBangla, plainRefNumber, refNumber, t, tr } from './i18n';
 import { isSavedOffline, libraryFile } from './library';
 import { correctHadith } from './hadithFixes';
-import { distance, findWords, hasPhrase, parseQuery, type Query } from './searchQuery';
+import { distance, findWords, hasPhrase, parseQuery, type Query, withoutBrackets } from './searchQuery';
 import { normalize, sameWords, shardOf, wordsOf } from './searchText';
 
 /*
@@ -195,7 +195,7 @@ async function readThrough(books: HadithBook[], words: string[], isAny: boolean)
     for (const chapter of book.chapters) {
       const list = await loadHadiths(book.id, chapter.id, 'all');
       list.forEach((h, at) => {
-        const text = normalize(`${h.e}\n${h.b}\n${h.a}`).replace(/'/g, '');
+        const text = normalize(`${withoutBrackets(h.e)}\n${withoutBrackets(h.b)}\n${h.a}`).replace(/'/g, '');
         const has = (w: string) => sameWords(w).some(n => text.includes(n));
         if (isAny ? words.some(has) : words.every(has)) out.push({ book, chapter, at });
       });
@@ -222,6 +222,11 @@ function bookNamed(typed: string): HadithBook | undefined {
 
 export interface HadithSearch {
   places: HadithPlace[];
+  /**
+   * The words that must be looked for in the text of each place: the word lists also have the words in brackets,
+   * which do not count. Without the numbers and the words that are in nearly every hadith.
+   */
+  check: string[];
   /** 'common' = the words are in nearly every hadith; 'saved' = without internet, only in the downloaded books */
   note?: 'common' | 'saved';
   /** Another spelling for words that are in no hadith */
@@ -273,21 +278,21 @@ export async function searchHadiths(query: string, scope: HadithBook | null, { a
   if (typed && (!name || named)) {
     const q = plainRefNumber(typed).toLowerCase();
     const books = named ? [named] : scope ? [scope] : HADITH_BOOKS;
-    return { places: (await Promise.all(books.map(b => findByNumber(b, q, /[a-z]$/.test(q))))).flat() };
+    return { places: (await Promise.all(books.map(b => findByNumber(b, q, /[a-z]$/.test(q))))).flat(), check: [] };
   }
   const { words } = parseQuery(query);
-  if (!words.length) return { places: [] };
+  if (!words.length) return { places: [], check: [] };
   const books = scope ? [scope] : HADITH_BOOKS;
   let lists: Array<Map<number, number> | null>;
   try {
     lists = await Promise.all(words.map(placesOf));
   } catch (e) {
     const saved = books.filter(b => isSavedOffline(bookDownload(b.id)));
-    if (saved.length) return { places: await readThrough(saved, words, any), note: scope ? undefined : 'saved' };
+    if (saved.length) return { places: await readThrough(saved, words, any), check: words, note: scope ? undefined : 'saved' };
     throw e;
   }
   const useful = lists.filter(l => l !== null).sort((a, b) => a.size - b.size);
-  if (!useful.length) return { places: [], note: 'common' };
+  if (!useful.length) return { places: [], check: [], note: 'common' };
 
   // Places count through the whole library: only those of the chosen book
   const before = scope ? HADITH_BOOKS.slice(0, HADITH_BOOKS.indexOf(scope)).reduce((n, b) => n + b.count, 0) : 0;
@@ -311,7 +316,7 @@ export async function searchHadiths(query: string, scope: HadithBook | null, { a
       });
     }
   }
-  return { places: found.map(([place]) => placeAt(place)), instead };
+  return { places: found.map(([place]) => placeAt(place)), check: words.filter((_, i) => lists[i] !== null), instead };
 }
 
 export interface HadithFilter {
@@ -331,21 +336,25 @@ const narrators = (h: Hadith) => [
   h.a.split('"')[0]
 ];
 
-/** Whether these can be judged from the word lists alone, so that the number found is known at once */
-export const needsText = (query: Query, filter: HadithFilter) =>
-  query.phrases.length > 0 || query.without.length > 0 || (filter.narrator && query.words.length > 0) || filter.grade !== 'all';
+/** Whether many of the places may fall away when their text is read */
+export const isStrict = ({ phrases, without }: Query, filter: HadithFilter) =>
+  phrases.length > 0 || without.length > 0 || filter.narrator || filter.grade !== 'all';
 
-export function acceptsHadith(h: Hadith, { words, phrases, without }: Query, filter: HadithFilter): boolean {
+/** check: the words that must be in the text itself (HadithSearch.check) */
+export function acceptsHadith(h: Hadith, { words, phrases, without }: Query, check: string[], filter: HadithFilter): boolean {
   const isHasan = /hasan/i.test(h.q ?? '');
   if (filter.grade !== 'all' && isHasan !== (filter.grade === 'hasan')) return false;
   const texts = [h.e, h.b, h.a];
   if (phrases.some(p => !texts.some(text => hasPhrase(text, p)))) return false;
   if (without.length && texts.some(text => findWords(text, without).count > 0)) return false;
-  if (filter.narrator && words.length) {
+  if (!check.length) return true;
+  if (filter.narrator) {
     const most = Math.max(...narrators(h).map(text => findWords(text, words).count));
     return filter.any ? most > 0 : most === words.length;
   }
-  return true;
+  // One word may be in the translation and another in the Arabic
+  const has = (word: string) => texts.some(text => findWords(text, [word]).count > 0);
+  return filter.any ? check.some(has) : check.every(has);
 }
 
 export async function loadHadith({ book, chapter, at }: HadithPlace): Promise<HadithHit> {

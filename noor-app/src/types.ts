@@ -1,12 +1,16 @@
 export type TabId = 'today' | 'quran' | 'hadith' | 'qibla' | 'dhikr' | 'tracker' | 'more';
 export type ThemeMode = 'light' | 'dark';
-export type CalcMethodId = 'Karachi' | 'MWL' | 'ISNA' | 'Egypt' | 'UmmAlQura';
+/** 'Auto' = the method of the country where the person is */
+export type CalcMethodId = 'Auto' | FixedMethodId;
+export type FixedMethodId = 'Karachi' | 'MWL' | 'ISNA' | 'Egypt' | 'UmmAlQura' | 'Singapore' | 'Turkey' | 'Dubai' | 'Kuwait' | 'Qatar';
 export type MadhabId = 'Hanafi' | 'Shafi';
 export type TranslationLang = 'en' | 'bn' | 'both';
 
 export interface GpsPosition {
   lat: number;
   lng: number;
+  /** The phone says it is within this many metres of the true place */
+  accuracy: number;
 }
 
 export interface CityLocation {
@@ -15,6 +19,12 @@ export interface CityLocation {
   lat: number;
   lng: number;
   timeZone?: string;
+  /** GPS only: right to within this many metres */
+  accuracy?: number;
+  /** A place the user searched for: exact enough to look for mosques around it */
+  isSpot?: boolean;
+  /** A whole district: the longitudes of its ends, so that one timetable is right everywhere in it (data/districts.ts) */
+  edges?: { east: number; dawn: number; dusk: number };
 }
 
 /** 'gps' follows the phone's position on every open; 'manual' keeps the city the user picked. */
@@ -26,6 +36,8 @@ export const SETTINGS_KEY = 'noor_settings_v1';
 export interface AppSettings {
   /** The design the theme was chosen in. 2 = midnight blue and gold, where dark is the main look. */
   look?: number;
+  /** 2 = the method follows the country, unless the user picked one */
+  times?: number;
   theme: ThemeMode;
   location: CityLocation;
   locationMode: LocationMode;
@@ -135,9 +147,10 @@ export interface MosqueItem {
   nameBn?: string;
   lat: number;
   lng: number;
+  /** In a straight line from the person */
   distanceKm: number;
-  walkingDistanceKm?: number;
   walkingMinutes?: number;
+  /** The time is worked out from the distance, not from the streets */
   isEstimatedWalk?: boolean;
   address?: string;
   imageUrl?: string;

@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { BN, type TKey } from '../i18n/bn';
+import { DISTRICTS_BN } from '../data/districts';
 import { BN_DATA, SURAHS_BN } from '../i18n/bnData';
 
 /*
@@ -66,7 +67,7 @@ export function t(key: TKey, vars?: Vars): string {
   return fill(isBangla() ? BN[key] : key, vars);
 }
 
-const ALL_BN: Record<string, string> = { ...BN_DATA, ...BN };
+const ALL_BN: Record<string, string> = { ...BN_DATA, ...DISTRICTS_BN, ...BN };
 
 /** For names and texts from data files. Unknown texts, like a city found by GPS, stay as they are. */
 export function tr(text: string): string {

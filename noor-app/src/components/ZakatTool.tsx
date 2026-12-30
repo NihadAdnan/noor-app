@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { RotateCcw } from 'lucide-react';
+import { ask } from '../lib/ask';
 import { digits, latin, num, t } from '../lib/i18n';
 import type { AppSettings } from '../types';
 
@@ -50,6 +51,10 @@ interface ZakatToolProps {
 
 export function ZakatTool({ settings, onUpdateSettings }: ZakatToolProps) {
   const [values, setValues] = useState(loadAmounts);
+  const clear = async () => {
+    const said = await ask({ icon: 'question', title: t('Clear all amounts?'), text: t('You then begin again with an empty form.'), yes: t('Clear'), no: t('Keep them'), danger: true });
+    if (said === 'yes') setValues({});
+  };
   const [metal, setMetal] = useState<Metal>('silver');
   useEffect(() => {
     try { localStorage.setItem(SAVED_KEY, JSON.stringify(values)); } catch { /* ignore */ }
@@ -156,7 +161,7 @@ export function ZakatTool({ settings, onUpdateSettings }: ZakatToolProps) {
         <div className="zakat-kept">
           <p className="text-xs muted">{t('Your amounts stay on this phone only.')}</p>
           {isFilled && (
-            <button type="button" className="btn btn-outline" onClick={() => window.confirm(t('Clear all amounts?')) && setValues({})}>
+            <button type="button" className="btn btn-outline" onClick={() => void clear()}>
               <RotateCcw size={15} /> {t('Clear')}
             </button>
           )}

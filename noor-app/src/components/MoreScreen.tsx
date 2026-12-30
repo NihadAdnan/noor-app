@@ -23,13 +23,14 @@ import { APP_VERSION } from '../lib/appInfo';
 import { AboutPage } from './AboutPage';
 import { feedback, playAlertSound, setFeedback } from '../lib/feedback';
 import { digits, t, tr, type TKey } from '../lib/i18n';
-import { DAYS_AHEAD, openExactAlarmSettings, requestAlertPermission, sendTestAlert, type AlertStatus } from '../lib/prayerAlerts';
+import { DAYS_AHEAD, sendTestAlert, type AlertStatus } from '../lib/prayerAlerts';
 import { hasLocation } from '../lib/location';
-import { effectiveHijriOffset, formatHijriDate, getUpcomingIslamicEvents } from '../lib/prayerUtils';
-import type { AlertSound, AppSettings, CalcMethodId } from '../types';
+import { effectiveHijriOffset, formatHijriDate, getUpcomingIslamicEvents, methodFor } from '../lib/prayerUtils';
+import type { AlertSound, AppSettings, CalcMethodId, FixedMethodId } from '../types';
 import { startsLabel } from '../lib/islamicEvents';
 import { CalendarTool } from './CalendarTool';
 import { LanguageSwitch } from './LanguageChoice';
+import { METHODS } from './PrayerDay';
 import { NamesTool } from './NamesTool';
 import { ZakatTool } from './ZakatTool';
 import { PageTitle } from './ui';
@@ -42,20 +43,15 @@ interface MoreScreenProps {
   onViewChange: (view: MoreView | null) => void;
   onOpenTracker: () => void;
   alertStatus: AlertStatus | null;
-  onAlertStatusChange: (status: AlertStatus) => void;
+  onAllowAlerts: () => void;
+  onAllowExact: () => void;
   onToast: (msg: string) => void;
   onUpdateSettings: (partial: Partial<AppSettings>) => void;
   onOpenLocationModal: () => void;
   onOpenShop: () => void;
 }
 
-const CALC_METHODS: Array<{ id: CalcMethodId; label: TKey }> = [
-  { id: 'Karachi', label: 'Karachi (Univ. of Islamic Sciences)' },
-  { id: 'MWL', label: 'Muslim World League' },
-  { id: 'ISNA', label: 'ISNA (North America)' },
-  { id: 'Egypt', label: 'Egyptian General Authority' },
-  { id: 'UmmAlQura', label: 'Umm al-Qura, Makkah' }
-];
+const CALC_METHODS = Object.keys(METHODS) as FixedMethodId[];
 
 const ALERT_SOUNDS: Array<{ id: AlertSound; label: TKey; detail: TKey }> = [
   { id: 'noor', label: 'Noor', detail: 'A soft tone, different for forbidden times and Tahajjud' },
@@ -79,7 +75,8 @@ function MoreHome({
   settings,
   onViewChange,
   alertStatus,
-  onAlertStatusChange,
+  onAllowAlerts,
+  onAllowExact,
   onToast,
   onUpdateSettings,
   onOpenLocationModal,
@@ -94,24 +91,6 @@ function MoreHome({
     [today, hijriOffset, tz]
   );
   const alertsOn = Object.values(settings.prayerAlerts).some(Boolean);
-
-  const allowNotifications = async () => {
-    const permission = await requestAlertPermission();
-    if (permission === 'granted') {
-      onToast(t('Notifications allowed'));
-      if (alertStatus) onAlertStatusChange({ ...alertStatus, permission });
-    } else if (permission === 'unsupported') {
-      onToast(t('This browser cannot show notifications'));
-    } else {
-      onToast(t('Notifications are blocked. Allow them for Noor in your phone settings.'));
-    }
-  };
-
-  const allowExactAlarms = async () => {
-    const exact = await openExactAlarmSettings();
-    if (alertStatus) onAlertStatusChange({ ...alertStatus, exact });
-    onToast(exact ? t('Alerts will arrive on the exact minute') : t('Alerts may arrive up to an hour late'));
-  };
 
   const testAlert = async () => {
     try {
@@ -128,7 +107,9 @@ function MoreHome({
     }
   };
 
-  const alertSummary = !alertStatus
+  const alertSummary = !hasLocation(settings)
+    ? t('Set your location first')
+    : !alertStatus
     ? t('Checking…')
     : alertStatus.permission === 'unsupported'
       ? t('Not available in this browser')
@@ -202,24 +183,25 @@ function MoreHome({
           />
           <SettingRow icon={<Bell size={16} />} title={t('Prayer alerts')} detail={alertSummary}>
             {alertStatus && alertStatus.permission !== 'granted' && alertStatus.permission !== 'unsupported' && (
-              <button className="btn btn-primary btn-sm" onClick={allowNotifications}>{t('Allow')}</button>
+              <button className="btn btn-primary btn-sm" onClick={onAllowAlerts}>{t('Allow')}</button>
             )}
             {alertStatus?.native && alertStatus.permission === 'granted' && !alertStatus.exact && alertsOn && (
-              <button className="btn btn-primary btn-sm" onClick={allowExactAlarms}>{t('Fix timing')}</button>
+              <button className="btn btn-primary btn-sm" onClick={onAllowExact}>{t('Fix timing')}</button>
             )}
             {alertStatus?.permission === 'granted' && (
               <button className="btn btn-outline btn-sm" onClick={testAlert}>{t('Test')}</button>
             )}
           </SettingRow>
-          <SettingRow icon={<Timer size={16} />} title={t('Calculation method')} detail={t('Karachi is standard for Bangladesh')} stacked>
+          <SettingRow icon={<Timer size={16} />} title={t('Calculation method')} detail={settings.calcMethod === 'Auto' ? t('Now: {method}', { method: t(METHODS[methodFor('Auto', settings.location)]) }) : t('Automatic is right for most people')} stacked>
             <select
               className="input-field"
               value={settings.calcMethod}
               onChange={e => onUpdateSettings({ calcMethod: e.target.value as CalcMethodId })}
               aria-label={t('Calculation method')}
             >
-              {CALC_METHODS.map(m => (
-                <option key={m.id} value={m.id}>{t(m.label)}</option>
+              <option value="Auto">{t('Automatic, by country')}</option>
+              {CALC_METHODS.map(id => (
+                <option key={id} value={id}>{t(METHODS[id])}</option>
               ))}
             </select>
           </SettingRow>

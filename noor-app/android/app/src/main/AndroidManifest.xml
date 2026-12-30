@@ -106,6 +106,9 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-feature android:name="android.hardware.location.gps" android:required="false" />
+    <!-- Prayer reminders must come on the minute. Allowed from the start for apps that are a calendar or an alarm clock -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Only to hear one's own recitation in the Memorize lessons; asked for when "Record myself" is tapped -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />

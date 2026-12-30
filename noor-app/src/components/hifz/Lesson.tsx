@@ -198,6 +198,16 @@ function Steps({ surah, ayah, ayahs, onClose, onNext, onToast }: LessonProps & {
     }
   };
 
+  /** One word of what was recited, by the reciter */
+  const hearOne = async (index: number) => {
+    run.current++;
+    let offset = 0;
+    for (const item of group) {
+      if (index < offset + item.words.length) return void (await recite(item, offset, [index - offset, index - offset]));
+      offset += item.words.length;
+    }
+  };
+
   const finish = () => {
     stop();
     if (missed.length > 0) {
@@ -257,7 +267,7 @@ function Steps({ surah, ayah, ayahs, onClose, onNext, onToast }: LessonProps & {
     step === 0 ? [t('Listen and follow'), t('The word being recited lights up.')]
     : step === 1 ? [t('Say it after the reciter'), t('He says a few words, then it is your turn.')]
     : step === 2 ? drill ? [t('Practise what you missed'), t('Say the hidden words. Tap one to peek.')] : [t('Read with words missing'), t('Hide a few more each time. Tap a hidden word to peek.')]
-    : checking ? [t('Did you miss a word?'), t('Tap the words you missed.')]
+    : checking ? [t('Did you miss a word?'), voice ? t('Tap a word to mark it, or to take its mark away.') : t('Tap the words you missed.')]
     : [t('Now from memory'), group.length > 1 ? t('Recite ayahs {from} to {to} aloud, then check yourself.', { from: first, to: ayah }) : t('Recite aloud, then check yourself.')];
 
   const next = (to: number, isMain: boolean, label = t('Next')) => (
@@ -340,7 +350,6 @@ function Steps({ surah, ayah, ayahs, onClose, onNext, onToast }: LessonProps & {
         <h2>{head}</h2>
         <p>{help}</p>
       </div>
-      {step === 3 && checking && <CheckResult recitation={recitation} />}
       {step === 3 ? (
         <div className="hz-group">
           {group.map((item, k) => {
@@ -364,6 +373,7 @@ function Steps({ surah, ayah, ayahs, onClose, onNext, onToast }: LessonProps & {
               />
             );
           })}
+          {checking && <CheckResult recitation={recitation} words={group.flatMap(a => a.words)} onHear={i => void hearOne(i)} onQuiet={() => { run.current++; setLit(-1); }} />}
         </div>
       ) : (
         <>

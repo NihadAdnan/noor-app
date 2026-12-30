@@ -9,16 +9,9 @@ const FOUR_PHRASES =
 export const BN_DATA: Record<string, string> = {
   // Places
   'Current Location': 'বর্তমান লোকেশন',
+  'Mosque': 'মসজিদ',
   'Not set': 'ঠিক করা হয়নি',
   BD: 'বাংলাদেশ',
-  Dhaka: 'ঢাকা',
-  Chattogram: 'চট্টগ্রাম',
-  Sylhet: 'সিলেট',
-  Rajshahi: 'রাজশাহী',
-  Khulna: 'খুলনা',
-  Barishal: 'বরিশাল',
-  Rangpur: 'রংপুর',
-  Mymensingh: 'ময়মনসিংহ',
   Makkah: 'মক্কা',
   Madinah: 'মদিনা',
   London: 'লন্ডন',

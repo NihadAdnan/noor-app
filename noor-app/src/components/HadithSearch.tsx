@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, History, RotateCw, SlidersHorizontal, X } from 'lucide-react';
 import {
-  acceptsHadith, chapterName, HADITH_BOOKS, hadithKey, hadithNumber, loadHadith, needsText, NO_FILTER, searchHadiths,
+  acceptsHadith, chapterName, HADITH_BOOKS, hadithKey, hadithNumber, loadHadith, isStrict, NO_FILTER, searchHadiths,
   type Hadith, type HadithBook, type HadithChapter, type HadithFilter, type HadithHit, type HadithSearch as Found, type HadithView
 } from '../lib/hadithApi';
 import { digits, gradeName, num, t, tr } from '../lib/i18n';
@@ -83,13 +83,13 @@ export function HadithSearch({ book, search, filter: kept, lang, onKeep, onOpen,
     const stop = read + MOST_READ;
     try {
       while (hits.length < goal && read < found.places.length && read < stop) {
-        const next = found.places.slice(read, read + (needsText(parsed, filter) ? PAGE * 2 : goal - hits.length));
+        const next = found.places.slice(read, read + (isStrict(parsed, filter) ? PAGE * 2 : Math.max(4, goal - hits.length)));
         const loaded = await Promise.all(next.map(loadHadith));
         if (wanted.current !== found.key) return;
         for (const hit of loaded) {
           if (hits.length === goal) break;
           read++;
-          if (acceptsHadith(hit.hadith, parsed, filter)) hits.push(hit);
+          if (acceptsHadith(hit.hadith, parsed, found.check, filter)) hits.push(hit);
         }
         show({ ...found, hits: [...hits], read, state: 'searching' });
       }
@@ -102,7 +102,7 @@ export function HadithSearch({ book, search, filter: kept, lang, onKeep, onOpen,
   useEffect(() => {
     if (!searching || (last?.key === key && last.state === 'done')) return;
     const timer = window.setTimeout(() => {
-      const empty: Result = { key, places: [], hits: [], read: 0, state: 'searching' };
+      const empty: Result = { key, places: [], check: [], hits: [], read: 0, state: 'searching' };
       show(empty);
       searchHadiths(query, scope, filter).then(found => void more({ ...empty, ...found }), () => show({ ...empty, state: 'error' }));
     }, 300);
@@ -121,8 +121,9 @@ export function HadithSearch({ book, search, filter: kept, lang, onKeep, onOpen,
     b.chapters.filter(c => words.length > 0 && [c.name, chapterName(b.id, c)].some(name => hasWords(name, words.join(' ')))).map(chapter => ({ book: b, chapter }))
   ) : [];
   const shownChapters = allChapters === query ? chapters : chapters.slice(0, 4);
-  // Known at once from the word lists, or only after reading
-  const isCounted = now && !needsText(parseQuery(query), filter);
+  // For a hadith number it is known at once how many there are, for words only after reading them
+  const strict = isStrict(parseQuery(query), filter);
+  const isCounted = now && !now.check.length && !strict;
   const isEnd = now && now.read >= now.places.length;
 
   return (
@@ -195,7 +196,7 @@ export function HadithSearch({ book, search, filter: kept, lang, onKeep, onOpen,
               </Empty>
             ) : now && !isEnd && (now.hits.length > 0 || now.state === 'done') && (
               <button type="button" className="btn btn-outline" disabled={now.state === 'searching'} onClick={() => void more(now)}>
-                {now.state === 'searching' ? t('Loading…') : isCounted ? t('Show more') : t('Search further')}
+                {now.state === 'searching' ? t('Loading…') : !strict ? t('Show more') : t('Search further')}
               </button>
             )}
           </section>

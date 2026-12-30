@@ -1,51 +1,39 @@
-import type { MosqueItem } from '../types';
+import type { CityLocation, GpsPosition, MosqueItem } from '../types';
+import { metresBetween } from './gps';
 import { digits, getLang, isBangla, t, tr } from './i18n';
 
 /*
- * Nearby mosques, kept light on the free OpenStreetMap services:
- *  1. A result younger than CACHE_TTL_MS for (almost) the same spot is reused with no network call.
- *     An older result is still shown at once and refreshed quietly in the background.
- *  2. Otherwise the Overpass servers are asked AT THE SAME TIME and the first answer wins
- *     (mosques are tagged in OSM, so no text search is needed). If none has answered after
- *     a couple of seconds, Photon text search joins the race as well.
- *  3. The list is shown straight away with estimated walking times; ONE walking-route request
- *     (OSRM "table") then replaces them with real street distances via onUpdate.
- * Concurrent callers for the same spot (Home preview + Mosques screen) share one request.
+ * The nearest mosques, from OpenStreetMap:
+ *  1. EVERY mosque inside a circle is fetched, never a part of them, so none that is nearer can be missing.
+ *     The circle grows until it surely holds enough of them.
+ *  2. The whole circle is kept on the phone for a day. The distances are always measured again from where the
+ *     person stands now, in a straight line; the list is in that order.
+ *  3. Walking times come from one request for the streets (OSRM "table"), and never change the order.
  */
 
-function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
-  const toRad = (deg: number) => (deg * Math.PI) / 180;
-  const R = 6371;
-  const dLat = toRad(lat2 - lat1);
-  const dLng = toRad(lng2 - lng1);
-  const a =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
-  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-}
-
 const WALK_KMH = 4.8;
-const ROAD_FACTOR = 1.28; // straight line -> typical street distance
+const ROAD_FACTOR = 1.3; // straight line -> typical street distance
 
 /** In Bangla the name on the map in Bangla, if it has one */
 export const mosqueName = (m: MosqueItem) => (isBangla() && m.nameBn) || tr(m.name);
 
 export function formatDistance(km: number): string {
-  if (km < 1) {
-    return t('{m} m', { m: Math.round(km * 1000) });
-  }
+  if (km < 0.995) return t('{m} m', { m: Math.max(5, Math.round(km * 200) * 5) });
   return t('{km} km', { km: digits(km.toFixed(1)) });
 }
 
-export function formatWalkingLabel(mosque: MosqueItem): string {
-  const mins = mosque.walkingMinutes ?? Math.max(1, Math.round(((mosque.distanceKm * ROAD_FACTOR) / WALK_KMH) * 60));
-  if (mins >= 60) {
-    const h = Math.floor(mins / 60);
-    const m = mins % 60;
-    return t('{h}h {m}m walk', { h, m });
-  }
+export function formatWalkingLabel({ walkingMinutes: mins = 1 }: MosqueItem): string {
+  if (mins >= 60) return t('{h}h {m}m walk', { h: Math.floor(mins / 60), m: mins % 60 });
   return t('{mins} min walk', { mins });
 }
+
+/** "240 m away, about 4 min walk" */
+export function mosqueWay(m: MosqueItem): string {
+  const parts = { distance: formatDistance(m.distanceKm), walk: formatWalkingLabel(m) };
+  return m.isEstimatedWalk ? t('{distance} away, about {walk}', parts) : t('{distance} away, {walk}', parts);
+}
+
+export const directionsUrl = ({ lat, lng }: MosqueItem) => `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}&travelmode=walking`;
 
 async function fetchJsonWithTimeout(url: string, options: RequestInit = {}, timeoutMs = 8000, outer?: AbortSignal): Promise<unknown> {
   const controller = new AbortController();
@@ -69,7 +57,8 @@ async function fetchJsonWithTimeout(url: string, options: RequestInit = {}, time
 
 const OVERPASS_ENDPOINTS = [
   'https://overpass-api.de/api/interpreter',
-  'https://maps.mail.ru/osm/tools/overpass/api/interpreter'
+  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
+  'https://overpass.private.coffee/api/interpreter'
 ];
 
 interface OverpassElement {
@@ -81,11 +70,26 @@ interface OverpassElement {
   tags?: Record<string, string>;
 }
 
-async function queryOverpass(endpoint: string, lat: number, lng: number, radiusM: number, signal: AbortSignal): Promise<MosqueItem[]> {
-  const query =
-    `[out:json][timeout:8];` +
-    `nwr["amenity"="place_of_worship"]["religion"="muslim"](around:${radiusM},${lat.toFixed(5)},${lng.toFixed(5)});` +
-    `out center tags 150;`;
+/** A mosque as it is on the map, wherever the person is */
+type Place = Pick<MosqueItem, 'id' | 'name' | 'nameBn' | 'lat' | 'lng' | 'address'>;
+
+const MOSQUE_NAME = /mosq|mas[jz]id|mosjid|musjid|musall?a|jam[ei]+\b|ibadat ?khana|prayer (room|hall)|মসজিদ|নামাজ ?ঘর|ইবাদত ?খানা|مسجد|جامع|مصل[ىي]/i;
+
+/** Shrines, graveyards and Eid fields are not mosques, unless they are named as one too */
+const OTHER_NAME = /ma[jz]+a+r|dargah?|darbar|shrine|graveyard|cemet[ae]ry|eid ?ga+h|মাজার|মাযার|দরগা|দরবার|কবরস্থান|গোরস্থান|ঈদগা/i;
+
+/** Many mosques are on the map without their religion, or only as a building */
+function isMosque(tags: Record<string, string>): boolean {
+  if (tags.religion && tags.religion !== 'muslim') return false;
+  const name = [tags.name, tags['name:en'], tags['name:bn']].join(' ');
+  if (tags.building === 'mosque' || MOSQUE_NAME.test(name)) return true;
+  return tags.religion === 'muslim' && !OTHER_NAME.test(name) && tags.building !== 'shrine' && tags.place_of_worship !== 'shrine';
+}
+
+async function queryOverpass(endpoint: string, lat: number, lng: number, radiusM: number, signal: AbortSignal): Promise<Place[]> {
+  const near = `(around:${radiusM},${lat.toFixed(5)},${lng.toFixed(5)})`;
+  // No limit: the servers send in any order, so a limit could drop the nearest one
+  const query = `[out:json][timeout:15];(nwr["amenity"="place_of_worship"]${near};nwr["building"="mosque"]${near};);out center tags;`;
   const data = (await fetchJsonWithTimeout(
     endpoint,
     {
@@ -93,34 +97,27 @@ async function queryOverpass(endpoint: string, lat: number, lng: number, radiusM
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: `data=${encodeURIComponent(query)}`
     },
-    10000,
+    16000,
     signal
-  )) as { elements?: OverpassElement[] };
-  if (!Array.isArray(data.elements)) throw new Error('Bad Overpass reply');
-  const items: MosqueItem[] = [];
+  )) as { elements?: OverpassElement[]; remark?: string };
+  // A server that ran out of time sends a part of the list, with a remark
+  if (!Array.isArray(data.elements) || data.remark) throw new Error('Bad Overpass reply');
+  const places: Place[] = [];
   for (const el of data.elements) {
     const elLat = el.lat ?? el.center?.lat;
     const elLng = el.lon ?? el.center?.lon;
-    if (typeof elLat !== 'number' || typeof elLng !== 'number') continue;
     const tags = el.tags ?? {};
-    const nameBn = tags['name:bn'];
+    if (typeof elLat !== 'number' || typeof elLng !== 'number' || !isMosque(tags)) continue;
+    const nameBn = tags['name:bn'] || (/[\u0980-\u09FF]/.test(tags.name ?? '') ? tags.name : undefined);
     const name = tags['name:en'] || tags.name || nameBn || 'Mosque';
-    const addrParts = [tags['addr:street'], tags['addr:suburb'] || tags['addr:city']].filter(Boolean);
-    items.push({
-      id: el.id,
-      name,
-      nameBn: nameBn && nameBn !== name ? nameBn : undefined,
-      lat: elLat,
-      lng: elLng,
-      distanceKm: haversineKm(lat, lng, elLat, elLng),
-      address: addrParts.length > 0 ? addrParts.join(', ') : undefined
-    });
+    const address = [tags['addr:street'], tags['addr:suburb'] || tags['addr:city']].filter(Boolean).join(', ');
+    places.push({ id: el.id, name, nameBn: nameBn !== name ? nameBn : undefined, lat: elLat, lng: elLng, address: address || undefined });
   }
-  return items;
+  return places;
 }
 
 /** Every Overpass server at once; the first good answer wins and the others are cancelled. */
-async function fetchFromOverpass(lat: number, lng: number, radiusM: number, signal: AbortSignal): Promise<MosqueItem[]> {
+async function fetchFromOverpass(lat: number, lng: number, radiusM: number, signal: AbortSignal): Promise<Place[]> {
   const race = new AbortController();
   const stop = () => race.abort();
   signal.addEventListener('abort', stop, { once: true });
@@ -132,328 +129,216 @@ async function fetchFromOverpass(lat: number, lng: number, radiusM: number, sign
   }
 }
 
-const EXCLUDE_KEYS = new Set(['highway', 'landuse', 'boundary', 'waterway', 'railway', 'shop']);
-const EXCLUDE_NAME_RE = /\b(road|rd|street|st|lane|goli|avenue|ave|highway|sarani|bridge|bus stand|more|intersection|gate|complex|মার্কেট|কমপ্লেক্স|রোড|লেন|গলি)\b/i;
-
-function isGenuineMosque(name: string, osmKey?: string, osmValue?: string): boolean {
-  if (osmKey && EXCLUDE_KEYS.has(osmKey)) return false;
-  if (osmKey === 'amenity' && osmValue === 'place_of_worship') return true;
-  const lower = name.trim().toLowerCase();
-  if (!lower) return false;
-  return !EXCLUDE_NAME_RE.test(lower);
-}
-
-/** Fallback only: text search for "mosque"/"masjid"/"মসজিদ" inside a ~5 km box. */
-async function fetchFromPhoton(lat: number, lng: number, signal?: AbortSignal): Promise<MosqueItem[]> {
-  const delta = 0.045;
+/** Only when no Overpass server answers: a text search, which may miss some */
+async function fetchFromPhoton(lat: number, lng: number): Promise<Place[]> {
+  const delta = 0.02;
   const bbox = [lng - delta, lat - delta, lng + delta, lat + delta].map(n => n.toFixed(5)).join(',');
   const results = await Promise.allSettled(
     ['mosque', 'masjid', 'মসজিদ'].map(q =>
-      fetchJsonWithTimeout(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&bbox=${bbox}&limit=20`, {}, 7000, signal)
+      fetchJsonWithTimeout(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&bbox=${bbox}&lat=${lat}&lon=${lng}&osm_tag=amenity:place_of_worship&limit=50`, {}, 7000)
     )
   );
-  const items: MosqueItem[] = [];
+  if (results.every(r => r.status === 'rejected')) throw new Error('Photon unavailable');
+  const places: Place[] = [];
   for (const r of results) {
     if (r.status !== 'fulfilled') continue;
-    const data = r.value as {
-      features?: Array<{ geometry?: { coordinates?: [number, number] }; properties?: Record<string, string | number | undefined> }>;
-    };
-    for (const f of data?.features || []) {
-      const coords = f.geometry?.coordinates;
-      const props = f.properties || {};
-      if (!coords || typeof coords[0] !== 'number' || typeof coords[1] !== 'number') continue;
-      const name = String(props.name || 'Mosque');
-      if (!isGenuineMosque(name, String(props.osm_key || ''), String(props.osm_value || ''))) continue;
-      const [elLng, elLat] = coords;
-      const addrParts = [props.street, props.district || props.locality, props.city].filter(Boolean).map(String);
-      items.push({
-        id: Number(props.osm_id) || Math.round(elLat * 100000 + elLng * 1000),
-        name,
-        lat: elLat,
-        lng: elLng,
-        distanceKm: haversineKm(lat, lng, elLat, elLng),
-        address: addrParts.length > 0 ? addrParts.join(', ') : undefined
-      });
+    const data = r.value as { features?: Array<{ geometry?: { coordinates?: [number, number] }; properties?: Record<string, string | number | undefined> }> };
+    for (const { geometry, properties = {} } of data?.features ?? []) {
+      const [elLng, elLat] = geometry?.coordinates ?? [];
+      const name = String(properties.name ?? '');
+      if (typeof elLat !== 'number' || typeof elLng !== 'number' || !MOSQUE_NAME.test(name)) continue;
+      const address = [properties.street, properties.district || properties.locality, properties.city].filter(Boolean).join(', ');
+      places.push({ id: Number(properties.osm_id), name, lat: elLat, lng: elLng, address: address || undefined });
     }
   }
-  if (items.length === 0 && results.every(r => r.status === 'rejected')) {
-    throw new Error('Photon unavailable');
+  return places;
+}
+
+/** One mosque can be on the map twice: as a point, and as the outline of its building */
+function withoutTwins(places: Place[]): Place[] {
+  const kept: Place[] = [];
+  const plain = (name?: string) => (!name || name === 'Mosque' ? '' : name.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, ''));
+  const isSame = (a?: string, b?: string) => plain(a) !== '' && plain(a) === plain(b);
+  // Those with a name first, so that the one without it is left out
+  for (const p of [...places].sort((a, b) => Number(!plain(a.name)) - Number(!plain(b.name)))) {
+    // Two mosques never stand within 20 m of each other, but one is often written in two ways
+    const twin = kept.find(k => k.id === p.id || metresBetween(k, p) < (!plain(p.name) ? 40 : isSame(k.name, p.name) || isSame(k.nameBn, p.nameBn) ? 80 : 20));
+    if (twin) twin.nameBn ??= p.nameBn;
+    else kept.push(p);
   }
-  return items;
+  return kept;
 }
 
-function dedupeAndSort(items: MosqueItem[]): MosqueItem[] {
-  const seen = new Set<string>();
-  const unique: MosqueItem[] = [];
-  for (const m of items) {
-    const key = `${m.lat.toFixed(3)}_${m.lng.toFixed(3)}_${m.name.toLowerCase().slice(0, 12)}`;
-    const coordKey = `${m.lat.toFixed(4)}_${m.lng.toFixed(4)}`;
-    if (seen.has(coordKey) || seen.has(key)) continue;
-    seen.add(coordKey);
-    seen.add(key);
-    unique.push(m);
-  }
-  unique.sort((a, b) => a.distanceKm - b.distanceKm);
-  return unique;
-}
+/* ------------------------------------------------------------ the saved circle */
 
-function withEstimatedWalk(m: MosqueItem): MosqueItem {
-  const km = m.distanceKm * ROAD_FACTOR;
-  return {
-    ...m,
-    walkingDistanceKm: km,
-    walkingMinutes: Math.max(1, Math.round((km / WALK_KMH) * 60)),
-    isEstimatedWalk: true
-  };
-}
-
-/** One OSRM "table" request (foot profile) for every mosque in the shortlist. */
-async function addWalkingDistances(lat: number, lng: number, mosques: MosqueItem[]): Promise<MosqueItem[]> {
-  if (mosques.length === 0) return mosques;
-  try {
-    const coords = [`${lng.toFixed(6)},${lat.toFixed(6)}`, ...mosques.map(m => `${m.lng.toFixed(6)},${m.lat.toFixed(6)}`)].join(';');
-    const data = (await fetchJsonWithTimeout(
-      `https://routing.openstreetmap.de/routed-foot/table/v1/driving/${coords}?sources=0&annotations=distance,duration`,
-      {},
-      6000
-    )) as { code?: string; distances?: Array<Array<number | null>> };
-    const row = data.code === 'Ok' ? data.distances?.[0] : undefined;
-    if (!row) return mosques.map(withEstimatedWalk);
-    return mosques.map((m, i) => {
-      const meters = row[i + 1];
-      if (typeof meters !== 'number' || meters <= 0) return withEstimatedWalk(m);
-      const km = meters / 1000;
-      return {
-        ...m,
-        walkingDistanceKm: km,
-        walkingMinutes: Math.max(1, Math.round((km / WALK_KMH) * 60)),
-        isEstimatedWalk: false
-      };
-    });
-  } catch {
-    return mosques.map(withEstimatedWalk);
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Cache + public API
-// ---------------------------------------------------------------------------
-
-const CACHE_PREFIX = 'noor_mosques_v6_';
-const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
-const MAX_CACHE_ENTRIES = 12;
-
-interface CacheEntry {
+interface Circle {
   ts: number;
-  mosques: MosqueItem[];
+  lat: number;
+  lng: number;
+  /** Every mosque within this many metres is in the list */
+  radius: number;
+  places: Place[];
 }
 
-function readCache(key: string): CacheEntry | null {
+const CIRCLE_KEY = 'noor_mosques_v7';
+const FRESH_MS = 24 * 60 * 60 * 1000;
+const RADII = [1500, 5000, 20000];
+
+function savedCircle(): Circle | null {
   try {
-    const raw = localStorage.getItem(key);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as CacheEntry;
-    return Array.isArray(parsed.mosques) && parsed.mosques.length > 0 ? parsed : null;
+    const circle = JSON.parse(localStorage.getItem(CIRCLE_KEY) ?? 'null') as Circle | null;
+    return circle && Array.isArray(circle.places) && Number.isFinite(circle.radius) ? circle : null;
   } catch {
     return null;
   }
 }
 
-function writeCache(key: string, mosques: MosqueItem[]) {
+function saveCircle(circle: Circle) {
   try {
-    localStorage.setItem(key, JSON.stringify({ ts: Date.now(), mosques }));
-    // keep only the newest few locations
-    const keys: Array<{ k: string; ts: number }> = [];
-    for (let i = 0; i < localStorage.length; i++) {
-      const k = localStorage.key(i);
-      if (!k) continue;
-      if (k.startsWith('noor_mosques_') && !k.startsWith(CACHE_PREFIX)) {
-        keys.push({ k, ts: 0 }); // older cache versions
-      } else if (k.startsWith(CACHE_PREFIX)) {
-        keys.push({ k, ts: readCache(k)?.ts ?? 0 });
-      }
+    for (const key of Object.keys(localStorage)) if (/^noor_(mosques_v[1-6]_|area_v1_)/.test(key)) localStorage.removeItem(key);
+    localStorage.setItem(CIRCLE_KEY, JSON.stringify(circle));
+  } catch { /* it is only fetched again */ }
+}
+
+/** The nearest ones in the circle, measured from here */
+const nearestIn = ({ places }: Circle, here: { lat: number; lng: number }, limit: number): MosqueItem[] =>
+  places
+    .map(p => {
+      const distanceKm = metresBetween(here, p) / 1000;
+      return { ...p, distanceKm, walkingMinutes: Math.max(1, Math.round(((distanceKm * ROAD_FACTOR) / WALK_KMH) * 60)), isEstimatedWalk: true };
+    })
+    .sort((a, b) => a.distanceKm - b.distanceKm)
+    .slice(0, limit);
+
+/** Whether the list is surely the nearest ones: nothing outside the circle can be nearer than the last of them */
+function holds(circle: Circle, here: { lat: number; lng: number }, limit: number): boolean {
+  const last = nearestIn(circle, here, limit)[limit - 1];
+  return !!last && metresBetween(circle, here) + last.distanceKm * 1000 <= circle.radius;
+}
+
+let loading: { lat: number; lng: number; circle: Promise<Circle> } | null = null;
+
+async function loadCircle(here: { lat: number; lng: number }, limit: number): Promise<Circle> {
+  let circle: Circle | null = null;
+  const stop = new AbortController();
+  for (const radius of RADII) {
+    try {
+      circle = { ts: Date.now(), ...here, radius, places: withoutTwins(await fetchFromOverpass(here.lat, here.lng, radius, stop.signal)) };
+    } catch (e) {
+      // A smaller circle that did arrive is still true
+      if (circle?.places.length) break;
+      throw e;
     }
-    keys.sort((a, b) => b.ts - a.ts);
-    keys.slice(MAX_CACHE_ENTRIES).forEach(({ k }) => localStorage.removeItem(k));
-    keys.filter(({ k }) => !k.startsWith(CACHE_PREFIX)).forEach(({ k }) => localStorage.removeItem(k));
-  } catch {
-    // ignore quota errors
+    if (holds(circle, here, limit)) break;
   }
+  if (circle!.places.length) saveCircle(circle!);
+  return circle!;
 }
 
-const PHOTON_HEDGE_MS = 2500;
-
-function sortByWalk(list: MosqueItem[]): MosqueItem[] {
-  return [...list].sort((a, b) => (a.walkingDistanceKm ?? a.distanceKm) - (b.walkingDistanceKm ?? b.distanceKm));
+export interface NearbyMosques {
+  mosques: MosqueItem[];
+  /** 'saved' = no internet, an earlier list; 'partial' = the main service did not answer, so some may be missing */
+  from: 'map' | 'saved' | 'partial';
 }
 
-/** Overpass (all servers in parallel), with Photon joining the race if Overpass is slow. */
-async function findMosques(lat: number, lng: number, limit: number): Promise<MosqueItem[]> {
-  const abort = new AbortController();
-  let hedge = 0;
+export async function fetchNearbyMosques({ lat, lng }: Pick<GpsPosition, 'lat' | 'lng'>, limit: number, force = false): Promise<NearbyMosques> {
+  const here = { lat, lng };
+  const saved = savedCircle();
+  if (!force && saved && Date.now() - saved.ts < FRESH_MS && holds(saved, here, limit)) return { mosques: nearestIn(saved, here, limit), from: 'map' };
   try {
-    const overpass = (async () => {
-      let found = dedupeAndSort(await fetchFromOverpass(lat, lng, 2000, abort.signal));
-      if (found.length < limit) {
-        // Sparse area: widen the circle (still a single, parallel request)
-        found = dedupeAndSort(await fetchFromOverpass(lat, lng, 5000, abort.signal));
-      }
-      return found;
-    })();
-    const photon = new Promise<MosqueItem[]>((resolve, reject) => {
-      const go = () => {
-        fetchFromPhoton(lat, lng, abort.signal)
-          .then(items => {
-            const list = dedupeAndSort(items);
-            if (list.length > 0) resolve(list);
-            else reject(new Error('Photon found nothing'));
-          })
-          .catch(reject);
+    // The Today page and the Mosques page ask at the same time for the same place
+    if (!loading || metresBetween(loading, here) > 30) {
+      const mine = { ...here, circle: loadCircle(here, limit) };
+      loading = mine;
+      const done = () => {
+        if (loading === mine) loading = null;
       };
-      hedge = window.setTimeout(go, PHOTON_HEDGE_MS);
-      // Overpass failed outright: don't wait for the hedge timer
-      overpass.catch(() => {
-        window.clearTimeout(hedge);
-        go();
-      });
-    });
-    return await Promise.any([overpass, photon]);
-  } finally {
-    window.clearTimeout(hedge);
-    abort.abort();
-  }
-}
-
-interface NetworkResult {
-  quick: MosqueItem[];
-  refined: Promise<MosqueItem[]>;
-}
-
-const inFlight = new Map<string, Promise<NetworkResult>>();
-
-async function loadFromNetwork(lat: number, lng: number, limit: number, cacheKey: string): Promise<NetworkResult> {
-  const found = await findMosques(lat, lng, limit);
-  const shortlist = found.slice(0, Math.max(limit * 2, 8));
-  const quick = sortByWalk(shortlist.map(withEstimatedWalk)).slice(0, limit);
-  if (quick.length > 0) writeCache(cacheKey, quick);
-  const refined = addWalkingDistances(lat, lng, shortlist).then(list => {
-    const out = sortByWalk(list).slice(0, limit);
-    if (out.length > 0 && out.some(m => !m.isEstimatedWalk)) writeCache(cacheKey, out);
-    return out;
-  });
-  return { quick, refined };
-}
-
-export interface MosqueFetchOptions {
-  force?: boolean;
-  /** Wait for the real walking distances, so the list never changes order after it is shown. */
-  settled?: boolean;
-  /** Called later with a better list: real walking distances, or a background refresh of an old cache. */
-  onUpdate?: (mosques: MosqueItem[]) => void;
-}
-
-function startRequest(lat: number, lng: number, limit: number, cacheKey: string): Promise<NetworkResult> {
-  let request = inFlight.get(cacheKey);
-  if (!request) {
-    request = loadFromNetwork(lat, lng, limit, cacheKey).finally(() => inFlight.delete(cacheKey));
-    inFlight.set(cacheKey, request);
-  }
-  return request;
-}
-
-export async function fetchNearbyMosques(
-  lat: number,
-  lng: number,
-  limit: number = 5,
-  options: MosqueFetchOptions = {}
-): Promise<{ mosques: MosqueItem[]; fromCache: boolean }> {
-  // ~110 m grid: moving a few steps reuses the same result
-  const cacheKey = `${CACHE_PREFIX}${lat.toFixed(3)}_${lng.toFixed(3)}_${limit}`;
-  const cached = readCache(cacheKey);
-  const { onUpdate } = options;
-
-  if (!options.force && cached) {
-    const fresh = Date.now() - cached.ts < CACHE_TTL_MS;
-    const unrefined = cached.mosques.some(m => m.isEstimatedWalk);
-    if (!fresh) {
-      // Show what we have now, refresh it quietly
-      startRequest(lat, lng, limit, cacheKey)
-        .then(r => {
-          onUpdate?.(r.quick);
-          return r.refined;
-        })
-        .then(list => onUpdate?.(list))
-        .catch(() => undefined);
-    } else if (unrefined && options.settled) {
-      const list = await addWalkingDistances(lat, lng, cached.mosques);
-      if (list.some(m => !m.isEstimatedWalk)) {
-        const out = sortByWalk(list).slice(0, limit);
-        writeCache(cacheKey, out);
-        return { mosques: out, fromCache: false };
-      }
-    } else if (unrefined && onUpdate) {
-      // Walking routes failed last time: retry just that step
-      addWalkingDistances(lat, lng, cached.mosques)
-        .then(list => {
-          if (!list.some(m => !m.isEstimatedWalk)) return;
-          const out = sortByWalk(list).slice(0, limit);
-          writeCache(cacheKey, out);
-          onUpdate(out);
-        })
-        .catch(() => undefined);
+      mine.circle.then(done, done);
     }
-    return { mosques: cached.mosques.slice(0, limit), fromCache: false };
-  }
-
+    return { mosques: nearestIn(await loading.circle, here, limit), from: 'map' };
+  } catch { /* the saved list, or the other service */ }
+  if (saved && holds(saved, here, limit)) return { mosques: nearestIn(saved, here, limit), from: 'saved' };
   try {
-    const result = await startRequest(lat, lng, limit, cacheKey);
-    if (result.quick.length > 0) {
-      if (options.settled) return { mosques: await result.refined, fromCache: false };
-      result.refined.then(list => onUpdate?.(list)).catch(() => undefined);
-      return { mosques: result.quick, fromCache: false };
-    }
-  } catch {
-    // fall through to stale cache
-  }
-
-  if (cached) {
-    return { mosques: cached.mosques.slice(0, limit), fromCache: true };
-  }
+    const places = withoutTwins(await fetchFromPhoton(lat, lng));
+    if (places.length) return { mosques: nearestIn({ ts: 0, ...here, radius: 0, places }, here, limit), from: 'partial' };
+  } catch { /* no internet */ }
   throw new Error(t('Could not load nearby mosques. Check your internet connection or open Google Maps below.'));
 }
 
-const GEOCODE_PREFIX = 'noor_area_v1_';
-
-export async function reverseGeocodeArea(lat: number, lng: number): Promise<string | null> {
-  const key = `${GEOCODE_PREFIX}${isBangla() ? 'bn_' : ''}${lat.toFixed(3)}_${lng.toFixed(3)}`;
+/** The same list with walking times along the streets, where the map knows a sensible way */
+export async function addWalkingTimes({ lat, lng }: Pick<GpsPosition, 'lat' | 'lng'>, mosques: MosqueItem[]): Promise<MosqueItem[]> {
+  if (mosques.length === 0) return mosques;
   try {
-    const hit = localStorage.getItem(key);
-    if (hit) return hit;
-  } catch {
-    // ignore
-  }
-  try {
-    const data = (await fetchJsonWithTimeout(
-      `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=14&addressdetails=1&accept-language=${getLang()}`,
-      {},
-      5000
-    )) as {
-      address?: Record<string, string>;
+    const points = [{ lat, lng }, ...mosques].map(p => `${p.lng.toFixed(6)},${p.lat.toFixed(6)}`).join(';');
+    const data = (await fetchJsonWithTimeout(`https://routing.openstreetmap.de/routed-foot/table/v1/driving/${points}?sources=0&annotations=distance`, {}, 6000)) as {
+      code?: string;
+      distances?: Array<Array<number | null>>;
     };
-    const a = data?.address;
+    const row = data.code === 'Ok' ? data.distances?.[0] : undefined;
+    return mosques.map((m, i) => {
+      const metres = row?.[i + 1];
+      const straight = m.distanceKm * 1000;
+      // Small lanes are missing on the map: then the "way" is a long detour, or begins at another street
+      if (typeof metres !== 'number' || metres < straight * 0.9 || metres > straight * 2.5 + 150) return m;
+      return { ...m, walkingMinutes: Math.max(1, Math.round((metres / 1000 / WALK_KMH) * 60)), isEstimatedWalk: false };
+    });
+  } catch {
+    return mosques;
+  }
+}
+
+/* ------------------------------------------------------------ the name of a place */
+
+const NAME_KEY = 'noor_place_v2';
+
+/**
+ * What people call the place: "Kazipara, Dhaka". The map is asked about the very spot (zoom 18): asked about an area,
+ * it answers with the one whose middle is nearest, which is often the next one.
+ */
+export async function reverseGeocodeArea({ lat, lng, accuracy }: GpsPosition): Promise<string | null> {
+  const lang = getLang();
+  // A rough position only tells the town
+  const isRough = accuracy > 300;
+  try {
+    const last = JSON.parse(localStorage.getItem(NAME_KEY) ?? 'null') as { lat: number; lng: number; lang: string; isRough: boolean; name: string } | null;
+    if (last && last.lang === lang && last.isRough === isRough && metresBetween(last, { lat, lng }) < 40) return last.name;
+  } catch { /* asked again */ }
+  try {
+    const { address: a } = (await fetchJsonWithTimeout(
+      `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=${isRough ? 10 : 18}&addressdetails=1&accept-language=${lang}`,
+      {},
+      8000
+    )) as { address?: Record<string, string> };
     if (!a) return null;
-    const area = a.suburb || a.neighbourhood || a.quarter || a.city_district || a.town || a.village;
-    const city = a.city || a.state_district || a.state;
-    const label = area && city && area !== city ? `${area}, ${city}` : area || city || null;
-    if (label) {
-      try {
-        localStorage.setItem(key, label);
-      } catch {
-        // ignore
-      }
+    const area = isRough ? undefined : a.suburb || a.quarter || a.neighbourhood || a.residential || a.village || a.hamlet || a.city_district || a.town;
+    const city = a.city || a.town || a.municipality || a.county || a.state_district || a.state;
+    const name = area && city && area !== city ? `${area}, ${city}` : area || city || null;
+    if (name) {
+      try { localStorage.setItem(NAME_KEY, JSON.stringify({ lat, lng, lang, isRough, name })); } catch { /* asked again */ }
     }
-    return label;
+    return name;
   } catch {
     return null;
   }
+}
+
+/**
+ * A village, area or road in Bangladesh by name, for who cannot or does not want to use GPS.
+ * Only after a tap on "search": this free service does not allow searching with every letter.
+ */
+export async function searchPlaces(text: string): Promise<CityLocation[]> {
+  const places = (await fetchJsonWithTimeout(
+    `https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=bd&layer=address,poi&limit=10&addressdetails=1&accept-language=${getLang()}&q=${encodeURIComponent(text)}`,
+    {},
+    10_000
+  )) as Array<{ lat?: string; lon?: string; name?: string; address?: Record<string, string> }>;
+  const found = new Map<string, CityLocation>();
+  for (const { lat, lon, name, address: a = {} } of places) {
+    const [latN, lngN] = [Number(lat), Number(lon)];
+    if (!lat || !lon || !Number.isFinite(latN) || !Number.isFinite(lngN)) continue;
+    const parts = [name || a.road, a.suburb || a.quarter || a.village || a.town, a.city || a.municipality || a.county, a.state_district?.replace(/ (District|জেলা)$/, '')];
+    const full = [...new Set(parts.filter((x): x is string => !!x))].slice(0, 3).join(', ');
+    if (full && !found.has(full)) found.set(full, { name: full, country: 'Bangladesh', lat: Number(latN.toFixed(5)), lng: Number(lngN.toFixed(5)), timeZone: 'Asia/Dhaka', isSpot: true });
+  }
+  return [...found.values()].slice(0, 6);
 }

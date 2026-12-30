@@ -32,16 +32,13 @@ interface TodayScreenProps {
   isAhead: (id: SalahId) => boolean;
   tasbih: Tasbih;
   settings: AppSettings;
-  gpsStatus: 'idle' | 'locating' | 'ready' | 'error';
-  gpsError: string | null;
-  gpsPosition: GpsPosition | null;
+  isLocating: boolean;
+  /** Where the mosques are measured from */
+  mosquePlace: GpsPosition | null;
   alertPermission: AlertPermission | null;
-  alertsLate: boolean;
-  onAllowExact: () => void;
   prayers: PrayerItem[];
   now: Date;
   onToggleAlert: (prayerId: AlertId) => void;
-  onAllowAlerts: () => void;
   onOpenSettings: () => void;
   onOpenTasbih: () => void;
   onOpenTracker: () => void;
@@ -52,7 +49,8 @@ interface TodayScreenProps {
   onOpenShop: () => void;
   onPrayerTime: () => void;
   onOpenLocationModal: () => void;
-  onRetryGps: () => void;
+  onUseLocation: () => void;
+  onFindMosques: () => void;
 }
 
 export function TodayScreen({
@@ -60,16 +58,12 @@ export function TodayScreen({
   isAhead,
   tasbih,
   settings,
-  gpsStatus,
-  gpsError,
-  gpsPosition,
+  isLocating,
+  mosquePlace,
   alertPermission,
-  alertsLate,
-  onAllowExact,
   prayers,
   now,
   onToggleAlert,
-  onAllowAlerts,
   onOpenSettings,
   onOpenTasbih,
   onOpenTracker,
@@ -80,7 +74,8 @@ export function TodayScreen({
   onOpenShop,
   onPrayerTime,
   onOpenLocationModal,
-  onRetryGps
+  onUseLocation,
+  onFindMosques
 }: TodayScreenProps) {
   const dayIndex = Math.floor(now.getTime() / (1000 * 60 * 60 * 24));
   const verse = DAILY_VERSES[dayIndex % DAILY_VERSES.length];
@@ -115,10 +110,9 @@ export function TodayScreen({
           <NowCard settings={settings} prayers={prayers} onPrayerTime={onPrayerTime} />
         ) : (
           <LocationSetup
-            gpsStatus={gpsStatus}
-            onUseGps={onRetryGps}
-            onChooseCity={onOpenLocationModal}
-            reason={t('Prayer times are different in every place. Noor uses your location to work out yours, and to find mosques near you.')}
+            isLocating={isLocating}
+            onStart={onUseLocation}
+            what={t('Your prayer times appear here once Noor knows where you are.')}
           />
         )}
       </div>
@@ -129,10 +123,7 @@ export function TodayScreen({
             settings={settings}
             prayers={prayers}
             alertPermission={alertPermission}
-            alertsLate={alertsLate}
-            onAllowExact={onAllowExact}
             onToggleAlert={onToggleAlert}
-            onAllowAlerts={onAllowAlerts}
             onOpenSettings={onOpenSettings}
           />
         )}
@@ -170,13 +161,7 @@ export function TodayScreen({
       </div>
 
       {located && (
-        <NearbyMosques
-          gpsStatus={gpsStatus}
-          gpsError={gpsError}
-          gpsPosition={gpsPosition}
-          onRetryGps={onRetryGps}
-          onOpenMosques={onOpenMosques}
-        />
+        <NearbyMosques place={mosquePlace} isLocating={isLocating} onFind={onFindMosques} onOpenMosques={onOpenMosques} />
       )}
 
       {/* Products from the Barakah store */}

@@ -86,6 +86,21 @@ export function Revise({ span, onClose, onToast }: { span: Span; onClose: () => 
     }
     stop();
   };
+  /** One word by the reciter */
+  const hearOne = async (index: number) => {
+    stop();
+    const k = starts.findLastIndex(s => s <= index);
+    const { times, numberInSurah, words } = ayahs[k];
+    const i = index - starts[k];
+    setLit(index);
+    const how = await playVoice(getAyahAudioUrl(surah, numberInSurah, HIFZ_RECITER), {
+      rate: rateNow(),
+      from: times.length ? Math.max(0, times[i] - 40) : 0,
+      to: times.length && i < words.length - 1 ? times[i + 1] + 20 : undefined
+    });
+    setLit(-1);
+    if (how === 'failed') onToast(t('The recitation could not be loaded. Check your internet connection.'));
+  };
   const answer = (rating: Rating) => {
     stop();
     rate(span, rating, missed);
@@ -127,9 +142,8 @@ export function Revise({ span, onClose, onToast }: { span: Span; onClose: () => 
     <Focus title={title} sub={sub} onClose={onClose} dock={dock}>
       <div className="hz-say">
         <h2>{isEnd ? t('Did you miss a word?') : t('Recite from memory')}</h2>
-        <p>{isEnd ? t('Tap the words you missed.') : hasWeak ? t('Say the next word, then show it. Underlined words were hard last time.') : t('Say the next word, then show it to check.')}</p>
+        <p>{isEnd ? voice ? t('Tap a word to mark it, or to take its mark away.') : t('Tap the words you missed.') : hasWeak ? t('Say the next word, then show it. Underlined words were hard last time.') : t('Say the next word, then show it to check.')}</p>
       </div>
-      {isEnd && <CheckResult recitation={recitation} />}
       <div className="hz-group">
         {ayahs.map((item, k) => (
           <div key={item.numberInSurah} ref={seen >= starts[k] && seen < starts[k + 1] ? now : undefined} className="hz-line">
@@ -151,6 +165,7 @@ export function Revise({ span, onClose, onToast }: { span: Span; onClose: () => 
             />
           </div>
         ))}
+        {isEnd && <CheckResult recitation={recitation} words={ayahs.flatMap(a => a.words)} onHear={i => void hearOne(i)} onQuiet={stop} />}
       </div>
     </Focus>
   );

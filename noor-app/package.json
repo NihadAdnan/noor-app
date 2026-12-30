@@ -9,6 +9,7 @@
     "library": "node scripts/build-hadith.mjs && node --no-warnings scripts/build-search.mjs && node scripts/build-tafsir.mjs",
     "lint": "oxlint",
     "check-texts": "node --no-warnings scripts/check-texts.mjs",
+    "check-times": "node --no-warnings scripts/check-times.mjs",
     "preview": "vite preview"
   },
   "dependencies": {
