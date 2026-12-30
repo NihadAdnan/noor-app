@@ -172,6 +172,12 @@ the Cloudflare login, the local test database of the store, and the browser test
 4. Commit and push to `main`, then:
    `gh release create v2.7-test Noor-2.7-test.apk --prerelease --target main --title "Noor 2.7 (test build)" --notes-file notes.md`
 
+### The web version (for iPhones)
+
+https://nihadadnan.github.io/noor-app/ is the branch `gh-pages`: version 2.6, built without `VITE_TEST_TOOLS`. On an iPhone: open it in Safari,
+Share, "Add to Home Screen". It does not update by itself: run `npm run build`, replace all files of that branch with `dist/` (keep
+`.nojekyll`) and push. It has no reminders while closed, no widgets, and needs internet to open. **Not tested on a real iPhone.**
+
 ## The library on Cloudflare
 
 - Address: https://noor-app-library.pages.dev (Cloudflare Pages project `noor-app-library`, free plan, 16,111 files; the limit is 20,000).
