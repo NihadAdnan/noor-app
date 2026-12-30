@@ -2,13 +2,25 @@
 
 Last updated: 30 December 2026, at version 2.8.
 
+## Continue from here
+
+- 2.8 is finished, tested on the laptop, pushed and published. No work is half done.
+- **Open question to the owner:** update the web version for iPhones from 2.6 to 2.8? Asked, not answered yet. Do it only after a yes
+  (steps under "The web version").
+- **Waiting for the owner:** the test on a real phone, and a hafiz or qari who reads the transliteration.
+- The APK size was discussed: 14.6 MB "is fine for now". If it must be smaller: the engine of the recitation checker (4.5 MB,
+  `ort-wasm-simd-threaded`) could be downloaded together with its models, and the alert sounds are in the APK twice (about 0.5 MB).
+- What the owner corrected in 2.8, true for every page: show **one** language, the one chosen in the app, with a switch where another one is
+  useful; do not mix languages in labels that stand together; and give a reason beside anything a reader may not understand.
+
 ## Where things stand
 
 - **Version 2.8 (Android version code 21) is on `main` and published as the pre-release `v2.8-test`** (APK 14.6 MB):
   https://github.com/NihadAdnan/noor-app/releases/tag/v2.8-test
   The web version for iPhones is still 2.6.
   The APK was built on a computer without Noor's signing key, so it is a separate app, "Noor Test" (`com.noor.companion.test`), made with
-  `./gradlew clean assembleDebug -PsideBySide`. The last APK that updates the real app is 2.4.
+  `./gradlew clean assembleDebug -PsideBySide`. The last APK that updates the real app is 2.4. The test APKs 2.6, 2.7 and 2.8 have the same key
+  (SHA-256 `e4b95533…92b57539`), so they update each other. An APK built on another computer does not update them.
 - **2.0:** midnight blue and gold design on every page.
 - **2.1:** tafsir (Bangla and English, short or detailed, with Listen), hadiths and tafsir moved out of the app to
   Cloudflare, offline saving, 20 fixes from a full review, About page. The APK went from 37 MB to 9 MB.
@@ -73,7 +85,7 @@ Last updated: 30 December 2026, at version 2.8.
 In `noor-app/`:
 
 - `npm run check-texts`: Quran (number of ayahs and a fingerprint of the Arabic), duas, reminders, daily texts, names and the keys of
-  the hadith corrections. **Run it before every release.** If it fails, a sacred text was changed: find out why, never just update it.
+  the hadith corrections. **Run it before every release.** Without `library/v1` it skips the hadiths and says so. If it fails, a sacred text was changed: find out why, never just update it.
 - `npm run check-sounds`: the Quran in Bangla and English letters, against two independent works (it downloads them). Run it after any
   change in `src/lib/transliterate.ts`; only when it passes may the fingerprints `SPELLED` in `check-texts.mjs` be renewed.
 - `npm run check-times`: the times of all 64 districts against the official timetable of Ramadan 1448.
@@ -195,13 +207,18 @@ It is not perfect and does not judge tajweed; the page says so. The vowels could
 6. Create `noor-app/android/local.properties` with `sdk.dir=` and the path of the Android SDK.
 7. Run `npm run dev` in both folders: app at http://localhost:5173, store at http://localhost:3000.
 
+The computer used for 2.6 to 2.8 has no signing key, no Cloudflare login and no `library/v1`. Its Node, JDK and Android SDK are in the
+folder `android-build` of the Windows user, with `build-apk.sh` (runs Gradle with the right JDK) and `phone-preview/server.mjs` (shows
+the running app in a phone frame at http://localhost:5180). They are not in git; the browser's own phone view does the same.
+
 Only on the first computer: the design skills for Claude (Anthropic's frontend-design, Vercel's web-design-guidelines, Impeccable),
 the Cloudflare login, the local test database of the store, and the browser test scripts. None of them is needed to continue.
 
 ## Publishing a version
 
 1. Raise `versionCode` and `versionName` in `noor-app/android/app/build.gradle`, and `APP_VERSION` in `noor-app/src/lib/appInfo.ts`.
-2. In `noor-app/` (Git Bash): `VITE_TEST_TOOLS=1 npm run build && npx cap sync android`, then in `android/`: `./gradlew clean assembleDebug`
+2. In `noor-app/` (Git Bash): `VITE_TEST_TOOLS=1 npm run build && npx cap sync android`, then in `android/`: `./gradlew clean assembleDebug`.
+   **Without Noor's signing key** (see "Setting up another computer", step 3) add `-PsideBySide`: it makes the separate app "Noor Test"
    (without `clean` the APK keeps old files and grows).
    The library address comes from `.env.production`.
 3. Run the checks under "How to test". Check the version and signature of the APK, and that it contains the new build.
