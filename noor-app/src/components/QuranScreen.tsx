@@ -143,13 +143,13 @@ export function QuranScreen({
         >
           <div className="hero-content row-between">
             <div>
-              <div style={{ fontSize: 12, opacity: 0.82 }}>{lastRead ? t('Continue Reading') : t('Start Reading')}</div>
-              <div style={{ fontSize: 20, fontWeight: 700, marginTop: 2 }}>{surahName(lastReadMeta)}</div>
-              <div style={{ fontSize: 13, opacity: 0.88, marginTop: 2 }}>
+              <div style={{ fontSize: 'calc(12px * var(--type))', opacity: 0.82 }}>{lastRead ? t('Continue Reading') : t('Start Reading')}</div>
+              <div style={{ fontSize: 'calc(20px * var(--type))', fontWeight: 700, marginTop: 2 }}>{surahName(lastReadMeta)}</div>
+              <div style={{ fontSize: 'calc(13px * var(--type))', opacity: 0.88, marginTop: 2 }}>
                 {lastAyah > 1 ? t('Ayah {ayah} of {count}', { ayah: lastAyah, count: lastReadMeta.numberOfAyahs }) : `${surahMeaning(lastReadMeta)} • ${t('{count} ayahs', { count: lastReadMeta.numberOfAyahs })}`}
               </div>
             </div>
-            <div className="font-arabic" style={{ fontSize: 28 }}>{lastReadMeta.name.replace('سُورَةُ ', '')}</div>
+            <div className="font-arabic" style={{ fontSize: 'calc(28px * var(--type))' }}>{lastReadMeta.name.replace('سُورَةُ ', '')}</div>
           </div>
         </button>
       )}
@@ -209,7 +209,6 @@ export function QuranScreen({
                 className="card row-between"
                 style={{ padding: '14px 16px', cursor: 'pointer', width: '100%', textAlign: 'left', color: 'var(--text)' }}
                 onClick={() => openSurah(s.number)}
-                aria-label={`${t('Surah {number}, {name}, {meaning}, {count} ayahs', { number: s.number, name: surahName(s), meaning: surahMeaning(s), count: s.numberOfAyahs })}${isBm ? `, ${t('Saved')}` : ''}`}
               >
                 <div className="row" style={{ gap: 12, minWidth: 0 }}>
                   <div
@@ -223,7 +222,7 @@ export function QuranScreen({
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
-                      fontSize: 13,
+                      fontSize: 'calc(13px * var(--type))',
                       fontWeight: 700,
                       flexShrink: 0
                     }}
@@ -232,15 +231,15 @@ export function QuranScreen({
                   </div>
                   <div style={{ minWidth: 0 }}>
                     <div className="row" style={{ gap: 6 }}>
-                      <span className="fw-600" style={{ fontSize: 14 }}>{surahName(s)}</span>
-                      {isBm && <BookmarkCheck size={14} color="var(--gold)" />}
+                      <span className="fw-600" style={{ fontSize: 'calc(14px * var(--type))' }}>{surahName(s)}</span>
+                      {isBm && <><BookmarkCheck size={14} color="var(--gold)" aria-hidden="true" /><span className="sr-only">({t('Saved')})</span></>}
                     </div>
                     <div className="text-xs muted">
                       {surahMeaning(s)} • {t('{count} ayahs', { count: s.numberOfAyahs })}
                     </div>
                   </div>
                 </div>
-                <div className="font-arabic" style={{ fontSize: 19, color: 'var(--text-muted)', flexShrink: 0, lineHeight: 1.4 }}>
+                <div className="font-arabic" lang="ar" dir="rtl" style={{ fontSize: 'calc(19px * var(--type))', color: 'var(--text-muted)', flexShrink: 0, lineHeight: 1.4 }}>
                   {s.name.replace('سُورَةُ ', '')}
                 </div>
               </button>

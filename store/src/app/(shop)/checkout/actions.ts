@@ -3,9 +3,11 @@
 import { z } from "zod";
 import { districts } from "@/lib/config";
 import { normalizeBdPhone } from "@/lib/format";
+import { getT } from "@/lib/i18n-server";
 import { issueOtp, verifyOtp } from "@/lib/otp";
-import { CheckoutError, createOrder, deliveryFee, findCoupon, notifyPlaced, priceCart } from "@/lib/orders";
+import { CheckoutError, createOrder, deliveryFee, findCoupon, notifyPlaced, priceCart, tooManyWaiting } from "@/lib/orders";
 import { startPayment } from "@/lib/payments";
+import { onlinePaymentWorks, smsWorks } from "@/lib/services";
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { PAYMENT_METHODS } from "@/db/schema";
@@ -21,14 +23,14 @@ const linesSchema = z.array(lineSchema).max(50);
 
 export async function sendCode(phoneInput: string) {
   const phone = normalizeBdPhone(phoneInput);
-  if (!phone) return { ok: false as const, error: "Enter a valid Bangladeshi mobile number, like 01712345678." };
+  if (!phone) return { ok: false as const, error: (await getT()).t("Enter a valid Bangladeshi mobile number, like 01712345678.") };
   return issueOtp(phone);
 }
 
 /** Server-side prices for the summary, so the customer always sees the real total. */
 export async function quote(input: { lines: unknown; district: string; coupon?: string }) {
   const parsed = linesSchema.safeParse(input.lines);
-  if (!parsed.success) return { ok: false as const, error: "Your cart could not be read. Please refresh." };
+  if (!parsed.success) return { ok: false as const, error: (await getT()).t("Your cart could not be read. Please refresh.") };
   const { lines, subtotal, problems } = await priceCart(parsed.data);
   const c = await findCoupon(input.coupon, subtotal);
   const fee = deliveryFee(input.district, subtotal);
@@ -60,10 +62,14 @@ const orderSchema = z.object({
 });
 
 export async function placeOrder(input: z.input<typeof orderSchema>) {
+  const { t, tr } = await getT();
   const parsed = orderSchema.safeParse(input);
-  if (!parsed.success) return { ok: false as const, error: parsed.error.issues[0].message };
+  if (!parsed.success) return { ok: false as const, error: tr(parsed.error.issues[0].message) };
   const d = parsed.data;
-  if (!districts[d.district].includes(d.area)) return { ok: false as const, error: "Please choose an area." };
+  if (!districts[d.district].includes(d.area)) return { ok: false as const, error: t("Please choose an area.") };
+  if (d.paymentMethod !== "cod" && !onlinePaymentWorks()) {
+    return { ok: false as const, error: t("This way of paying is not available right now. Please choose cash on delivery.") };
+  }
 
   const me = await currentCustomer();
   let phone: string;
@@ -73,20 +79,32 @@ export async function placeOrder(input: z.input<typeof orderSchema>) {
     customerId = me.id;
   } else {
     const p = normalizeBdPhone(d.phone);
-    if (!p) return { ok: false as const, error: "Enter a valid Bangladeshi mobile number." };
+    if (!p) return { ok: false as const, error: t("Enter a valid Bangladeshi mobile number, like 01712345678.") };
+    phone = p;
+    if (!smsWorks()) {
+      // Nobody can prove a number without SMS: the order waits for a call and is not linked to any account
+      if (await tooManyWaiting(p)) {
+        return {
+          ok: false as const,
+          error: t("You already have orders waiting for our call. Please wait until we have called you."),
+        };
+      }
+      customerId = null;
+    } else {
     if (!/^\d{4}$/.test(d.code ?? "")) {
-      return { ok: false as const, error: "Enter the 4-digit code we sent you.", field: "code" as const };
+      return { ok: false as const, error: t("Enter the 4-digit code we sent you."), field: "code" as const };
     }
     const otp = await verifyOtp(p, d.code!);
     if (!otp.ok) return { ok: false as const, error: otp.error, field: "code" as const };
-    phone = p;
     // A verified number that already has an account: show this order there too.
     customerId = (await findCustomerByPhone(p))?.id ?? null;
+    }
   }
 
   try {
     const order = await createOrder({
       customerId,
+      phoneChecked: !!me || smsWorks(),
       name: d.name,
       phone,
       email: d.email || undefined,
@@ -110,6 +128,6 @@ export async function placeOrder(input: z.input<typeof orderSchema>) {
   } catch (e) {
     if (e instanceof CheckoutError) return { ok: false as const, error: e.message };
     console.error(e);
-    return { ok: false as const, error: "Something went wrong placing your order. Please try again." };
+    return { ok: false as const, error: t("Something went wrong placing your order. Please try again.") };
   }
 }

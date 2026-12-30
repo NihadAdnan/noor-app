@@ -7,14 +7,14 @@ import { DUAS } from '../data/duas';
 import { ask } from '../lib/ask';
 import { feedback } from '../lib/feedback';
 import { digits, formatDate, isBangla, latin, num, t, tr } from '../lib/i18n';
-import { deleteAccount, logOut, renameAccount, type Account } from '../lib/account';
+import { deleteAccount, loginExpired, logOut, renameAccount, type Account } from '../lib/account';
 import { addDays, allTrackers, PRAYED, SALAH, salahName, weekday, type SalahId, type Tracker } from '../lib/tracker';
 import { LoginPanel } from './LoginPanel';
 import { ProgressRing } from './ProgressRing';
 import { CheckDraw, SalahBeads } from './SalahBeads';
 import { PageTitle } from './ui';
 
-export type TrackerView = 'customise' | 'account';
+export type TrackerView = 'customise' | 'account' | 'login';
 
 interface TrackerScreenProps {
   /** Back to the page it was opened from; not there when it was opened from the menu */
@@ -32,10 +32,12 @@ interface TrackerScreenProps {
 }
 
 export function TrackerScreen(props: TrackerScreenProps) {
-  if (!props.account) return <LoginPanel finishing={props.finishingLogin} onBack={props.onBack} />;
+  if (props.finishingLogin || (!props.account && (props.view === 'login' || props.view === 'account'))) {
+    return <LoginPanel finishing={props.finishingLogin} onBack={props.view ? () => props.onViewChange(null) : props.onBack} />;
+  }
   if (props.view === 'customise') return <Customise tracker={props.tracker} onBack={() => props.onViewChange(null)} />;
-  if (props.view === 'account') return <AccountPage {...props} account={props.account} />;
-  return <Day {...props} account={props.account} />;
+  if (props.view === 'account' && props.account) return <AccountPage {...props} account={props.account} />;
+  return <Day {...props} />;
 }
 
 const dayName = (day: string, style: 'short' | 'long') =>
@@ -71,7 +73,7 @@ function useCountUp(target: number): number {
 
 /* ---------------------------------------------------------------- day */
 
-function Day({ onBack, account, tracker, onViewChange, isAhead, onOpenTasbih, onOpenDuas }: TrackerScreenProps & { account: Account }) {
+function Day({ onBack, account, tracker, onViewChange, isAhead, onOpenTasbih, onOpenDuas }: TrackerScreenProps) {
   const { today } = tracker;
   const [picked, setPicked] = useState<string | null>(null);
   const day = picked ?? today;
@@ -123,8 +125,8 @@ function Day({ onBack, account, tracker, onViewChange, isAhead, onOpenTasbih, on
         onBack={onBack}
         sub={isToday ? t('{date} • new page at Fajr', { date: `${dayName(day, 'long')}, ${dateName(day)}` }) : dateName(day)}
         action={
-          <button type="button" className="tracker-avatar" onClick={() => onViewChange('account')} aria-label={t('My account')}>
-            {account.user.name.trim() ? account.user.name.trim()[0].toUpperCase() : <UserRound size={18} />}
+          <button type="button" className="tracker-avatar" onClick={() => onViewChange(account ? 'account' : 'login')} aria-label={account ? t('My account') : t('Log in')}>
+            {account?.user.name.trim() ? account.user.name.trim()[0].toUpperCase() : <UserRound size={18} />}
           </button>
         }
       />
@@ -152,13 +154,14 @@ function Day({ onBack, account, tracker, onViewChange, isAhead, onOpenTasbih, on
                 key={d}
                 className={d === day ? 'is-picked' : ''}
                 aria-pressed={d === day}
-                aria-label={ago === 0 ? t('Today, {percent} percent', { percent: percent(s) }) : t('{date}, {percent} percent', { date: `${dayName(d, 'long')}, ${dateName(d)}`, percent: percent(s) })}
+                aria-current={ago === 0 ? 'date' : undefined}
                 onClick={() => pick(d)}
               >
                 <span>{dayName(d, 'short')}</span>
                 <ProgressRing progress={s} size={32} width={3.5} className="is-hero">
-                  <span className="tabular-nums" style={{ fontSize: 11, fontWeight: 600 }}>{digits(Number(d.slice(8)))}</span>
+                  <span className="tabular-nums" style={{ fontSize: 'calc(12px * var(--type))', fontWeight: 600 }}>{digits(Number(d.slice(8)))}</span>
                 </ProgressRing>
+                <span className="sr-only">{t('{percent} percent', { percent: percent(s) })}</span>
               </button>
             );
           })}
@@ -239,7 +242,13 @@ function Day({ onBack, account, tracker, onViewChange, isAhead, onOpenTasbih, on
         window.scrollTo({ top: 0, behavior: 'smooth' });
       }} />
 
-      {tracker.sync === 'offline' && (
+      {!account && (
+        <section className="card tracker-keep">
+          <p>{loginExpired() ? t('You were logged out. Please log in again.') : t('Your tracker is saved only on this phone. Log in to keep it when you change or lose your phone.')}</p>
+          <button type="button" className="btn btn-soft" onClick={() => onViewChange('login')}>{t('Log in')}</button>
+        </section>
+      )}
+      {account && tracker.sync === 'offline' && (
         <p className="tracker-offline" role="status"><CloudOff size={15} /> {t('Saved on this phone. It will sync when you are online.')}</p>
       )}
     </div>

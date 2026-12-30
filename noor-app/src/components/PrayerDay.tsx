@@ -36,7 +36,13 @@ export const METHODS: Record<FixedMethodId, TKey> = {
   Turkey: 'Diyanet, Turkey',
   Dubai: 'Dubai, UAE',
   Kuwait: 'Kuwait',
-  Qatar: 'Qatar'
+  Qatar: 'Qatar',
+  Morocco: 'Morocco',
+  Tunisia: 'Tunisia',
+  Jordan: 'Ministry of Awqaf, Jordan',
+  Russia: 'Spiritual Administration of Muslims of Russia',
+  Portugal: 'Islamic Community of Lisbon',
+  France: 'France, 12° (UOIF)'
 };
 
 interface PrayerDayProps {

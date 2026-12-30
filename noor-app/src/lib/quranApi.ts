@@ -76,19 +76,21 @@ export interface Reciter {
   style: string;
   /** Folder on everyayah.com */
   folder: string;
+  /** About how many bytes a letter and an ayah take, measured on 56 ayahs of each reciter */
+  bytes: [number, number];
 }
 
 export const RECITERS: Reciter[] = [
-  { id: 'alafasy', name: 'Mishary Rashid Alafasy', style: 'Kuwait', folder: 'Alafasy_128kbps' },
-  { id: 'abdulbasit', name: 'Abdul Basit Abdus Samad', style: 'Egypt · murattal', folder: 'Abdul_Basit_Murattal_64kbps' },
-  { id: 'sudais', name: 'Abdur-Rahman As-Sudais', style: 'Imam, Masjid al-Haram', folder: 'Abdurrahmaan_As-Sudais_64kbps' },
-  { id: 'maher', name: 'Maher Al-Muaiqly', style: 'Imam, Masjid al-Haram', folder: 'MaherAlMuaiqly128kbps' },
-  { id: 'husary', name: 'Mahmoud Khalil Al-Husary', style: 'Egypt · murattal', folder: 'Husary_128kbps' },
-  { id: 'minshawi', name: 'Muhammad Siddiq Al-Minshawi', style: 'Egypt · murattal', folder: 'Minshawy_Murattal_128kbps' },
-  { id: 'ghamdi', name: "Sa'd Al-Ghamdi", style: 'Saudi Arabia', folder: 'Ghamadi_40kbps' },
-  { id: 'dosari', name: 'Yasser Al-Dosari', style: 'Saudi Arabia', folder: 'Yasser_Ad-Dussary_128kbps' },
-  { id: 'ajamy', name: 'Ahmed Al-Ajmy', style: 'Saudi Arabia', folder: 'ahmed_ibn_ali_al_ajamy_128kbps' },
-  { id: 'qatami', name: 'Nasser Al-Qatami', style: 'Saudi Arabia', folder: 'Nasser_Alqatami_128kbps' }
+  { id: 'alafasy', name: 'Mishary Rashid Alafasy', style: 'Kuwait', folder: 'Alafasy_128kbps', bytes: [4849, 17431] },
+  { id: 'abdulbasit', name: 'Abdul Basit Abdus Samad', style: 'Egypt · murattal', folder: 'Abdul_Basit_Murattal_64kbps', bytes: [2607, 5522] },
+  { id: 'sudais', name: 'Abdur-Rahman As-Sudais', style: 'Imam, Masjid al-Haram', folder: 'Abdurrahmaan_As-Sudais_64kbps', bytes: [1789, 4756] },
+  { id: 'maher', name: 'Maher Al-Muaiqly', style: 'Imam, Masjid al-Haram', folder: 'MaherAlMuaiqly128kbps', bytes: [3574, 419] },
+  { id: 'husary', name: 'Mahmoud Khalil Al-Husary', style: 'Egypt · murattal', folder: 'Husary_128kbps', bytes: [7140, 19756] },
+  { id: 'minshawi', name: 'Muhammad Siddiq Al-Minshawi', style: 'Egypt · murattal', folder: 'Minshawy_Murattal_128kbps', bytes: [5519, -3938] },
+  { id: 'ghamdi', name: "Sa'd Al-Ghamdi", style: 'Saudi Arabia', folder: 'Ghamadi_40kbps', bytes: [1298, 1968] },
+  { id: 'dosari', name: 'Yasser Al-Dosari', style: 'Saudi Arabia', folder: 'Yasser_Ad-Dussary_128kbps', bytes: [4469, 2274] },
+  { id: 'ajamy', name: 'Ahmed Al-Ajmy', style: 'Saudi Arabia', folder: 'ahmed_ibn_ali_al_ajamy_128kbps', bytes: [4097, 7907] },
+  { id: 'qatami', name: 'Nasser Al-Qatami', style: 'Saudi Arabia', folder: 'Nasser_Alqatami_128kbps', bytes: [3487, 10554] }
 ];
 
 export function getReciter(id: string | undefined): Reciter {

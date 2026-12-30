@@ -5,6 +5,7 @@ import { Card, StatusBadge } from "@/components/admin-ui";
 import { formatDateTime, taka } from "@/lib/format";
 import { daysAgo, startOfTodayDhaka } from "@/lib/time";
 import { requireAdmin } from "@/lib/admin-auth";
+import { store } from "@/lib/config";
 
 const { orders, products } = schema;
 
@@ -47,12 +48,28 @@ export default async function Dashboard() {
     },
   ];
 
+  // What customers do not see yet, because it is not connected. How to connect it: store/README.md
+  const missing = [
+    !store.whatsapp && !store.email && "No WhatsApp number or email: customers have no way to contact you. Fill in NEXT_PUBLIC_WHATSAPP or STORE_EMAIL.",
+    process.env.SMS_MODE !== "live" && "SMS is not connected: no codes and no messages are sent. Call every customer before you confirm an order.",
+    process.env.PAYMENT_MODE !== "live" && "bKash, Nagad and cards are not connected: customers can only choose cash on delivery.",
+  ].filter((m): m is string => !!m);
+
   return (
     <div className="space-y-5">
       <h1 className="text-2xl font-extrabold">Dashboard</h1>
+      {missing.length > 0 && (
+        <Card title="Still to set up">
+          <ul className="list-disc space-y-1.5 pl-5 text-sm">
+            {missing.map((m) => (
+              <li key={m}>{m}</li>
+            ))}
+          </ul>
+        </Card>
+      )}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {stats.map((s) => (
-          <div key={s.label} className="rounded-2xl border border-line bg-white p-4">
+          <div key={s.label} className="rounded-2xl border border-line bg-surface p-4">
             <p className="text-xs font-semibold text-muted">{s.label}</p>
             <p className="mt-1 text-2xl font-extrabold">{s.value}</p>
             <p className="text-xs text-muted">{s.sub}</p>
@@ -65,7 +82,7 @@ export default async function Dashboard() {
         actions={<Link href="/admin/orders" className="text-sm font-bold text-brand">All orders</Link>}
       >
         {returns?.n ? (
-          <p className="mb-3 rounded-lg bg-[#fdeceb] p-3 text-sm font-semibold text-danger">
+          <p className="mb-3 rounded-lg bg-danger-soft p-3 text-sm font-semibold text-danger">
             {returns.n} return request{returns.n > 1 ? "s" : ""} waiting. <Link href="/admin/orders?status=returns" className="underline">Review</Link>
           </p>
         ) : null}

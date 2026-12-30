@@ -3,13 +3,18 @@
  * A file is fetched once and then played from memory, so repeating it needs no internet and starts at once.
  */
 
+import { savedFile } from './library';
+
 const files = new Map<string, Promise<string>>();
 const KEEP = 24;
 
 function load(url: string): Promise<string> {
   const hit = files.get(url);
   if (hit) return hit;
-  const file = fetch(url).then(async res => {
+  // A surah that was saved for offline is not fetched again
+  const file = savedFile(url).catch(() => undefined).then(async saved => {
+    if (saved) return URL.createObjectURL(saved);
+    const res = await fetch(url);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return URL.createObjectURL(await res.blob());
   });

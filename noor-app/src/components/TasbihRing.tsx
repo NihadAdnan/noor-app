@@ -5,6 +5,7 @@ const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 
 interface TasbihRingProps {
   progress: number;
+  /** What is counted, for screen readers */
   label: string;
   onTap: () => void;
   compact?: boolean;
@@ -21,7 +22,6 @@ export function TasbihRing({ progress, label, onTap, compact, children }: Tasbih
     <button
       type="button"
       className={`tasbih-ring ${compact ? 'is-compact' : ''} ${pop ? 'tap-pop' : ''}`}
-      aria-label={label}
       onClick={() => {
         onTap();
         setPop(true);
@@ -44,6 +44,7 @@ export function TasbihRing({ progress, label, onTap, compact, children }: Tasbih
           style={{ transition: 'stroke-dashoffset 0.2s ease', opacity: progress === 0 ? 0 : 1 }}
         />
       </svg>
+      <span className="sr-only">{label}: </span>
       <span>{children}</span>
     </button>
   );

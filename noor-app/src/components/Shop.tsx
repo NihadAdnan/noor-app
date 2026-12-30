@@ -83,7 +83,6 @@ function ProductTile({ p, placement, compact = false }: { p: ShopProduct; placem
       type="button"
       className={`shop-tile ${compact ? 'shop-tile-compact' : ''}`}
       onClick={() => openInStore(p.url, placement)}
-      aria-label={p.fromPrice ? t('{title}, from {price}. Opens in the store.', { title: tr(p.title), price: formatTaka(p.price) }) : t('{title}, {price}. Opens in the store.', { title: tr(p.title), price: formatTaka(p.price) })}
     >
       <span className="shop-tile-img">
         {p.image ? <img src={p.image} alt="" loading="lazy" /> : <ShoppingBag size={28} />}
@@ -94,13 +93,14 @@ function ProductTile({ p, placement, compact = false }: { p: ShopProduct; placem
         <strong>
           {p.fromPrice ? t('from {price}', { price: formatTaka(p.price) }) : formatTaka(p.price)}
         </strong>
-        {p.compareAt && p.compareAt > p.price && <s>{formatTaka(p.compareAt)}</s>}
+        {p.compareAt && p.compareAt > p.price && <s><span className="sr-only">{t('before:')} </span>{formatTaka(p.compareAt)}</s>}
       </span>
       {!compact && p.rating > 0 && (
         <span className="shop-tile-rating">
           <Star size={12} fill="currentColor" /> {digits(p.rating.toFixed(1))}
         </span>
       )}
+      <span className="sr-only">{t('Opens in the store')}</span>
     </button>
   );
 }
@@ -213,13 +213,13 @@ export function ShopScreen({ onBack }: { onBack: () => void }) {
               {feed.hero.image && <img src={feed.hero.image} alt="" className="shop-hero-img" />}
               <span className="hero-content" style={{ display: 'block', textAlign: 'left' }}>
                 {feed.hero.eyebrow && (
-                  <span style={{ display: 'block', fontSize: 13, opacity: 0.9, fontWeight: 600 }}>
+                  <span style={{ display: 'block', fontSize: 'calc(13px * var(--type))', opacity: 0.9, fontWeight: 600 }}>
                     {tr(feed.hero.eyebrow)}
                   </span>
                 )}
-                <span style={{ display: 'block', fontSize: 19, fontWeight: 700, lineHeight: 1.25, marginTop: 4 }}>{tr(feed.hero.title)}</span>
+                <span style={{ display: 'block', fontSize: 'calc(19px * var(--type))', fontWeight: 700, lineHeight: 1.25, marginTop: 4 }}>{tr(feed.hero.title)}</span>
                 {feed.hero.subtitle && (
-                  <span style={{ display: 'block', fontSize: 13, opacity: 0.9, marginTop: 6 }}>{tr(feed.hero.subtitle)}</span>
+                  <span style={{ display: 'block', fontSize: 'calc(13px * var(--type))', opacity: 0.9, marginTop: 6 }}>{tr(feed.hero.subtitle)}</span>
                 )}
                 <span className="shop-hero-cta">
                   {t('Shop the collection')} <ChevronRight size={15} />

@@ -1,0 +1,238 @@
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { ChevronDown, ChevronLeft, ChevronRight, Copy, Square, Volume2, X } from 'lucide-react';
+import { HIFZ_RECITER, rateNow, wordAudioUrl, wordMeanings } from '../lib/hifz';
+import { digits, isBangla, reference, surahName, t, tr } from '../lib/i18n';
+import { getAyahAudioUrl } from '../lib/quranApi';
+import { LETTERS, spell, spellAlone, spellAyah } from '../lib/transliterate';
+import { playVoice, prepare, stopVoice } from '../lib/voice';
+import type { SurahSummary } from '../types';
+import { useAyahs, wordAt } from './hifz/ayahs';
+import { SpeedChoice } from './hifz/parts';
+import { WordSheet } from './hifz/WordSheet';
+import { Empty, Skeleton } from './ui';
+
+interface SoundSheetProps {
+  surah: SurahSummary;
+  ayah: number;
+  /** How many ayahs the surah has */
+  count: number;
+  arabicSize: number;
+  onAyah: (ayah: number) => void;
+  onToast: (msg: string) => void;
+  /** The voice starts: the recitation must be quiet */
+  onSpeak: () => void;
+  onClose: () => void;
+}
+
+/** An ayah in Bangla and English letters. Its words light up while they are recited, and each can be heard by itself. */
+export function SoundSheet({ surah, ayah, count, arabicSize, onAyah, onToast, onSpeak, onClose }: SoundSheetProps) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const body = useRef<HTMLDivElement>(null);
+  const ayahs = useAyahs(surah.number);
+  const verse = ayahs?.[ayah - 1];
+  const spelled = useMemo(() => (verse ? spell(verse.arabic) : []), [verse]);
+  const [playing, setPlaying] = useState(false);
+  /** The word that is heard now */
+  const [lit, setLit] = useState(-1);
+  /** The word that was tapped */
+  const [chosen, setChosen] = useState<number | null>(null);
+  const [learning, setLearning] = useState(false);
+  const [meanings, setMeanings] = useState<{ key: string; list: string[] } | null>(null);
+  const key = `${surah.number}:${ayah}`;
+  const url = getAyahAudioUrl(surah.number, ayah, HIFZ_RECITER);
+  const title = `${surahName(surah)} ${digits(key)}`;
+
+  useLayoutEffect(() => {
+    const dialog = ref.current;
+    dialog?.showModal();
+    return () => {
+      stopVoice();
+      dialog?.close();
+    };
+  }, []);
+  useLayoutEffect(() => {
+    body.current?.scrollTo(0, 0);
+  }, [ayah]);
+  useEffect(() => prepare(url), [url]);
+
+  const isChosen = chosen !== null;
+  useEffect(() => {
+    if (!isChosen) return;
+    let active = true;
+    wordMeanings(surah.number, ayah, isBangla() ? 'bn' : 'en').then(list => active && setMeanings({ key, list }), () => {});
+    return () => {
+      active = false;
+    };
+  }, [isChosen, surah.number, ayah, key]);
+
+  const quiet = () => {
+    stopVoice();
+    setPlaying(false);
+    setLit(-1);
+  };
+  const fail = () => onToast(t('The recitation could not be loaded. Check your internet connection.'));
+  const goTo = (next: number) => {
+    quiet();
+    setChosen(null);
+    onAyah(next);
+  };
+
+  const recite = async () => {
+    if (playing) return quiet();
+    if (!verse) return;
+    onSpeak();
+    setChosen(null);
+    setPlaying(true);
+    const { times } = verse;
+    const how = await playVoice(url, { rate: rateNow(), onTime: ms => setLit(times.length ? wordAt(times, ms) : -1) });
+    if (how === 'stopped') return;
+    setPlaying(false);
+    setLit(-1);
+    if (how === 'failed') fail();
+  };
+
+  const hearWord = async (at: number) => {
+    onSpeak();
+    setPlaying(false);
+    setChosen(at);
+    setLit(at);
+    const how = await playVoice(wordAudioUrl(surah.number, ayah, at + 1), { rate: rateNow() });
+    if (how === 'stopped') return;
+    setLit(-1);
+    if (how === 'failed') fail();
+  };
+
+  // The page follows the voice
+  useEffect(() => {
+    if (!playing || lit < 0) return;
+    const box = body.current?.getBoundingClientRect();
+    const word = body.current?.querySelector(`.snd-part:not(:first-child) [data-word="${lit}"]`)?.getBoundingClientRect();
+    if (!box || !word || (word.top >= box.top && word.bottom <= box.bottom)) return;
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    body.current?.scrollBy({ top: word.top - box.top - 40, behavior: calm ? 'auto' : 'smooth' });
+  }, [playing, lit]);
+
+  const copy = async () => {
+    if (!verse) return;
+    const text = [verse.arabic, spellAyah(spelled, 'bn'), spellAyah(spelled, 'en'), `[${reference(`${surah.englishName} ${key}`)}]`];
+    try {
+      await navigator.clipboard.writeText(text.join('\n\n'));
+      onToast(t('Ayah copied with its reference'));
+    } catch {
+      onToast(t('Could not copy'));
+    }
+  };
+
+  const word = (at: number, text: string) => (
+    <button type="button" data-word={at} className={lit === at || chosen === at ? 'is-now' : undefined} onClick={() => void hearWord(at)}>
+      {text}
+    </button>
+  );
+  const scripts = isBangla() ? (['bn', 'en'] as const) : (['en', 'bn'] as const);
+  const alone = verse && chosen !== null ? spellAlone(verse.words, chosen) : null;
+
+  return (
+    <dialog
+      ref={ref}
+      className="modal-card tafsir"
+      aria-labelledby="sound-title"
+      onCancel={e => {
+        // The word that is open over this sheet closes by itself
+        if (e.target !== e.currentTarget) return;
+        e.preventDefault();
+        onClose();
+      }}
+      onClick={e => e.target === e.currentTarget && onClose()}
+    >
+      <div className="tafsir-frame">
+        <header className="tafsir-head">
+          <div className="row-between">
+            <h2 id="sound-title" className="sub-title">{t('Transliteration')}: {title}</h2>
+            <button type="button" className="btn-icon" onClick={onClose} aria-label={t('Close')}><X size={20} /></button>
+          </div>
+          <SpeedChoice />
+        </header>
+
+        <div className="tafsir-body" ref={body} tabIndex={0} role="region" aria-labelledby="sound-title">
+          {!ayahs ? (
+            <Skeleton rows={3} height={90} />
+          ) : !verse ? (
+            <Empty>{t('This surah could not be opened.')}</Empty>
+          ) : (
+            <>
+              <p className="snd-hint">{t('Tap a word to hear it.')}</p>
+              <section className="snd-part">
+                <p className="snd-words" lang="ar" dir="rtl" style={{ fontSize: arabicSize }}>
+                  {verse.words.map((text, i) => <span key={i}>{word(i, text)} </span>)}
+                </p>
+              </section>
+              {scripts.map(script => (
+                <section key={script} className="snd-part">
+                  <h3>{script === 'bn' ? t('In Bangla letters') : t('In English letters')}</h3>
+                  <p className="snd-words" lang={script === 'bn' ? 'bn' : 'ar-Latn'} dir="ltr">
+                    {spelled.map((x, i) => (
+                      <span key={i}>{i > 0 && !x.joined && ' '}{word(i, x[script])}{x.stops && ','}</span>
+                    ))}
+                  </p>
+                </section>
+              ))}
+
+              <details className="snd-key">
+                <summary>{t('How to read these letters')} <ChevronDown size={18} aria-hidden="true" /></summary>
+                <ul>
+                  <li>{t('This is a help for beginners. No other letters can carry every sound of the Quran: read the Arabic, listen, and learn from a teacher.')}</li>
+                  <li>{t('It is written as the ayah sounds in one breath, with a stop at its end. A comma shows where one must stop.')}</li>
+                  <li>{t('Long sounds: {bangla} in Bangla, {english} in English. Hold them for two counts or more.', { bangla: 'বা-, বী, বূ', english: 'bā, bī, bū' })}</li>
+                  <li>{t('A dot below shows the heavy or deep letter: {bangla} in Bangla, {english} in English.', { bangla: 'স়, দ়, ত়, ক়, হ়', english: 'ṣ, ḍ, ṭ, ẓ, ḥ' })}</li>
+                  <li>{t('In Bangla letters, a consonant without a vowel sign has no vowel at all.')}</li>
+                  <li>{t('The signs in {bangla} and {english} mean: say it through the nose.', { bangla: 'মিঁ', english: 'miⁿ' })}</li>
+                </ul>
+                <div className="snd-letters">
+                  {LETTERS.map(l => (
+                    <div key={l.ar}><span lang="ar">{l.ar}</span><span lang="bn">{l.bn}</span><span lang="en">{l.en}</span></div>
+                  ))}
+                </div>
+              </details>
+              <div className="tafsir-end">
+                <div className="tafsir-source">
+                  <p>{t('Made from the marks of the Tanzil text, in the reading of Hafs. Every ayah was compared with two independent works.')}</p>
+                  <p>{t('Reciter: {name}', { name: tr('Mishary Rashid Alafasy') })}</p>
+                </div>
+                <div className="tafsir-tools">
+                  <button type="button" className="btn btn-outline" onClick={() => void copy()}><Copy size={16} /> {t('Copy')}</button>
+                </div>
+              </div>
+            </>
+          )}
+        </div>
+
+        {verse && alone && chosen !== null && (
+          <div className="snd-one">
+            <div role="status">
+              <p><span lang="ar" dir="rtl">{verse.words[chosen]}</span> • <span lang="bn">{alone.bn}</span> • <span lang="ar-Latn">{alone.en}</span></p>
+              <p>{(meanings?.key === key && meanings.list.length === verse.words.length && meanings.list[chosen]) || t('This word by itself')}</p>
+            </div>
+            <button type="button" className="btn btn-soft" onClick={() => { quiet(); setLearning(true); }}>{t('Letters')}</button>
+          </div>
+        )}
+
+        <footer className="tafsir-foot">
+          <button type="button" className="tafsir-step" disabled={ayah <= 1} onClick={() => goTo(ayah - 1)}>
+            <ChevronLeft size={18} /> {t('Previous')}
+          </button>
+          <button type="button" className="btn btn-primary" disabled={!verse} onClick={() => void recite()}>
+            {playing ? <Square size={15} fill="currentColor" /> : <Volume2 size={17} />}
+            {playing ? t('Stop') : t('Listen')}
+          </button>
+          <button type="button" className="tafsir-step" disabled={ayah >= count} onClick={() => goTo(ayah + 1)}>
+            {t('Next')} <ChevronRight size={18} />
+          </button>
+        </footer>
+      </div>
+
+      {learning && verse && chosen !== null && (
+        <WordSheet surah={surah.number} ayah={ayah} words={verse.words} at={chosen} onFail={fail} onClose={() => setLearning(false)} />
+      )}
+    </dialog>
+  );
+}

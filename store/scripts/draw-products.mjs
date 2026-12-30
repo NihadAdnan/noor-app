@@ -346,14 +346,14 @@ function lantern(x, y, scale, glow) {
 }
 const hero = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 700" width="1600" height="700">
 <defs>
-  <linearGradient id="sky" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#062a20"/><stop offset="1" stop-color="#0E5A43"/></linearGradient>
+  <linearGradient id="sky" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#0E1540"/><stop offset="1" stop-color="#2A3A8A"/></linearGradient>
   <radialGradient id="glow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#FFD98A" stop-opacity="0.75"/><stop offset="1" stop-color="#FFD98A" stop-opacity="0"/></radialGradient>
 </defs>
 <rect width="1600" height="700" fill="url(#sky)"/>
 ${Array.from({ length: 60 }, (_, i) => `<circle cx="${(i * 263) % 1600}" cy="${(i * 97) % 420}" r="${1 + (i % 3)}" fill="#fff" opacity="${0.3 + (i % 5) * 0.12}"/>`).join("")}
 <g transform="translate(1270 150)"><path d="M0 -70 a80 80 0 1 0 55 140 a64 64 0 1 1 -55 -140z" fill="#F3D58A"/></g>
-<path d="M0 620 Q200 560 380 600 T760 590 T1160 600 T1600 580 V700 H0z" fill="#052219"/>
-<g fill="#041a13">
+<path d="M0 620 Q200 560 380 600 T760 590 T1160 600 T1600 580 V700 H0z" fill="#080D22"/>
+<g fill="#060A1C">
   <rect x="560" y="430" width="480" height="200"/><path d="M640 430 Q800 250 960 430z"/><rect x="796" y="230" width="8" height="40"/>
   <rect x="470" y="300" width="36" height="330"/><path d="M462 300 h52 l-26 -60z"/>
   <rect x="1094" y="300" width="36" height="330"/><path d="M1086 300 h52 l-26 -60z"/>

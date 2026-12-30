@@ -18,9 +18,12 @@ export function slugify(s: string) {
     .slice(0, 80);
 }
 
+/** Bangla numerals, as typed on a Bangla keyboard, become 0–9. */
+export const latinDigits = (s: string) => s.replace(/[০-৯]/g, (d) => String("০১২৩৪৫৬৭৮৯".indexOf(d)));
+
 /** Accepts 01XXXXXXXXX, 1XXXXXXXXX, +8801XXXXXXXXX; returns 01XXXXXXXXX or null. */
 export function normalizeBdPhone(input: string) {
-  const digits = input.replace(/\D/g, "");
+  const digits = latinDigits(input).replace(/\D/g, "");
   let local = digits;
   if (local.startsWith("880")) local = local.slice(3);
   if (local.length === 10 && local.startsWith("1")) local = "0" + local;

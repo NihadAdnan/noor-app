@@ -1,6 +1,7 @@
 /**
  * Checks the sacred texts of the app. Run it after every change to them: node scripts/check-texts.mjs
  *  - the Quran: every ayah is there and its Arabic is still, letter for letter, what Tanzil 1.1 has
+ *  - the Quran in Bangla and English letters: the same as when every ayah was compared (scripts/check-sounds.mjs)
  *  - duas, names, reminders and daily verses that cite the Quran: the Arabic they quote is in the ayah they cite
  *  - hadiths: the same for what cites a hadith; the hadith it opens is there; every correction belongs to a hadith (needs ../library/v1)
  */
@@ -12,6 +13,7 @@ import { DUAS } from '../src/data/duas.ts';
 import { DAILY_HADITHS, DAILY_VERSES, TASBIH_PRESETS } from '../src/data/islamicData.ts';
 import { NAMES_OF_ALLAH } from '../src/data/namesOfAllah.ts';
 import { SALAH_REMINDERS } from '../src/data/salahReminders.ts';
+import { spell, spellAyah } from './sounds.mjs';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = file => JSON.parse(fs.readFileSync(path.join(root, file), 'utf8'));
@@ -32,6 +34,17 @@ const quran = surahs.map(({ number, numberOfAyahs }) => {
 const hash = createHash('sha256').update(quran.flatMap(s => s.a).join('\n')).digest('hex');
 if (surahs.length !== 114 || quran.flatMap(s => s.a).length !== 6236) problems.push('The Quran does not have 114 surahs and 6236 ayahs');
 if (hash !== TANZIL) problems.push(`The Arabic of the Quran was changed (${hash})`);
+
+/** sha256 of the whole Quran as the app spells it. Only write a new one here after `npm run check-sounds` */
+const SPELLED = {
+  bn: '2a8439f4b63763bca0db68a036f7728dd515eee7bf375e4b65ebf1618726a9bb',
+  en: 'eafce67b5c3f14c122a01725171e3885a5b6b4f1860969214e4da228cbd7d437',
+};
+for (const script of ['bn', 'en']) {
+  const text = quran.flatMap(s => s.a.map(a => spellAyah(spell(a), script))).join('\n');
+  const now = createHash('sha256').update(text).digest('hex');
+  if (now !== SPELLED[script]) problems.push(`The Quran in ${script === 'bn' ? 'Bangla' : 'English'} letters was changed (${now}). Run: npm run check-sounds`);
+}
 
 /* ------------------------------------------------------ what the app quotes */
 

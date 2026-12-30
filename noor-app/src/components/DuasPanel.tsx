@@ -73,16 +73,13 @@ interface DuasPanelProps {
   onOpenHadith: (view: HadithView) => void;
   onToast: (msg: string) => void;
   /** null = not logged in */
-  tracker: Tracker | null;
-  onLogIn: () => void;
+  tracker: Tracker;
 }
 
-export function DuasPanel({ settings, view, onViewChange, search: query, onSearch, onUpdateSettings, onOpenHadith, onToast, tracker, onLogIn }: DuasPanelProps) {
+export function DuasPanel({ settings, view, onViewChange, search: query, onSearch, onUpdateSettings, onOpenHadith, onToast, tracker }: DuasPanelProps) {
   const [saved, setSaved] = useState<string[]>(loadSaved);
   const [suggested] = useState(() => duaForNow(new Date()));
   const [showSuggested, setShowSuggested] = useState(false);
-  /** The dua whose button was tapped without an account */
-  const [asked, setAsked] = useState<string | null>(null);
 
   useEffect(() => {
     try { localStorage.setItem(SAVED_KEY, JSON.stringify(saved)); } catch { /* ignore */ }
@@ -114,15 +111,11 @@ export function DuasPanel({ settings, view, onViewChange, search: query, onSearc
       onCopy={() => copy(d)}
       onToggleSaved={() => toggleSaved(d)}
       onOpenHadith={onOpenHadith}
-      readToday={tracker?.get(tracker.today, `dua:${d.id}`) ?? 0}
+      readToday={tracker.get(tracker.today, `dua:${d.id}`)}
       onRead={() => {
-        if (tracker) {
-          feedback('mark');
-          tracker.change(tracker.today, `dua:${d.id}`, n => n + 1);
-        } else setAsked(d.id);
+        feedback('mark');
+        tracker.change(tracker.today, `dua:${d.id}`, n => n + 1);
       }}
-      askLogIn={asked === d.id && !tracker}
-      onLogIn={onLogIn}
     />
   );
 
@@ -184,12 +177,14 @@ export function DuasPanel({ settings, view, onViewChange, search: query, onSearc
                 </span>
               </button>
             ))}
+            <button type="button" className="card dua-tile dua-saved" onClick={() => onViewChange('saved')}>
+              <span className="dua-tile-icon"><Bookmark size={20} /></span>
+              <span style={{ minWidth: 0 }}>
+                <span className="fw-600 text-sm" style={{ display: 'block' }}>{t('Saved duas')}</span>
+                <span className="text-xs muted tabular-nums" style={{ display: 'block' }}>{t(saved.length === 1 ? '{count} dua' : '{count} duas', { count: saved.length })}</span>
+              </span>
+            </button>
           </div>
-
-          <button type="button" className="card row-between dua-saved" onClick={() => onViewChange('saved')}>
-            <span className="row"><Bookmark size={18} color="var(--gold)" /> <span className="fw-600 text-sm">{t('Saved duas ({saved})', { saved: saved.length })}</span></span>
-            <ChevronRight size={18} color="var(--text-muted)" />
-          </button>
           <p className="text-xs muted" style={{ margin: 0, lineHeight: 1.65 }}>
             {t('Every dua here comes from the Quran or from a hadith graded sahih or hasan.')}
           </p>
@@ -208,19 +203,16 @@ interface DuaCardProps {
   onOpenHadith: (view: HadithView) => void;
   readToday: number;
   onRead: () => void;
-  /** Offers to log in, on the spot */
-  askLogIn: boolean;
-  onLogIn: () => void;
 }
 
-function DuaCard({ dua: d, settings, isSaved, onCopy, onToggleSaved, onOpenHadith, readToday, onRead, askLogIn, onLogIn }: DuaCardProps) {
+function DuaCard({ dua: d, settings, isSaved, onCopy, onToggleSaved, onOpenHadith, readToday, onRead }: DuaCardProps) {
   const lang = settings.translationLang;
   const title = tr(d.title);
   return (
     <article className="card dua-card">
       <div className="row-between" style={{ alignItems: 'flex-start' }}>
         <div>
-          <h2 style={{ fontSize: 16, fontWeight: 700, margin: 0 }}>{title}</h2>
+          <h2 style={{ fontSize: 'calc(16px * var(--type))', fontWeight: 700, margin: 0 }}>{title}</h2>
           {d.when && <div className="text-xs" style={{ color: 'var(--gold-text)', marginTop: 2 }}>{tr(d.when)}</div>}
         </div>
         <div className="row" style={{ gap: 0, flexShrink: 0, margin: '-8px -8px 0 0' }}>
@@ -251,12 +243,6 @@ function DuaCard({ dua: d, settings, isSaved, onCopy, onToggleSaved, onOpenHadit
           </>
         )}
       </button>
-      {askLogIn && (
-        <div className="dua-ask" role="status">
-          <p>{t('The tracker can remember which duas you read each day. It needs a free account.')}</p>
-          <button type="button" className="btn btn-primary btn-sm" onClick={onLogIn}>{t('Log in')}</button>
-        </div>
-      )}
       <footer className="dua-ref text-xs muted">
         <span>{reference(d.reference)}{d.grade && ` • ${gradeName(d.grade)}`}</span>
         {d.hadith && (

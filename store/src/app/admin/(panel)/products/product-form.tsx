@@ -19,7 +19,7 @@ export function ProductForm({
   return (
     <form action={saveProduct.bind(null, product?.id ?? null)} className="space-y-4">
       {error && (
-        <p role="alert" className="rounded-xl bg-[#fdeceb] p-3 text-sm font-semibold text-danger">
+        <p role="alert" className="rounded-xl bg-danger-soft p-3 text-sm font-semibold text-danger">
           {error}
         </p>
       )}
@@ -109,7 +109,7 @@ export function ProductForm({
         </div>
       </Card>
 
-      <div className="sticky bottom-0 -mx-4 border-t border-line bg-white/95 px-4 py-3 backdrop-blur">
+      <div className="sticky bottom-0 -mx-4 border-t border-line bg-surface/95 px-4 py-3 backdrop-blur">
         <button className={`${btn} w-full sm:w-auto`}>{product ? "Save changes" : "Create product"}</button>
       </div>
     </form>

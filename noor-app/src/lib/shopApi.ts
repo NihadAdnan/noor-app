@@ -1,6 +1,6 @@
 import { Browser } from '@capacitor/browser';
 import { Capacitor } from '@capacitor/core';
-import { num } from './i18n';
+import { getLang, num } from './i18n';
 
 /**
  * The Barakah online store (the Next.js site in /store of this repo).
@@ -113,6 +113,9 @@ export function withAppTracking(url: string, placement: ShopPlacement): string {
     u.searchParams.set('utm_source', 'noor-app');
     u.searchParams.set('utm_medium', 'app');
     u.searchParams.set('utm_campaign', placement);
+    // The shop opens in the app's language and theme
+    u.searchParams.set('lang', getLang());
+    u.searchParams.set('theme', document.documentElement.dataset.theme === 'light' ? 'light' : 'dark');
     return u.toString();
   } catch {
     return url;

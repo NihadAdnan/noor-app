@@ -23,7 +23,7 @@ export default async function CollectionsAdmin() {
         <Link href="/admin/collections/new" className={btn}>New campaign</Link>
       </div>
       <p className="text-sm text-muted">Ramadan, Eid, Hajj and other collections. The one marked as home banner shows at the top of the shop.</p>
-      <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-white">
+      <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
         {rows.map(({ c, n }) => {
           const live = isLiveNow(c);
           return (
@@ -38,8 +38,8 @@ export default async function CollectionsAdmin() {
                   </span>
                 </span>
                 <span className="flex flex-none gap-1.5 text-xs font-bold">
-                  {c.isHero && <span className="rounded-md bg-gold px-2 py-0.5">Home banner</span>}
-                  <span className={`rounded-md px-2 py-0.5 ${live ? "bg-brand text-white" : "bg-[#e0e0e0]"}`}>{live ? "Live" : "Not live"}</span>
+                  {c.isHero && <span className="rounded-md bg-gold text-night px-2 py-0.5">Home banner</span>}
+                  <span className={`rounded-md px-2 py-0.5 ${live ? "bg-brand text-white" : "bg-sand-2"}`}>{live ? "Live" : "Not live"}</span>
                 </span>
               </Link>
             </li>

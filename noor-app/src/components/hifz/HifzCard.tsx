@@ -13,10 +13,10 @@ export function HifzCard({ onOpen }: { onOpen: () => void }) {
     revise > 0 && (revise === 1 ? t('1 part to revise') : t('{n} parts to revise', { n: revise }))
   ].filter(Boolean);
   return (
-    <button type="button" className="card tracker-invite hifz-invite" onClick={onOpen}>
+    <button type="button" className="card hifz-invite" onClick={onOpen}>
       <span className="dua-tile-icon"><BookMarked size={20} /></span>
       <span style={{ flex: 1, minWidth: 0 }}>
-        <span className="fw-700" style={{ display: 'block', fontSize: 15 }}>{isNew ? t('Memorize the Quran') : t('Memorize')}</span>
+        <span className="fw-700" style={{ display: 'block', fontSize: 'calc(15px * var(--type))' }}>{isNew ? t('Memorize the Quran') : t('Memorize')}</span>
         <span className="text-xs muted" style={{ display: 'block' }}>{isNew ? t('A little every day, with revision') : parts.length ? parts.join(' • ') : hifz.plan ? t('All done for today, alhamdulillah') : t('Nothing to revise today')}</span>
       </span>
       <ChevronRight size={18} color="var(--text-muted)" />

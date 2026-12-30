@@ -4,7 +4,7 @@ import type { OrderStatus } from "@/db/schema";
 import { Card, StatusBadge, btn, btnGhost, textarea } from "@/components/admin-ui";
 import { delivery, paymentOptions } from "@/lib/config";
 import { formatDateTime, formatPhone, taka } from "@/lib/format";
-import { getOrderById } from "@/lib/orders";
+import { PHONE_NOT_CHECKED, getOrderById } from "@/lib/orders";
 import { changeStatus, markCodCollected, saveNote } from "./actions";
 import { requireAdmin } from "@/lib/admin-auth";
 
@@ -23,6 +23,8 @@ export default async function OrderAdmin({ params }: PageProps<"/admin/orders/[i
   const { order, items, events } = data;
   const step = next[order.status];
   const method = paymentOptions.find((p) => p.id === order.paymentMethod)!;
+  const phoneNotChecked = order.status === "placed" && events.some((e) => e.message === PHONE_NOT_CHECKED);
+  const testPayment = order.paymentRef?.startsWith("TEST-");
   const open = !["cancelled", "returned", "delivered"].includes(order.status);
 
   return (
@@ -60,8 +62,20 @@ export default async function OrderAdmin({ params }: PageProps<"/admin/orders/[i
         <p className="text-sm text-muted">Call the customer to confirm before shipping, especially for large cash-on-delivery orders.</p>
       )}
 
+      {phoneNotChecked && (
+        <p className="rounded-xl bg-danger-soft p-3 text-sm">
+          <strong className="text-danger">Phone number not checked.</strong> SMS codes are not connected, so anyone could have typed this
+          number. Call it before you confirm the order.
+        </p>
+      )}
+      {testPayment && (
+        <p className="rounded-xl bg-danger-soft p-3 text-sm">
+          <strong className="text-danger">Test payment.</strong> This order says “paid”, but no money was received.
+        </p>
+      )}
+
       {order.returnReason && (
-        <p className="rounded-xl bg-[#fdeceb] p-3 text-sm">
+        <p className="rounded-xl bg-danger-soft p-3 text-sm">
           <strong className="text-danger">Return requested:</strong> {order.returnReason}
         </p>
       )}

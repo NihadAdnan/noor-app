@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, RotateCw } from 'lucide-react';
 import { digits, num, surahName, t } from '../lib/i18n';
-import { findPlace, isArabicHit, searchAyahs, type AyahHit } from '../lib/quranSearch';
+import { findNamedAyah, findPlace, isArabicHit, searchAyahs, type AyahHit } from '../lib/quranSearch';
 import { parseQuery } from '../lib/searchQuery';
+import { SURAHS } from '../lib/quranApi';
 import type { SurahSummary, TranslationLang } from '../types';
 import { Marked } from './Marked';
 import { Empty, Skeleton } from './ui';
@@ -25,8 +26,9 @@ export function AyahSearch({ query, isIn, hasSurahs, lang, onOpen, onShowAll }: 
   const [count, setCount] = useState(PAGE);
   const [attempt, setAttempt] = useState(0);
   const place = useMemo(() => findPlace(query), [query]);
+  const named = useMemo(() => findNamedAyah(query), [query]);
   const words = useMemo(() => parseQuery(query).words, [query]);
-  const isWords = !place && words.length > 0 && !/^[\d০-৯\s:]+$/.test(query);
+  const isWords = !place && !named && words.length > 0 && !/^[\d০-৯\s:]+$/.test(query);
   useEffect(() => {
     if (!isWords) return;
     let active = true;
@@ -41,6 +43,19 @@ export function AyahSearch({ query, isIn, hasSurahs, lang, onOpen, onShowAll }: 
     return (
       <button type="button" className="card row-between saved-ayah" onClick={() => onOpen(place.surah.number, place.ayah)}>
         <span className="fw-600">{place.juz ? `${t('Juz {n}', { n: place.juz })} • ` : ''}{surahName(place.surah)} {digits(`${place.surah.number}:${place.ayah}`)}</span>
+        <ArrowRight size={18} color="var(--primary)" aria-hidden="true" />
+      </button>
+    );
+  }
+  // Known by a name that is not in the text itself, so the words are not searched
+  if (named) {
+    const surah = SURAHS[named.surah - 1];
+    return (
+      <button type="button" className="card row-between saved-ayah" onClick={() => onOpen(named.surah, named.from)}>
+        <span>
+          <span className="fw-600" style={{ display: 'block' }}>{t(named.name)}</span>
+          <span className="text-sm muted">{surahName(surah)} {digits(`${named.surah}:${named.from}${named.to > named.from ? `–${named.to}` : ''}`)}</span>
+        </span>
         <ArrowRight size={18} color="var(--primary)" aria-hidden="true" />
       </button>
     );

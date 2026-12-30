@@ -2,11 +2,11 @@
 
 import { redirect } from "next/navigation";
 import { getOrderByToken, markFailed, markPaid } from "@/lib/orders";
-import { paymentSandbox } from "@/lib/payments";
 import { randomToken } from "@/lib/secret";
+import { hasTestPayments } from "@/lib/services";
 
 async function sandboxOrder(token: string) {
-  if (!paymentSandbox()) throw new Error("Test payments are disabled");
+  if (!hasTestPayments()) throw new Error("Test payments are disabled");
   const data = await getOrderByToken(token);
   if (!data || data.order.paymentMethod === "cod" || data.order.paymentStatus === "paid") redirect(`/order/${token}`);
   return data.order;

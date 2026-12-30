@@ -4,12 +4,18 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Icon, type IconName } from "./icons";
 import { CartButton } from "./cart";
+import { LangButton, useT } from "./lang";
+import type { Key } from "@/lib/bn";
 
 export function Logo({ name }: { name: string }) {
+  const { t } = useT();
   return (
-    <Link href="/" className="flex items-center gap-2 rounded-lg px-1" aria-label={`${name} home`}>
+    <Link href="/" className="flex min-h-11 items-center gap-2 rounded-lg px-1">
       <Icon name="moon" size={24} className="text-brand" />
-      <span className="text-[19px] font-extrabold tracking-tight text-brand">{name}</span>
+      <span className="text-[19px] font-extrabold tracking-tight text-ink">
+        {name}
+        <span className="sr-only">, {t("Home")}</span>
+      </span>
     </Link>
   );
 }
@@ -23,42 +29,44 @@ export function Header({
   categories: { slug: string; name: string }[];
   shopper: { name: string } | null;
 }) {
+  const { t } = useT();
   return (
-    <header className="sticky top-0 z-40 border-b border-line bg-white/95 backdrop-blur">
+    <header className="sticky top-0 z-40 border-b border-line bg-surface/95 backdrop-blur">
       <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-2 px-2 sm:px-4">
         <Logo name={name} />
-        <nav aria-label="Categories" className="hidden flex-1 justify-center gap-1 lg:flex">
-          {categories.slice(0, 6).map((c) => (
+        <nav aria-label={t("Categories")} className="hidden flex-1 justify-center gap-1 lg:flex">
+          {categories.slice(0, 5).map((c) => (
             <Link
               key={c.slug}
               href={`/c/${c.slug}`}
-              className="rounded-full px-3 py-2 text-sm font-semibold text-ink hover:bg-sand-2"
+              className="flex min-h-11 items-center whitespace-nowrap rounded-full px-3 text-sm font-semibold text-ink hover:bg-sand-2"
             >
               {c.name}
             </Link>
           ))}
         </nav>
         <div className="flex items-center">
+          <LangButton className="h-11 rounded-full px-2.5 text-sm font-bold hover:bg-sand-2" />
           <Link
             href="/search"
-            aria-label="Search"
-            className="flex h-11 w-11 items-center justify-center rounded-full hover:bg-sand-2"
+            aria-label={t("Search")}
+            className="hidden h-11 w-11 items-center justify-center rounded-full hover:bg-sand-2 sm:flex"
           >
             <Icon name="search" />
           </Link>
           <Link
             href={shopper ? "/account" : "/account/login"}
-            aria-label={shopper ? `My account (${shopper.name})` : "Log in or create an account"}
+            aria-label={shopper ? `${shopper.name.trim().charAt(0).toUpperCase()}, ${t("My account")}` : t("Log in")}
             className="flex h-11 items-center justify-center gap-1.5 rounded-full px-2.5 hover:bg-sand-2"
           >
             {shopper ? (
-              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-brand text-[13px] font-extrabold text-white">
+              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-brand text-[13px] font-extrabold text-on-brand">
                 {shopper.name.trim().charAt(0).toUpperCase()}
               </span>
             ) : (
               <>
                 <Icon name="user" />
-                <span className="hidden text-sm font-bold sm:inline">Log in</span>
+                <span className="hidden text-sm font-bold sm:inline">{t("Log in")}</span>
               </>
             )}
           </Link>
@@ -69,7 +77,7 @@ export function Header({
   );
 }
 
-const tabs: { href: string; label: string; icon: IconName; match: (p: string) => boolean }[] = [
+const tabs: { href: string; label: Key; icon: IconName; match: (p: string) => boolean }[] = [
   { href: "/", label: "Home", icon: "home", match: (p) => p === "/" },
   { href: "/categories", label: "Categories", icon: "grid", match: (p) => p.startsWith("/categories") || p.startsWith("/c/") },
   { href: "/search", label: "Search", icon: "search", match: (p) => p.startsWith("/search") },
@@ -81,27 +89,28 @@ const HIDE_ON = ["/p/", "/checkout", "/pay/"];
 
 export function BottomNav() {
   const path = usePathname();
+  const { t } = useT();
   if (HIDE_ON.some((p) => path.startsWith(p))) return null;
   return (
     <>
       <div className="h-16 lg:hidden" aria-hidden="true" />
       <nav
-        aria-label="Main"
-        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-line bg-white pb-[env(safe-area-inset-bottom)] lg:hidden"
+        aria-label={t("Main")}
+        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden"
       >
-        {tabs.map((t) => {
-          const active = t.match(path);
+        {tabs.map((tab) => {
+          const active = tab.match(path);
           return (
             <Link
-              key={t.href}
-              href={t.href}
+              key={tab.href}
+              href={tab.href}
               aria-current={active ? "page" : undefined}
-              className={`flex h-16 flex-col items-center justify-center gap-0.5 text-[11px] ${
+              className={`flex h-16 flex-col items-center justify-center gap-0.5 text-xs ${
                 active ? "font-bold text-brand" : "font-semibold text-muted"
               }`}
             >
-              <Icon name={t.icon} />
-              {t.label}
+              <Icon name={tab.icon} />
+              {t(tab.label)}
             </Link>
           );
         })}

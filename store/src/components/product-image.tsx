@@ -31,7 +31,7 @@ export function ProductImage({
     <div
       role="img"
       aria-label={alt}
-      className={`flex h-full w-full items-center justify-center bg-photo text-[#8a7f68] ${className}`}
+      className={`flex h-full w-full items-center justify-center bg-photo text-muted ${className}`}
     >
       <Icon name={(icon as IconName) in iconSet ? (icon as IconName) : "star"} size={40} strokeWidth={1.4} />
     </div>

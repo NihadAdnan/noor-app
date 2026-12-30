@@ -1,6 +1,7 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { SALAH_REMINDERS, type SalahReminder } from '../data/salahReminders';
+import { APP_VERSION } from './appInfo';
 import type { AlertId, AlertSound, AppSettings } from '../types';
 import { getLang, isBangla, reference, t, tr, type Lang, type TKey } from './i18n';
 import { formatPrayerTime, prayerTimesForDay, tahajjudTime } from './prayerUtils';
@@ -14,8 +15,8 @@ import { restrictedWindowsForDay } from './restrictedTimes';
  *   LocalNotifications still handles the permissions.
  * - Web/PWA: plain browser notifications that fire only while the page is open.
  *
- * We schedule the next DAYS_AHEAD days and re-sync whenever the app is opened,
- * so the window keeps rolling forward.
+ * On Android a whole year is set, and set again on the first opening of each day or after a change. So reminders go on
+ * when Noor is not opened for a long time; the very last one asks to open it.
  */
 
 export interface NativeAlert {
@@ -38,8 +39,10 @@ export interface NativeAlert {
 }
 
 const NoorAlerts = registerPlugin<{
-  replaceAll(options: { alerts: NativeAlert[]; sound: AlertSound; lang: Lang }): Promise<void>;
+  replaceAll(options: { alerts: Array<Omit<NativeAlert, 'text' | 'quote' | 'ref'> & { t: number }>; texts: Array<Pick<NativeAlert, 'text' | 'quote' | 'ref'>>; sound: AlertSound; lang: Lang }): Promise<void>;
   show(options: { alert: NativeAlert; sound: AlertSound; lang: Lang }): Promise<void>;
+  /** Sets the next alarms again, from the list that is on the phone */
+  resume(): Promise<void>;
   openSettings(): Promise<void>;
 }>('NoorAlerts');
 
@@ -50,11 +53,15 @@ function channelFor(id: AlertId, sound: AlertSound): string {
   return id === 'sunrise' || id === 'zawal' || id === 'sunset' ? 'forbidden-noor' : 'prayer-noor';
 }
 
-const ID_MIN = 1000; // ids 1000-1999 belong to prayer alerts
+// ids 1000-1999 belong to the alerts of browsers and of older versions, those from 10000 on to the ones of a year
+const ID_MIN = 1000;
 const ID_MAX = 1999;
-// 30 days x 9 times stays far below Android's 500-alarm limit, and keeps alerts coming
-// even if the app is not opened for weeks.
-export const DAYS_AHEAD = 30;
+const YEAR_ID_MIN = 10_000;
+const DAYS_AHEAD = 365;
+/** Browsers forget them when the page is closed */
+const DAYS_AHEAD_WEB = 7;
+/** What was set last, to do it only when something is new */
+const DONE_KEY = 'noor_alerts_set_v1';
 const TEST_ID = 2001;
 
 export type AlertPermission = 'granted' | 'denied' | 'prompt' | 'unsupported';
@@ -240,13 +247,15 @@ function toNativeAlert(a: AlertTime, id: number, reminder: SalahReminder, { tran
   };
 }
 
-function buildAlerts(settings: AlertSettings, now: Date): NativeAlert[] {
+async function buildAlerts(settings: AlertSettings, now: Date, days: number, firstId: number): Promise<NativeAlert[]> {
   const out: NativeAlert[] = [];
   const pick = reminderPicker();
-  for (let day = 0; day < DAYS_AHEAD; day++) {
+  for (let day = 0; day < days; day++) {
+    // A year is much to work out: the page must stay quick meanwhile
+    if (day % 10 === 9) await new Promise(resolve => window.setTimeout(resolve));
     // In order of time, so that no two alerts in a row get the same text
     const today = alertsForDay(settings, now, day)
-      .map((a, idx) => ({ a, id: ID_MIN + day * 10 + idx }))
+      .map((a, idx) => ({ a, id: firstId + day * 10 + idx }))
       .sort((x, y) => x.a.at.getTime() - y.a.at.getTime());
     for (const { a, id } of today) {
       if (!settings.prayerAlerts[a.id]) continue;
@@ -258,6 +267,20 @@ function buildAlerts(settings: AlertSettings, now: Date): NativeAlert[] {
     }
   }
   return out;
+}
+
+/** Verses and hadiths come back many times in a year, so each is sent once */
+function packed(alerts: NativeAlert[]) {
+  const texts: Array<Pick<NativeAlert, 'text' | 'quote' | 'ref'>> = [];
+  const known = new Map<string, number>();
+  return {
+    alerts: alerts.map(({ text, quote, ref, ...rest }) => {
+      const key = `${ref}\n${quote}\n${text}`;
+      if (!known.has(key)) known.set(key, texts.push({ text, quote, ref }) - 1);
+      return { ...rest, t: known.get(key)! };
+    }),
+    texts
+  };
 }
 
 /** Browser version of an alert: text only. */
@@ -276,6 +299,13 @@ export function syncPrayerAlerts(settings: AlertSettings): Promise<AlertStatus> 
     const native = isNative();
     const permission = await checkAlertPermission();
     if (permission === 'unsupported') return { permission, exact: false, scheduled: 0, native };
+    const isExact = native && permission === 'granted' && (await hasExactAlarms());
+    const key = JSON.stringify([settings, getLang(), isExact, new Date().toDateString(), APP_VERSION]);
+    if (native && permission === 'granted' && localStorage.getItem(DONE_KEY) === key) {
+      // Android forgets the alarms when Noor is stopped by force
+      await NoorAlerts.resume().catch(() => undefined);
+      return { permission, exact: isExact, scheduled: 1, native };
+    }
     try {
       await cancelOurAlerts();
     } catch {
@@ -284,9 +314,12 @@ export function syncPrayerAlerts(settings: AlertSettings): Promise<AlertStatus> 
     if (permission !== 'granted') return { permission, exact: false, scheduled: 0, native };
 
     const exact = await hasExactAlarms();
-    const alerts = buildAlerts(settings, new Date());
+    const alerts = await buildAlerts(settings, new Date(), native ? DAYS_AHEAD : DAYS_AHEAD_WEB, native ? YEAR_ID_MIN : ID_MIN);
     if (native) {
-      await NoorAlerts.replaceAll({ alerts, sound: settings.alertSound, lang: getLang() });
+      const last = alerts.at(-1);
+      if (last) last.summary = t('This is the last reminder. Open Noor once, and they go on.');
+      await NoorAlerts.replaceAll({ ...packed(alerts), sound: settings.alertSound, lang: getLang() });
+      try { localStorage.setItem(DONE_KEY, key); } catch { /* it is only done once more */ }
     } else if (alerts.length > 0) {
       await LocalNotifications.schedule({ notifications: alerts.map(toWebNotification) });
     }

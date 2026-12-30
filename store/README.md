@@ -2,7 +2,7 @@
 
 A mobile-first online shop for Islamic products in Bangladesh: catalogue, cart, guest checkout with phone verification, cash on delivery, bKash, Nagad and card payments, order tracking, and an admin panel.
 
-Built with Next.js 16, React 19, Tailwind CSS 4, and SQLite through Drizzle ORM.
+Built with Next.js 16, React 19, Tailwind CSS 4, and Postgres through Drizzle ORM (an embedded one, PGlite, on your own computer). In Bangla and English, dark and light.
 
 ## Run it
 
@@ -11,7 +11,7 @@ Needs Node.js 20 or newer.
 ```bash
 npm install
 cp .env.example .env.local   # then edit it: at least ADMIN_PASSWORD and SESSION_SECRET
-npm run db:setup             # creates data/store.db with 23 sample products
+npm run db:setup             # creates ./data/pglite with 23 sample products
 npm run dev                  # http://localhost:3000
 ```
 
@@ -27,24 +27,29 @@ The shop is at `/`. The admin panel is at `/admin`, using the password from `ADM
 | Search | `/search` with instant suggestions (`/api/search?q=`) |
 | Campaigns | `/collection/[slug]`, e.g. Ramadan, with optional start and end dates |
 | Cart | Slide-up drawer, saved on the phone, free-delivery progress bar |
-| Checkout | Guest only, 3 steps. Phone verified with a 4-digit SMS code. District and area pickers. Coupon field. Prices are always recalculated on the server. |
-| Payments | Cash on delivery works now. bKash, Nagad and card run in **test mode** (see below). |
+| Checkout | Guest only, 3 steps. Phone verified with a 4-digit SMS code when SMS is connected; without it the admin page says "Phone number not checked", so call first. District and area pickers. Coupon field. Prices are always recalculated on the server. |
+| Payments | Cash on delivery works now. bKash, Nagad and card appear when they are connected (see below). |
 | Orders | Tracking page `/order/[token]` linked in every SMS; return requests within 7 days; `/orders` lists orders placed on that phone |
 | Admin | Dashboard (today, 30 days, average order, COD success, low stock), orders (status steps, cash collected, notes), products (photo upload, sizes, colours, stock), campaigns, coupons |
 | SEO | Product structured data, sitemap, robots.txt, link previews |
 
-Store settings are in `src/lib/config.ts`: delivery fees and zones, free-delivery threshold, return days, districts and areas. The wording of the Delivery, Privacy, About and Contact pages is in `src/app/(shop)/[page]/page.tsx`. Text in `[brackets]` there still needs your details.
+Store settings are in `src/lib/config.ts`: delivery fees and zones, free-delivery threshold, return days, districts and areas. The wording of the Delivery, Privacy, About and Contact pages is in `src/app/(shop)/[page]/page.tsx`. The contact details come from the environment
+(`NEXT_PUBLIC_WHATSAPP`, `STORE_EMAIL`, `STORE_ADDRESS`), and each is shown only when it is filled in.
 
-## Test mode: what still needs your accounts
+Texts: `t("English")` for the shop's own words and `tr(...)` for names from the database. The Bangla of both is in `src/lib/bn.ts`; a
+name without a Bangla stays as it is. The language and the theme are kept in cookies; links from the app bring its own
+(`src/proxy.ts`). The colours are at the top of `src/app/globals.css`. The admin panel is in English.
 
-These are simulated until you connect real accounts. Everything else works as-is.
+## What still needs your accounts
 
-| Service | Now (`sandbox`) | To go live |
-| --- | --- | --- |
-| SMS (codes and order updates) | Written to the server log; the checkout shows the code on screen | Add your SMS gateway call in `src/lib/sms.ts`, then set `SMS_MODE=live` |
-| bKash, Nagad, card | A test page `/pay/[token]` where you approve or fail the payment | Add each merchant API in `src/lib/payments.ts` (`startLivePayment`), and have the provider's callback call `markPaid` or `markFailed` from `src/lib/orders.ts` after verifying it. Then set `PAYMENT_MODE=live`. |
+`src/lib/services.ts` decides what is offered. Nothing is simulated on the live site.
 
-Don't set either to `live` until the code for it is added, because checkout will fail.
+| Service | On your computer (`npm run dev`) | Live, not connected | To connect it |
+| --- | --- | --- | --- |
+| SMS (codes and order updates) | The code is shown on the screen | No codes; new shop accounts are closed; at most 3 waiting orders for one number | Add your SMS gateway call in `src/lib/sms.ts`, then set `SMS_MODE=live` |
+| bKash, Nagad, card | A test page `/pay/[token]` where you approve or fail the payment | Only cash on delivery | Add each merchant API in `src/lib/payments.ts` (`startLivePayment`), and have the provider's callback call `markPaid` or `markFailed` from `src/lib/orders.ts` after verifying it. Then set `PAYMENT_MODE=live`. |
+
+Don't set either to `live` until the code for it is added, because checkout will fail. The admin dashboard lists what is missing.
 
 ## Noor app accounts
 
@@ -75,20 +80,22 @@ runs at another address, list it in `APP_WEB_URLS` (separated by commas).
 ## Before launch
 
 - Replace the sample products and prices from the admin panel, and upload real photos.
-- Set `NEXT_PUBLIC_STORE_NAME`, `NEXT_PUBLIC_SITE_URL` (your domain, used in SMS links) and `NEXT_PUBLIC_WHATSAPP`.
+- Set `NEXT_PUBLIC_STORE_NAME`, `NEXT_PUBLIC_SITE_URL` (your domain, used in SMS links), `NEXT_PUBLIC_WHATSAPP`, `STORE_EMAIL` and
+  `STORE_ADDRESS`.
 - Use a long random `ADMIN_PASSWORD` and `SESSION_SECRET`.
-- Fill in the `[bracketed]` text on the About and Contact pages.
+- Check that the promises on the pages are true for you: delivery times and fees, the 7 days for returns, and the hours.
 
 ## Hosting
 
-The database (`data/store.db`) and uploaded photos (`data/uploads/`) are files on disk. Host on a server that keeps its disk, such as a VPS, Railway with a volume, or Render with a disk. Back up the `data/` folder daily.
+Render builds and starts it with `../render.yaml`. The database is Postgres at `DATABASE_URL` (Supabase); uploaded photos are kept in it
+too, so nothing is lost when the server restarts. Back up the database.
 
 ```bash
 npm run build
-npm start          # port 3000; put it behind HTTPS (e.g. Nginx or Caddy)
+npm start          # port 3000
 ```
 
-Serverless hosts such as Vercel erase the disk, so they need PostgreSQL and object storage instead. Drizzle supports PostgreSQL, so that switch is contained to `src/db/`.
+Without `DATABASE_URL` it uses `./data/pglite`. Only one program at a time may open that folder: stop `npm run dev` before `npm start`.
 
 ## Scripts
 

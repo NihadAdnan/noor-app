@@ -73,8 +73,8 @@ export interface WidgetSchedule {
   empty: string;
 }
 
-/** As many as the prayer alerts, so both keep working if the app is not opened for weeks */
-const DAYS = 30;
+/** So that a widget stays right for months when Noor is not opened */
+const DAYS = 100;
 const SHOWN: Array<PrayerItem['id']> = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'];
 
 function midnight(noonish: Date, timeZone?: string): number {

@@ -1,6 +1,7 @@
 import "server-only";
 import { and, asc, desc, eq, gt, inArray, isNull, ilike, lte, or, sql, type SQL } from "drizzle-orm";
 import { db, schema } from "@/db";
+import { BN } from "./bn";
 
 const { products, categories, collections, collectionProducts } = schema;
 
@@ -50,9 +51,29 @@ export async function listProducts(opts: {
     .limit(opts.limit ?? 200);
 }
 
+/** Titles are kept in English, so a Bangla search looks at the Bangla that visitors see. */
+async function searchInBangla(terms: string[], limit: number) {
+  const bangla = (text: string) => `${text} ${(BN as Record<string, string>)[text] ?? ""}`.normalize("NFC");
+  const rows = await db
+    .select({ product: products, category: categories.name })
+    .from(products)
+    .innerJoin(categories, eq(products.categoryId, categories.id))
+    .where(eq(products.active, true))
+    .orderBy(desc(products.soldCount))
+    .limit(1000);
+  return rows
+    .filter(({ product: p, category }) => {
+      const text = [p.title, p.description, category].map(bangla).join(" ");
+      return terms.every((term) => text.includes(term.normalize("NFC")));
+    })
+    .slice(0, limit)
+    .map((r) => r.product);
+}
+
 export async function searchProducts(q: string, limit = 40) {
   const terms = q.trim().split(/\s+/).filter(Boolean).slice(0, 5);
   if (!terms.length) return [];
+  if (/[\u0980-\u09FF]/.test(q)) return searchInBangla(terms, limit);
   const conds = terms.map((t) => {
     const pat = `%${t.replace(/[%_]/g, "")}%`;
     return or(ilike(products.title, pat), ilike(products.summary, pat), ilike(categories.name, pat));

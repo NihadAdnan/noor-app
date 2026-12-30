@@ -4,7 +4,7 @@ import { isBangla, plainRefNumber, refNumber, t, tr } from './i18n';
 import { isSavedOffline, libraryFile } from './library';
 import { correctHadith } from './hadithFixes';
 import { distance, findWords, hasPhrase, parseQuery, type Query, withoutBrackets } from './searchQuery';
-import { normalize, sameWords, shardOf, wordsOf } from './searchText';
+import { bracketFile, folded, foldSpelling, likeness, normalize, sameWords, shardsOf, wordsOf } from './searchText';
 
 /*
  * The hadiths come from the library: hadith/<book>/<chapter>/<part>, six hadiths in a part.
@@ -160,30 +160,57 @@ async function findByNumber(book: HadithBook, q: string, exact: boolean): Promis
   return found.flat();
 }
 
-/** Every place in the library where a word begins with these letters: 2 = the word itself, 1 = a longer one. null = in too many hadiths to be of use. */
-async function placesOf(typed: string): Promise<Map<number, number> | null> {
-  const each = await Promise.all(sameWords(typed).map(placesOfOne));
-  if (each.includes(null)) return null;
-  const out = new Map<number, number>();
-  for (const places of each) for (const [place, score] of places!) out.set(place, Math.max(score, out.get(place) ?? 0));
-  return out;
-}
-
-async function readShard(word: string): Promise<Record<string, number[] | 0>> {
-  const file = shardOf(word);
+async function readShard(file: string): Promise<Record<string, number[] | 0>> {
   return (await libraryFile<string[]>('search/files')).includes(file) ? libraryFile<Record<string, number[] | 0>>(`search/${file}`) : {};
 }
 
-async function placesOfOne(word: string): Promise<Map<number, number> | null> {
+/** Every word of the library that can be the typed one, in any spelling */
+async function readWords(typed: string): Promise<Array<[string, number[] | 0]>> {
+  const files = [...new Set(sameWords(typed).flatMap(shardsOf))];
+  return (await Promise.all(files.map(readShard))).flatMap(words => Object.entries(words));
+}
+
+/**
+ * The word lists of the library also have the words that only stand in brackets, or in a text that was corrected later.
+ * Where a list is not true, is kept in the app: word → [places to leave out, places to add] (scripts/build-brackets.mjs)
+ */
+type Brackets = Record<string, [number[], number[]?]>;
+const brackets = new Map<number, Promise<Brackets>>();
+function readBrackets(file: number): Promise<Brackets> {
+  let read = brackets.get(file);
+  if (!read) {
+    read = fetch(`./search/${file}.json`).then(res => {
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.json() as Promise<Brackets>;
+    });
+    read.catch(() => brackets.delete(file));
+    brackets.set(file, read);
+  }
+  return read;
+}
+
+/** Places are written as the distance from the one before */
+function places(steps: number[]): number[] {
+  let place = 0;
+  return steps.map(step => (place += step));
+}
+
+/** Every place in the library where a word begins with these letters: 2 = the word itself, 1 = a longer one. null = in too many hadiths to be of use. */
+async function placesOf(typed: string): Promise<Map<number, number> | null> {
+  const found = (await readWords(typed)).map(([word, steps]) => ({ word, steps, score: likeness(word, typed) })).filter(w => w.score > 0);
+  if (found.some(w => w.steps === 0)) return null;
   const out = new Map<number, number>();
-  for (const [w, steps] of Object.entries(await readShard(word))) {
-    if (!w.startsWith(word)) continue;
-    if (steps === 0) return null;
-    let place = 0;
-    for (const step of steps) {
-      place += step;
-      if (w === word || !out.has(place)) out.set(place, w === word ? 2 : 1);
-    }
+  // Words that are only in the corrected texts are not in the word lists at all
+  const files = new Set([...sameWords(typed), ...found.map(w => w.word)].filter(w => w.length > 1).map(bracketFile));
+  const changes = Object.assign({}, ...(await Promise.all([...files].map(readBrackets)))) as Brackets;
+  const add = (place: number, score: number) => out.set(place, Math.max(score, out.get(place) ?? 0));
+  for (const { word, steps, score } of found) {
+    const not = new Set(places(changes[word]?.[0] ?? []));
+    for (const place of places(steps as number[])) if (!not.has(place)) add(place, score);
+  }
+  for (const [word, [, more]] of Object.entries(changes)) {
+    const score = more ? likeness(word, typed) : 0;
+    if (score) for (const place of places(more!)) add(place, score);
   }
   return out;
 }
@@ -196,7 +223,8 @@ async function readThrough(books: HadithBook[], words: string[], isAny: boolean)
       const list = await loadHadiths(book.id, chapter.id, 'all');
       list.forEach((h, at) => {
         const text = normalize(`${withoutBrackets(h.e)}\n${withoutBrackets(h.b)}\n${h.a}`).replace(/'/g, '');
-        const has = (w: string) => sameWords(w).some(n => text.includes(n));
+        const fold = foldSpelling(text);
+        const has = (w: string) => sameWords(w).some(n => text.includes(n) || (folded(n) !== null && fold.includes(folded(n)!)));
         if (isAny ? words.some(has) : words.every(has)) out.push({ book, chapter, at });
       });
     }
@@ -223,8 +251,8 @@ function bookNamed(typed: string): HadithBook | undefined {
 export interface HadithSearch {
   places: HadithPlace[];
   /**
-   * The words that must be looked for in the text of each place: the word lists also have the words in brackets,
-   * which do not count. Without the numbers and the words that are in nearly every hadith.
+   * The words that must still be looked for in the text of each place, because the place was only found by a rough look
+   * through the downloaded books. Empty when the word lists were used: those are exact.
    */
   check: string[];
   /** 'common' = the words are in nearly every hadith; 'saved' = without internet, only in the downloaded books */
@@ -252,9 +280,10 @@ function placeAt(place: number): HadithPlace {
 /** The nearest word that does exist, spelled as in the hadith it comes from */
 async function nearest(word: string): Promise<string | null> {
   const most = word.length < 5 ? 1 : 2;
+  const fold = foldSpelling(word);
   let best: { word: string; far: number; count: number; first: number } | undefined;
-  for (const [w, steps] of Object.entries(await readShard(word))) {
-    const far = distance(word, w, most);
+  for (const [w, steps] of await readWords(word)) {
+    const far = distance(fold, foldSpelling(w), most);
     if (far > most) continue;
     const count = steps === 0 ? Infinity : steps.length;
     if (count < 3 || (best && (far > best.far || (far === best.far && count <= best.count)))) continue;
@@ -316,7 +345,7 @@ export async function searchHadiths(query: string, scope: HadithBook | null, { a
       });
     }
   }
-  return { places: found.map(([place]) => placeAt(place)), check: words.filter((_, i) => lists[i] !== null), instead };
+  return { places: found.map(([place]) => placeAt(place)), check: [], instead };
 }
 
 export interface HadithFilter {
@@ -347,11 +376,11 @@ export function acceptsHadith(h: Hadith, { words, phrases, without }: Query, che
   const texts = [h.e, h.b, h.a];
   if (phrases.some(p => !texts.some(text => hasPhrase(text, p)))) return false;
   if (without.length && texts.some(text => findWords(text, without).count > 0)) return false;
-  if (!check.length) return true;
-  if (filter.narrator) {
+  if (filter.narrator && words.length) {
     const most = Math.max(...narrators(h).map(text => findWords(text, words).count));
     return filter.any ? most > 0 : most === words.length;
   }
+  if (!check.length) return true;
   // One word may be in the translation and another in the Arabic
   const has = (word: string) => texts.some(text => findWords(text, [word]).count > 0);
   return filter.any ? check.some(has) : check.every(has);

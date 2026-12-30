@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { RotateCcw } from 'lucide-react';
+import { ExternalLink, RotateCcw } from 'lucide-react';
 import { ask } from '../lib/ask';
 import { digits, latin, num, t } from '../lib/i18n';
 import type { AppSettings } from '../types';
@@ -14,6 +14,17 @@ const CURRENCY_SYMBOLS: Record<AppSettings['currency'], string> = {
 /** Nisab weights in grams: 200 dirhams of silver, 20 dinars of gold. */
 const NISAB_GRAMS = { silver: 612.36, gold: 87.48 };
 type Metal = keyof typeof NISAB_GRAMS;
+/** One bhori or tola, as jewellers here weigh */
+const BHORI_GRAMS = 11.664;
+
+const search = (what: string) => `https://www.google.com/search?q=${encodeURIComponent(what)}`;
+/** Where the price of today can be read */
+const PRICE_PAGES: Record<AppSettings['currency'], string> = {
+  BDT: 'https://www.bajus.org/gold-price',
+  USD: search('gold and silver price per gram in USD'),
+  GBP: search('gold and silver price per gram in GBP'),
+  SAR: search('gold and silver price per gram in SAR')
+};
 
 const SAVED_KEY = 'noor_zakat_v1';
 
@@ -59,7 +70,7 @@ export function ZakatTool({ settings, onUpdateSettings }: ZakatToolProps) {
   useEffect(() => {
     try { localStorage.setItem(SAVED_KEY, JSON.stringify(values)); } catch { /* ignore */ }
   }, [values]);
-  const isFilled = Object.values(values).some(Boolean);
+  const isFilled = Object.entries(values).some(([id, v]) => id !== 'unit' && v);
 
   const sym = CURRENCY_SYMBOLS[settings.currency];
   const amount = (id: string) => Math.max(0, Number(values[id]) || 0);
@@ -68,7 +79,8 @@ export function ZakatTool({ settings, onUpdateSettings }: ZakatToolProps) {
   const total = ASSETS.reduce((sum, a) => sum + amount(a.id), 0);
   const debts = amount('debts');
   const net = Math.max(0, total - debts);
-  const nisab = amount(`${metal}Price`) * NISAB_GRAMS[metal];
+  const perBhori = values.unit === 'bhori';
+  const nisab = (amount(`${metal}Price`) / (perBhori ? BHORI_GRAMS : 1)) * NISAB_GRAMS[metal];
   const belowNisab = nisab > 0 && net < nisab;
   const due = belowNisab ? 0 : net * 0.025;
 
@@ -107,9 +119,9 @@ export function ZakatTool({ settings, onUpdateSettings }: ZakatToolProps) {
     <div className="stack-md">
       <section className="hero-card zakat-result" aria-live="polite">
         <div className="hero-content">
-          <div style={{ fontSize: 13, opacity: 0.88 }}>{t('Zakat due')} • {digits('2.5%')}</div>
+          <div style={{ fontSize: 'calc(13px * var(--type))', opacity: 0.88 }}>{t('Zakat due')} • {digits('2.5%')}</div>
           <div className="zakat-due tabular-nums">{unknown ? '—' : money(due)}</div>
-          <div style={{ fontSize: 13, opacity: 0.92 }}>{status}</div>
+          <div style={{ fontSize: 'calc(13px * var(--type))', opacity: 0.92 }}>{status}</div>
           <dl className="zakat-totals tabular-nums">
             <div><dt>{t('Assets')}</dt><dd>{money(total)}</dd></div>
             <div><dt>{t('Debts')}</dt><dd>{money(debts)}</dd></div>
@@ -135,7 +147,15 @@ export function ZakatTool({ settings, onUpdateSettings }: ZakatToolProps) {
             ? t('The value of 612.36 g (52.5 tola) of silver. It is the lower minimum, so more people give.')
             : t('The value of 87.48 g (7.5 tola) of gold. It is the higher minimum.')}
         </p>
-        {field(`${metal}Price`, metal === 'silver' ? t('Today’s silver price for 1 gram') : t('Today’s gold price for 1 gram'))}
+        <div className="segmented zakat-unit" role="group" aria-label={t('Price for')}>
+          {[['', t('1 gram')], ['bhori', t('1 bhori (tola)')]].map(([id, label]) => (
+            <button type="button" key={id} className={(values.unit ?? '') === id ? 'active' : ''} aria-pressed={(values.unit ?? '') === id} onClick={() => setValues(prev => ({ ...prev, unit: id }))}>{label}</button>
+          ))}
+        </div>
+        {field(`${metal}Price`, metal === 'silver' ? t('Today’s silver price') : t('Today’s gold price'))}
+        <a className="zakat-help" href={PRICE_PAGES[settings.currency]} target="_blank" rel="noopener noreferrer">
+          {settings.currency === 'BDT' ? t('See today’s price at the Bangladesh Jewellers Association (BAJUS)') : t('Search today’s price on the web')} <ExternalLink size={15} aria-hidden="true" />
+        </a>
       </section>
 
       <section className="card zakat-section">

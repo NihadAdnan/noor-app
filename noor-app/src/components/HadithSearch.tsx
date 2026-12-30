@@ -121,7 +121,7 @@ export function HadithSearch({ book, search, filter: kept, lang, onKeep, onOpen,
     b.chapters.filter(c => words.length > 0 && [c.name, chapterName(b.id, c)].some(name => hasWords(name, words.join(' ')))).map(chapter => ({ book: b, chapter }))
   ) : [];
   const shownChapters = allChapters === query ? chapters : chapters.slice(0, 4);
-  // For a hadith number it is known at once how many there are, for words only after reading them
+  // The word lists are exact. Only for a phrase, a narrator or a grade the hadiths themselves must be read
   const strict = isStrict(parseQuery(query), filter);
   const isCounted = now && !now.check.length && !strict;
   const isEnd = now && now.read >= now.places.length;
@@ -177,7 +177,7 @@ export function HadithSearch({ book, search, filter: kept, lang, onKeep, onOpen,
                     ? now.places.length === 0 ? (book ? t('No matching hadith in this book.') : t('No matching hadith.')) : t('{count} found', { count: num(now.places.length) })
                     : isEnd
                       ? now.hits.length === 0 ? t('No matching hadith.') : t('{count} found', { count: num(now.hits.length) })
-                      : t('{count} found so far', { count: num(now.hits.length) }))}
+                      : t('{count} found in the first {read} of {total} hadiths with these words', { count: num(now.hits.length), read: num(now.read), total: num(now.places.length) }))}
               {now?.note === 'saved' && <> • {t('No internet: only your downloaded books were searched.')}</>}
             </div>
             {!now?.hits.length && (!now || now.state === 'searching') && <Skeleton rows={3} height={110} />}
@@ -286,7 +286,7 @@ export function ChapterCard({ book, chapter: c, withBook, onOpen }: { book: Hadi
     <button type="button" id={`hadith-chapter-${book.id}-${c.id}`} className="card row hadith-list-item" style={{ gap: 12 }} onClick={onOpen}>
       <span className="hadith-badge tabular-nums">{c.id ? digits(c.id) : '•'}</span>
       <span style={{ minWidth: 0 }}>
-        <span className="fw-600" style={{ fontSize: 14, display: 'block' }}>{chapterName(book.id, c)}</span>
+        <span className="fw-600" style={{ fontSize: 'calc(14px * var(--type))', display: 'block' }}>{chapterName(book.id, c)}</span>
         <span className="text-xs muted tabular-nums">
           {withBook ? `${tr(book.name)} • ` : ''}
           {t(c.count === 1 ? '{count} hadith' : '{count} hadiths', { count: c.count })}

@@ -1,11 +1,11 @@
 import type { OrderStatus } from "@/db/schema";
 
 export const input =
-  "h-11 w-full rounded-lg border border-line-strong bg-white px-3 text-[15px] outline-none focus:border-brand";
-export const textarea = "w-full rounded-lg border border-line-strong bg-white p-3 text-[15px] outline-none focus:border-brand";
-export const btn = "inline-flex h-11 items-center justify-center rounded-lg bg-brand px-4 text-sm font-bold text-white hover:bg-brand-dark";
+  "h-11 w-full rounded-lg border border-line-strong bg-surface px-3 text-[15px] outline-none focus:border-brand";
+export const textarea = "w-full rounded-lg border border-line-strong bg-surface p-3 text-[15px] outline-none focus:border-brand";
+export const btn = "inline-flex h-11 items-center justify-center rounded-lg bg-brand px-4 text-sm font-bold text-on-brand hover:bg-brand-dark";
 export const btnGhost =
-  "inline-flex h-11 items-center justify-center rounded-lg border border-line-strong bg-white px-4 text-sm font-bold hover:bg-sand-2";
+  "inline-flex h-11 items-center justify-center rounded-lg border border-line-strong bg-surface px-4 text-sm font-bold hover:bg-sand-2";
 
 export function Field({
   label,
@@ -31,7 +31,7 @@ export function Field({
 
 export function Card({ title, children, actions }: { title?: string; children: React.ReactNode; actions?: React.ReactNode }) {
   return (
-    <section className="rounded-2xl border border-line bg-white p-4 sm:p-5">
+    <section className="rounded-2xl border border-line bg-surface p-4 sm:p-5">
       {(title || actions) && (
         <div className="mb-4 flex items-center justify-between gap-2">
           {title && <h2 className="text-base font-extrabold">{title}</h2>}
@@ -44,12 +44,12 @@ export function Card({ title, children, actions }: { title?: string; children: R
 }
 
 const statusStyle: Record<string, string> = {
-  placed: "bg-gold text-ink",
+  placed: "bg-gold text-night",
   confirmed: "bg-[#cce3fd] text-[#123a66]",
   packed: "bg-[#e4deff] text-[#3a2a7a]",
   shipped: "bg-brand-soft text-brand",
-  delivered: "bg-brand text-white",
-  cancelled: "bg-[#e0e0e0] text-ink",
+  delivered: "bg-brand text-on-brand",
+  cancelled: "bg-sand-2 text-ink",
   returned: "bg-[#f9bebe] text-[#6b1010]",
 };
 
@@ -64,7 +64,7 @@ export function StatusBadge({ status }: { status: OrderStatus | string }) {
 export function Checkbox({ name, label, defaultChecked }: { name: string; label: string; defaultChecked?: boolean }) {
   return (
     <label className="flex min-h-11 items-center gap-2.5 text-sm font-semibold">
-      <input type="checkbox" name={name} defaultChecked={defaultChecked} className="h-5 w-5 accent-[#0E5A43]" />
+      <input type="checkbox" name={name} defaultChecked={defaultChecked} className="h-5 w-5 accent-brand" />
       {label}
     </label>
   );

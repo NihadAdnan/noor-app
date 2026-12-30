@@ -16,6 +16,7 @@ import {
 } from "@/lib/customer-auth";
 import { districts } from "@/lib/config";
 import { normalizeBdPhone } from "@/lib/format";
+import { getT } from "@/lib/i18n-server";
 import { issueOtp, verifyOtp } from "@/lib/otp";
 
 const { customers } = schema;
@@ -26,8 +27,13 @@ const passwordSchema = z
   .min(6, "Use at least 6 characters for your password.")
   .max(100, "That password is too long.");
 
-function badPhone(): Result {
-  return { ok: false, error: "Enter a valid Bangladeshi mobile number, like 01712345678.", field: "phone" };
+/** A refusal in the visitor's language */
+async function refuse(error: string, field?: string): Promise<Result> {
+  return { ok: false, error: (await getT()).tr(error), field };
+}
+
+async function badPhone(): Promise<Result> {
+  return refuse("Enter a valid Bangladeshi mobile number, like 01712345678.", "phone");
 }
 
 /** Step 1 of sign-up: text a code to prove the number belongs to them. */
@@ -35,7 +41,7 @@ export async function sendSignupCode(phoneInput: string): Promise<Result> {
   const phone = normalizeBdPhone(phoneInput);
   if (!phone) return badPhone();
   if (await findCustomerByPhone(phone)) {
-    return { ok: false, error: "This number already has an account. Log in instead.", field: "phone" };
+    return refuse("This number already has an account. Log in instead.", "phone");
   }
   return issueOtp(phone);
 }
@@ -51,11 +57,11 @@ export async function register(input: z.input<typeof registerSchema>): Promise<R
   const parsed = registerSchema.safeParse(input);
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
-    return { ok: false, error: issue.message, field: String(issue.path[0] ?? "") };
+    return refuse(issue.message, String(issue.path[0] ?? ""));
   }
   const phone = normalizeBdPhone(parsed.data.phone);
   if (!phone) return badPhone();
-  if (await findCustomerByPhone(phone)) return { ok: false, error: "This number already has an account. Log in instead." };
+  if (await findCustomerByPhone(phone)) return refuse("This number already has an account. Log in instead.");
   const otp = await verifyOtp(phone, parsed.data.code);
   if (!otp.ok) return { ok: false, error: otp.error, field: "code" };
 
@@ -74,13 +80,13 @@ export async function login(input: { phone: string; password: string }): Promise
   const phone = normalizeBdPhone(input.phone ?? "");
   if (!phone) return badPhone();
   if (loginLocked(phone)) {
-    return { ok: false, error: "Too many wrong tries. Please wait 15 minutes or reset your password." };
+    return refuse("Too many wrong tries. Please wait 15 minutes or reset your password.");
   }
   const customer = await findCustomerByPhone(phone);
   const good = customer ? await checkPasswordHash(String(input.password ?? ""), customer.passwordHash) : false;
   if (!customer || !good) {
     noteLoginFailure(phone);
-    return { ok: false, error: "That number and password don't match.", field: "password" };
+    return refuse("That number and password don't match.", "password");
   }
   clearLoginFailures(phone);
   await startCustomerSession(customer);
@@ -91,7 +97,7 @@ export async function sendResetCode(phoneInput: string): Promise<Result> {
   const phone = normalizeBdPhone(phoneInput);
   if (!phone) return badPhone();
   if (!(await findCustomerByPhone(phone))) {
-    return { ok: false, error: "There's no account with this number. Create one instead.", field: "phone" };
+    return refuse("There's no account with this number. Create one instead.", "phone");
   }
   return issueOtp(phone);
 }
@@ -100,9 +106,9 @@ export async function resetPassword(input: { phone: string; code: string; passwo
   const phone = normalizeBdPhone(input.phone ?? "");
   if (!phone) return badPhone();
   const pw = passwordSchema.safeParse(input.password);
-  if (!pw.success) return { ok: false, error: pw.error.issues[0].message, field: "password" };
+  if (!pw.success) return refuse(pw.error.issues[0].message, "password");
   const customer = await findCustomerByPhone(phone);
-  if (!customer) return { ok: false, error: "There's no account with this number." };
+  if (!customer) return refuse("There's no account with this number.");
   const otp = await verifyOtp(phone, String(input.code ?? "").trim());
   if (!otp.ok) return { ok: false, error: otp.error, field: "code" };
   const updated = await db
@@ -130,11 +136,11 @@ const profileSchema = z.object({
 
 export async function updateProfile(input: z.input<typeof profileSchema>): Promise<Result> {
   const me = await currentCustomer();
-  if (!me) return { ok: false, error: "Please log in again." };
+  if (!me) return refuse("Please log in again.");
   const parsed = profileSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
+  if (!parsed.success) return refuse(parsed.error.issues[0].message);
   const d = parsed.data;
-  if (d.district && d.area && !districts[d.district].includes(d.area)) return { ok: false, error: "Please choose an area." };
+  if (d.district && d.area && !districts[d.district].includes(d.area)) return refuse("Please choose an area.");
   await db
     .update(customers)
     .set({ name: d.name, email: d.email || null, district: d.district, area: d.area, address: d.address })

@@ -88,9 +88,9 @@ function Library({ lastRead, saved, search, filter, settings, onKeep, onOpen }: 
         >
           <div className="hero-content row-between">
             <div style={{ minWidth: 0 }}>
-              <div style={{ fontSize: 12, opacity: 0.82 }}>{t('Continue Reading')}</div>
-              <div style={{ fontSize: 19, fontWeight: 700, marginTop: 2 }}>{chapterName(lastBook.id, lastChapter)}</div>
-              <div style={{ fontSize: 13, opacity: 0.88, marginTop: 2 }}>{tr(lastBook.name)}</div>
+              <div style={{ fontSize: 'calc(12px * var(--type))', opacity: 0.82 }}>{t('Continue Reading')}</div>
+              <div style={{ fontSize: 'calc(19px * var(--type))', fontWeight: 700, marginTop: 2 }}>{chapterName(lastBook.id, lastChapter)}</div>
+              <div style={{ fontSize: 'calc(13px * var(--type))', opacity: 0.88, marginTop: 2 }}>{tr(lastBook.name)}</div>
             </div>
             <ChevronRight size={20} style={{ flexShrink: 0 }} />
           </div>
@@ -117,13 +117,13 @@ function Library({ lastRead, saved, search, filter, settings, onKeep, onOpen }: 
                 onClick={() => onOpen({ book: b.id })}
               >
                 <div style={{ minWidth: 0 }}>
-                  <div className="fw-600" style={{ fontSize: 15 }}>{tr(b.name)}</div>
+                  <div className="fw-600" style={{ fontSize: 'calc(15px * var(--type))' }}>{tr(b.name)}</div>
                   <div className="text-xs muted" style={{ marginTop: 2 }}>{tr(b.author)}</div>
                   <div className="text-xs muted tabular-nums" style={{ marginTop: 2 }}>
                     {t('{count} hadiths • {chapters} chapters', { count: num(b.count), chapters: b.chapters.length })}
                   </div>
                 </div>
-                <div className="font-arabic" style={{ fontSize: 19, color: 'var(--text-muted)', flexShrink: 0 }}>{b.arabic}</div>
+                <div className="font-arabic" style={{ fontSize: 'calc(19px * var(--type))', color: 'var(--text-muted)', flexShrink: 0 }}>{b.arabic}</div>
               </button>
             ))}
           </div>
@@ -210,9 +210,9 @@ function BookScreen({
 
       <div className="hero-card" style={{ padding: '20px 24px', textAlign: 'center' }}>
         <div className="hero-content">
-          <div className="font-arabic" style={{ fontSize: 28, lineHeight: 1.4 }}>{book.arabic}</div>
-          <h1 style={{ fontSize: 20, fontWeight: 700, margin: '2px 0 0' }}>{tr(book.name)}</h1>
-          <div style={{ fontSize: 13, opacity: 0.88, marginTop: 4 }}>
+          <div className="font-arabic" style={{ fontSize: 'calc(28px * var(--type))', lineHeight: 1.4 }}>{book.arabic}</div>
+          <h1 style={{ fontSize: 'calc(20px * var(--type))', fontWeight: 700, margin: '2px 0 0' }}>{tr(book.name)}</h1>
+          <div style={{ fontSize: 'calc(13px * var(--type))', opacity: 0.88, marginTop: 4 }}>
             {t('{author} • {count} hadiths', { author: tr(book.author), count: num(book.count) })}
           </div>
         </div>
@@ -222,7 +222,7 @@ function BookScreen({
         <button type="button" className="card row-between hadith-list-item" onClick={() => onOpen(lastRead)}>
           <span style={{ minWidth: 0 }}>
             <span className="text-xs fw-600" style={{ color: 'var(--gold-text)', display: 'block' }}>{t('Continue reading')}</span>
-            <span className="fw-600" style={{ fontSize: 14 }}>{chapterName(book.id, book.chapters[lastAt])}</span>
+            <span className="fw-600" style={{ fontSize: 'calc(14px * var(--type))' }}>{chapterName(book.id, book.chapters[lastAt])}</span>
           </span>
           <ChevronRight size={18} style={{ flexShrink: 0, color: 'var(--text-faint)' }} />
         </button>
@@ -339,8 +339,8 @@ function ChapterReader({
 
       <div className="hero-card" style={{ padding: '18px 22px', textAlign: 'center' }}>
         <div className="hero-content">
-          <h1 style={{ fontSize: 19, fontWeight: 700, margin: 0 }}>{chapterName(book.id, chapter)}</h1>
-          <div style={{ fontSize: 13, opacity: 0.88, marginTop: 4 }}>
+          <h1 style={{ fontSize: 'calc(19px * var(--type))', fontWeight: 700, margin: 0 }}>{chapterName(book.id, chapter)}</h1>
+          <div style={{ fontSize: 'calc(13px * var(--type))', opacity: 0.88, marginTop: 4 }}>
             {tr(book.name)}
             {chapter.id > 0 && ` • ${t('Book {id}', { id: chapter.id })}`} • {t(chapter.count === 1 ? '{count} hadith' : '{count} hadiths', { count: chapter.count })}
           </div>

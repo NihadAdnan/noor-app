@@ -1,17 +1,19 @@
 import { companionApp } from "@/lib/config";
+import { getT } from "@/lib/i18n-server";
 import { Icon } from "./icons";
 
 const FEATURES = [
-  { icon: "moon", text: "Prayer times & adhan alerts" },
+  { icon: "moon", text: "Prayer times and adhan alerts" },
   { icon: "kaaba", text: "Qibla compass" },
-  { icon: "book", text: "Al-Quran with audio" },
-  { icon: "beads", text: "Tasbih, duas & Zakat" },
+  { icon: "book", text: "Quran with audio" },
+  { icon: "beads", text: "Tasbih, duas and zakat" },
 ] as const;
 
 /** Home-page advert for the Noor companion app. */
-export function AppPromoCard() {
+export async function AppPromoCard() {
+  const { t } = await getT();
   return (
-    <section className="mx-4 mt-7 overflow-hidden rounded-2xl bg-brand text-white" aria-labelledby="noor-app">
+    <section className="mx-4 mt-7 overflow-hidden night rounded-2xl" aria-labelledby="noor-app">
       <div className="relative p-5 sm:flex sm:items-center sm:gap-8 sm:p-7">
         <div
           aria-hidden
@@ -21,9 +23,9 @@ export function AppPromoCard() {
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/noor-app-icon.svg" alt="" className="h-16 w-16 flex-none rounded-[18px] shadow-lg ring-1 ring-white/15" />
           <div>
-            <p className="text-xs font-bold tracking-widest text-gold">FREE APP · NO ADS</p>
+            <p className="text-xs font-bold tracking-widest text-gold">{t("FREE APP")}</p>
             <h2 id="noor-app" className="text-xl font-extrabold leading-tight sm:text-2xl">
-              Get Noor, your daily Islamic companion
+              {t("Get Noor, your daily Islamic companion")}
             </h2>
           </div>
         </div>
@@ -32,20 +34,25 @@ export function AppPromoCard() {
             {FEATURES.map((f) => (
               <li key={f.text} className="flex items-center gap-2">
                 <Icon name={f.icon} size={17} className="flex-none text-gold" />
-                {f.text}
+                {t(f.text)}
               </li>
             ))}
           </ul>
-          <p className="mt-3 text-sm text-white/80">This shop is built in too, so your favourites are one tap away.</p>
+          <p className="mt-3 text-sm text-white/80">{t("This shop is inside the app too.")}</p>
         </div>
         <div className="relative mt-5 flex flex-col gap-1.5 sm:mt-0 sm:w-52 sm:flex-none">
           <a
             href={companionApp.downloadUrl}
-            className="flex h-12 items-center justify-center gap-2 rounded-full bg-gold px-5 text-sm font-bold text-ink hover:brightness-95"
+            className="flex h-12 items-center justify-center gap-2 rounded-full bg-gold px-5 text-sm font-bold text-night hover:brightness-95"
           >
-            Download for Android
+            {t("Download for Android")}
           </a>
-          <p className="text-center text-xs text-white/70">Android 8+ · iPhone coming soon</p>
+          <a
+            href={companionApp.webUrl}
+            className="flex min-h-11 items-center justify-center text-center text-sm font-semibold text-white/90 underline"
+          >
+            {t("On an iPhone? Open Noor on the web")}
+          </a>
         </div>
       </div>
     </section>

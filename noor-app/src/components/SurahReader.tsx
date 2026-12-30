@@ -1,9 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Bookmark, BookmarkCheck, BookOpenText, ChevronLeft, ChevronRight, Copy, Loader2, Pause, Play, RotateCw } from 'lucide-react';
+import { Bookmark, BookmarkCheck, BookOpenText, ChevronLeft, ChevronRight, Copy, Languages, Loader2, Pause, Play, RotateCw } from 'lucide-react';
 import { digits, reference, surahMeaning, surahName, t, tr } from '../lib/i18n';
 import { BASMALA, fetchSurahDetail, RECITERS, surahMeta } from '../lib/quranApi';
 import type { OpenSurah } from '../lib/usePlace';
 import type { AppSettings, AyahDetail, SurahDetail, SurahSummary } from '../types';
+import { surahAudioFiles, surahAudioMb, surahAudioName } from '../lib/playback';
+import { OfflineButton } from './OfflineButton';
+import { SoundSheet } from './SoundSheet';
 import { TafsirSheet } from './TafsirSheet';
 import { BackButton, Empty, ReadingOptions, Skeleton } from './ui';
 
@@ -43,6 +46,8 @@ export function SurahReader({ surah, at, settings, isSaved, recitation, playingA
   const [attempt, setAttempt] = useState(0);
   /** The ayah whose tafsir is open */
   const [explained, setExplained] = useState<number | null>(null);
+  /** The ayah that is open in Bangla and English letters */
+  const [spelled, setSpelled] = useState<number | null>(null);
   const [range, setRange] = useState(() => ({ from: start <= 10 ? 0 : start - 1, to: start - 1 + PART }));
   /** An ayah to go to as soon as it is on the page */
   const goal = useRef<number | null>(start > 1 ? start : null);
@@ -147,9 +152,9 @@ export function SurahReader({ surah, at, settings, isSaved, recitation, playingA
             {recitation === 'loading' ? <Loader2 size={16} className="spin" /> : recitation === 'playing' ? <Pause size={16} /> : <Play size={16} />}
             {recitation === 'loading' ? t('Loading…') : recitation === 'playing' ? t('Pause') : t('Listen')}
           </button>
-          <button type="button" className="btn btn-outline" onClick={onToggleSaved} aria-pressed={isSaved} aria-label={t('Bookmark surah')}>
+          <button type="button" className="btn btn-outline" onClick={onToggleSaved} aria-pressed={isSaved}>
             {isSaved ? <BookmarkCheck size={17} color="var(--gold)" /> : <Bookmark size={17} />}
-            {isSaved ? t('Saved') : t('Save')}
+            <span>{isSaved ? t('Saved') : t('Save')}<span className="sr-only">: {surahName(surah)}</span></span>
           </button>
         </div>
       </div>
@@ -178,6 +183,16 @@ export function SurahReader({ surah, at, settings, isSaved, recitation, playingA
             {RECITERS.map(r => <option key={r.id} value={r.id}>{tr(r.name)} — {tr(r.style)}</option>)}
           </select>
         </label>
+        {detail && !failed && 'caches' in window && (
+          <OfflineButton
+            isAudio
+            key={settings.reciter}
+            name={surahAudioName(surah.number, settings.reciter)}
+            files={surahAudioFiles(surah.number, settings.reciter)}
+            title={t('Keep this recitation')}
+            size={t('about {mb} MB', { mb: digits(surahAudioMb(detail.ayahs, settings.reciter).toFixed(1).replace(/^(\d{2,})\..*/, '$1')) })}
+          />
+        )}
       </ReadingOptions>
 
       {!detail ? (
@@ -237,9 +252,14 @@ export function SurahReader({ surah, at, settings, isSaved, recitation, playingA
               <p className="ayah-arabic" lang="ar" style={{ fontSize: settings.arabicFontSize }}>{a.arabic}</p>
               {lang !== 'bn' && a.english && <p className="ayah-translation" lang="en">{a.english}</p>}
               {lang !== 'en' && a.bangla && <p className="ayah-translation" lang="bn">{a.bangla}</p>}
-              <button type="button" className="ayah-tafsir" onClick={() => setExplained(n)} aria-label={t('Tafsir of ayah {ref}', { ref })}>
-                <BookOpenText size={16} aria-hidden="true" /> {t('Tafsir')}
-              </button>
+              <div className="ayah-more">
+                <button type="button" onClick={() => setExplained(n)}>
+                  <BookOpenText size={16} aria-hidden="true" /> {t('Tafsir')}<span className="sr-only">: {ref}</span>
+                </button>
+                <button type="button" onClick={() => setSpelled(n)}>
+                  <Languages size={16} aria-hidden="true" /> {t('Transliteration')}<span className="sr-only">: {ref}</span>
+                </button>
+              </div>
             </article>
             );
           })}
@@ -260,6 +280,19 @@ export function SurahReader({ surah, at, settings, isSaved, recitation, playingA
               </nav>
           )}
         </div>
+      )}
+
+      {spelled !== null && detail && (
+        <SoundSheet
+          surah={surah}
+          ayah={spelled}
+          count={total}
+          arabicSize={settings.arabicFontSize}
+          onAyah={setSpelled}
+          onToast={onToast}
+          onSpeak={onQuiet}
+          onClose={() => setSpelled(null)}
+        />
       )}
 
       {explained !== null && detail && (

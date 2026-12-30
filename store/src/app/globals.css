@@ -1,19 +1,75 @@
 @import "tailwindcss";
 
-@theme {
-  --font-sans: var(--font-manrope), ui-sans-serif, system-ui, sans-serif;
-  --color-brand: #0e5a43;
-  --color-brand-dark: #09402f;
-  --color-brand-soft: #e6f0ec;
-  --color-sand: #faf8f3;
-  --color-sand-2: #f1eee6;
-  --color-ink: #1b2420;
-  --color-muted: #5b655f;
-  --color-line: #e6e1d6;
-  --color-line-strong: #d9d3c5;
-  --color-gold: #f3d58a;
-  --color-photo: #ece6d8;
-  --color-danger: #b3261e;
+/*
+ * The same look as the Noor app: midnight blue and gold, dark first. The light theme is chosen with a button
+ * (cookie "bk_theme"); src/app/layout.tsx puts it on <html data-theme>.
+ */
+@theme inline {
+  --font-sans: var(--font-jakarta), var(--font-bangla), ui-sans-serif, system-ui, sans-serif;
+  --color-brand: var(--brand);
+  --color-brand-dark: var(--brand-dark);
+  --color-brand-soft: var(--brand-soft);
+  --color-on-brand: var(--on-brand);
+  --color-sand: var(--page);
+  --color-sand-2: var(--page-2);
+  --color-surface: var(--surface);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-photo: var(--photo);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  /* The same in both themes */
+  --color-gold: #e6be70;
+  --color-night: #080d22;
+}
+
+:root {
+  color-scheme: dark;
+  --page: #080d22;
+  --page-2: #1c264d;
+  --surface: #121a3a;
+  --ink: #fbf9f4;
+  --muted: #b4b7cb;
+  --line: #2e3a6e;
+  --line-strong: #4a5896;
+  --brand: #e6be70;
+  --brand-dark: #efd091;
+  --brand-soft: #273262;
+  --on-brand: #080d22;
+  --photo: #1c264d;
+  --danger: #ff9e96;
+  --danger-soft: #3a1f35;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --page: #f6f6fa;
+  --page-2: #eaecf5;
+  --surface: #ffffff;
+  --ink: #121a3a;
+  --muted: #555d7e;
+  --line: #dcdfec;
+  --line-strong: #8f97b8;
+  --brand: #26388c;
+  --brand-dark: #1b2a70;
+  --brand-soft: #e6e9f6;
+  --on-brand: #ffffff;
+  --photo: #eaecf5;
+  --danger: #b33f3f;
+  --danger-soft: #fbeaea;
+}
+
+/* A dark blue panel in both themes: the greeting, the app card, campaigns */
+.night {
+  color: #fff;
+  background: linear-gradient(150deg, #0e1540, #22307a);
+}
+
+/* Bangla letters are taller, so its headings need more room */
+html:lang(bn) :is(h1, h2, h3) {
+  line-height: 1.45;
 }
 
 html {

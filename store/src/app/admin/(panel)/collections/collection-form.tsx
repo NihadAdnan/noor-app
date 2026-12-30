@@ -20,7 +20,7 @@ export function CollectionForm({
 }) {
   return (
     <form action={saveCollection.bind(null, collection?.id ?? null)} className="space-y-4">
-      {error && <p role="alert" className="rounded-xl bg-[#fdeceb] p-3 text-sm font-semibold text-danger">{error}</p>}
+      {error && <p role="alert" className="rounded-xl bg-danger-soft p-3 text-sm font-semibold text-danger">{error}</p>}
       {saved && !error && <p role="status" className="rounded-xl bg-brand-soft p-3 text-sm font-semibold text-brand">Saved.</p>}
       <Card title="Campaign">
         <div className="grid gap-4 sm:grid-cols-2">
@@ -65,7 +65,7 @@ export function CollectionForm({
                 name="products"
                 value={p.id}
                 defaultChecked={selected.has(p.id)}
-                className="h-5 w-5 accent-[#0E5A43]"
+                className="h-5 w-5 accent-brand"
               />
               {p.title}
             </label>

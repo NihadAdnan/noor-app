@@ -20,8 +20,7 @@ interface DhikrScreenProps {
   onSearch: (search: string) => void;
   tasbih: Tasbih;
   /** null = not logged in */
-  tracker: Tracker | null;
-  onLogIn: () => void;
+  tracker: Tracker;
   onToast: (msg: string) => void;
 }
 
@@ -37,7 +36,6 @@ export function DhikrScreen({
   onSearch,
   tasbih,
   tracker,
-  onLogIn,
   onToast
 }: DhikrScreenProps) {
   const duas = (
@@ -51,7 +49,6 @@ export function DhikrScreen({
       onOpenHadith={onOpenHadith}
       onToast={onToast}
       tracker={tracker}
-      onLogIn={onLogIn}
     />
   );
   // An open category is a page of its own

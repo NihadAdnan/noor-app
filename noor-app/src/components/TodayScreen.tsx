@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { ChevronRight, MapPin } from 'lucide-react';
+import { ChevronRight, MapPin, MapPinOff } from 'lucide-react';
 import { DAILY_HADITHS, DAILY_VERSES } from '../data/islamicData';
 import type { HadithView } from '../lib/hadithApi';
 import { reference, t, tr } from '../lib/i18n';
@@ -27,12 +27,13 @@ const NotificationTester =
   import.meta.env.DEV || import.meta.env.VITE_TEST_TOOLS === '1' ? lazy(() => import('./NotificationTester')) : null;
 
 interface TodayScreenProps {
-  /** null = not logged in */
-  tracker: Tracker | null;
+  tracker: Tracker;
   isAhead: (id: SalahId) => boolean;
   tasbih: Tasbih;
   settings: AppSettings;
   isLocating: boolean;
+  /** The phone could not be found again, so the times may be for a place that was left */
+  isUnsure: boolean;
   /** Where the mosques are measured from */
   mosquePlace: GpsPosition | null;
   alertPermission: AlertPermission | null;
@@ -59,6 +60,7 @@ export function TodayScreen({
   tasbih,
   settings,
   isLocating,
+  isUnsure,
   mosquePlace,
   alertPermission,
   prayers,
@@ -95,17 +97,25 @@ export function TodayScreen({
           <div>
             <p>{formatGregorianDate(now, location.timeZone)}</p>
             {located && (
-              <button type="button" className="today-place" onClick={onOpenLocationModal} aria-label={t('Location: {name}. Change it', { name: tr(location.name) })}>
+              <button type="button" className="today-place" onClick={onOpenLocationModal}>
                 <MapPin size={16} aria-hidden="true" />
                 <span>
                   {tr(location.name)}
                   {location.country !== 'GPS' && `, ${tr(location.country === 'Bangladesh' ? 'BD' : location.country)}`}
+                  <span className="sr-only">. {t('Change location')}</span>
                 </span>
               </button>
             )}
           </div>
         </header>
 
+        {isUnsure && !isLocating && (
+          <div className="place-unsure" role="status">
+            <MapPinOff size={20} aria-hidden="true" />
+            <p>{t('Noor could not check where you are now. These times are for {name}.', { name: location.name === 'Current Location' ? t('the last place it found') : tr(location.name) })}</p>
+            <button type="button" className="btn btn-soft" onClick={onUseLocation}>{t('Check again')}</button>
+          </div>
+        )}
         {located ? (
           <NowCard settings={settings} prayers={prayers} onPrayerTime={onPrayerTime} />
         ) : (

@@ -12,6 +12,7 @@ mosques, and the **Barakah shop** (the store in `../store`).
 npm install
 npm run dev          # http://localhost:5173
 npx tsc -b && npm run lint
+npm run check-sounds # the Quran in Bangla and English letters, against two independent works (needs internet)
 npm run check-texts  # the Quran, dua and reminder texts are unchanged; run it before every release
 npm run check-times  # the prayer times against the official Ramadan timetable of all 64 districts
 node scripts/qa-crawl.mjs 390 844 bn dark   # opens every page in Chrome and lists what looks wrong
@@ -30,17 +31,26 @@ a time by `src/lib/library.ts` and kept on the phone. The Quran text itself is i
 `npm run library` builds them into `../library/v1`, with `src/data/hadithIndex.json` and `src/data/tafsirParts.json`; don't edit these
 by hand. The selection rules (what counts as authentic), sources and corrections are described at the top of the
 `scripts/build-*.mjs` files. During `npm run dev` the app reads `../library`, unless `VITE_LIBRARY_URL` is set in
-`.env.development.local`. Read "The library on Cloudflare" in `../HANDOVER.md` before uploading.
+`.env.development.local`. `node scripts/build-brackets.mjs` makes
+`public/search/`: which words of the search index stand only in brackets or were corrected later. Run it after a change of
+`hadithFixes.json` or of the search words. Read "The library on Cloudflare" in `../HANDOVER.md` before uploading.
 
 ## Tracker
 
-`TrackerScreen` tracks the five prayers, good deeds and duas per day. It is the only part that needs an account
-(`src/lib/account.ts`; the server is in the store, see "Noor app accounts" in `store/README.md`).
+`TrackerScreen` tracks the five prayers, good deeds and duas per day. It works without an account: then everything
+stays on the phone. Logging in backs it up (`src/lib/account.ts`; the server is in the store, see "Noor app accounts" in
+`store/README.md`), and what was marked before goes along.
 
 - A day runs from Fajr to Fajr (`trackerDay` in `src/lib/tracker.ts`), then the next one starts empty.
 - Changes are saved on the phone first and sent to the account when there is a connection. If two phones differ, the
   newest change wins.
 - The deeds people can choose from are in `src/data/trackers.ts`. Tasbih counts and "I read this" on a dua feed it.
+
+## Web version
+
+`npm run build` also makes `dist/sw.js` from `src/sw.js` (see `vite.config.ts`), so the web version opens without internet after the
+first visit. `src/lib/webApp.ts` starts it and follows the text size of the phone (`--type` in the styles). It is not used
+during `npm run dev` or in the Android app. Browsers cannot remind anyone while Noor is closed; the page says so.
 
 ## Android
 
@@ -61,14 +71,17 @@ Needs JDK 21 and the Android SDK (platform 37, build-tools 36). Set `sdk.dir` in
 - `MainActivity.java`: compass sensor fusion, screen-rotation remap, and pausing sensors
   when the Qibla screen is not open (`NoorCompassPlugin`).
 - Home screen widgets: `PrayerWidgets` (Today's prayers, Next prayer) and `TasbihWidget`. The app sends them
-  30 days of prayer periods and the tasbih count (`src/lib/widgets.ts`), so they work while it is closed. Taps on
+  100 days of prayer periods and the tasbih count (`src/lib/widgets.ts`), so they work while it is closed. Taps on
   the tasbih widget are kept in `TasbihStore` and added to the app's own count when it opens.
-- Prayer alerts (prayer times, the three forbidden times and Tahajjud) are scheduled 30 days ahead and
-  re-synced when the app opens (`src/lib/prayerAlerts.ts`). `NoorAlertsPlugin` / `AlertScheduler` set the
+- Prayer alerts (prayer times, the three forbidden times and Tahajjud) are worked out for a year and
+  re-synced when the app opens (`src/lib/prayerAlerts.ts`). Android allows few alarms at a time, so the list is kept in a file and
+  only the next 60 are set; each alarm that goes off, and a restart, sets the following ones. `NoorAlertsPlugin` / `AlertScheduler` set the
   alarms and `AlertNotification` draws a verse or hadith about salah (`src/data/salahReminders.ts`) on a
   picture for the time of day. `@capacitor/local-notifications` handles permissions and browser
   notifications. `AlertChannels` holds the sounds: Android fixes the sound of a channel, so a changed sound needs a
   new channel id.
+- Recitation: `RecitationService` keeps it playing with the screen off and shows the controls on the lock screen
+  (`NoorPlaybackPlugin`, `src/lib/playback.ts`; browsers use the Media Session).
 - Taps: `feedback('mark')` in `src/lib/feedback.ts` plays a sound and vibrates (`NoorFeedbackPlugin` on Android,
   quiet on silent mode and during recitation). Buttons without their own feedback vibrate lightly.
   `node scripts/build-sounds.mjs` makes every sound (`res/raw/*.wav`).

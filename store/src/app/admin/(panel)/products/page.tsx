@@ -28,9 +28,9 @@ export default async function ProductsAdmin({ searchParams }: PageProps<"/admin/
       <form className="flex gap-2">
         <label htmlFor="q" className="sr-only">Search products</label>
         <input id="q" name="q" defaultValue={term} placeholder="Search by title" className={input} />
-        <button className="h-11 rounded-lg border border-line-strong bg-white px-4 text-sm font-bold">Search</button>
+        <button className="h-11 rounded-lg border border-line-strong bg-surface px-4 text-sm font-bold">Search</button>
       </form>
-      <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-white">
+      <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
         {rows.map(({ p, c }) => (
           <li key={p.id}>
             <Link href={`/admin/products/${p.id}`} className="flex items-center gap-3 p-3 hover:bg-sand">

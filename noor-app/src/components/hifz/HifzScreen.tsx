@@ -329,9 +329,10 @@ function Progress({ by, list, onOpen, onReplace, onBack }: HifzScreenProps & { b
             const spans = juzSpans(i + 1);
             const share = spans.reduce((n, s) => n + knownIn(portions, s), 0) / countAyahs(spans);
             return (
-              <button type="button" key={i} className="card" onClick={() => onOpen({ page: 'juz', juz: i + 1 })} aria-label={`${t('Juz {n}, {percent} percent by heart', { n: i + 1, percent: Math.floor(share * 100) })}, ${nameOf(spans[0].surah)}`}>
+              <button type="button" key={i} className="card" onClick={() => onOpen({ page: 'juz', juz: i + 1 })}>
                 <strong>{t('Juz {n}', { n: i + 1 })}</strong>
                 <small>{nameOf(spans[0].surah)}</small>
+                <span className="sr-only">{t('{percent} percent by heart', { percent: Math.floor(share * 100) })}</span>
                 <i aria-hidden="true"><b style={{ width: `${share * 100}%` }} /></i>
               </button>
             );
@@ -404,8 +405,9 @@ function AyahList({ surah, next, onOpen }: { surah: number; next: number; onOpen
         {ayahs.slice(page * AYAHS_ON_PAGE, (page + 1) * AYAHS_ON_PAGE).map(a => {
           const isDone = isKnown(portions, surah, a.numberInSurah);
           return (
-            <button type="button" key={a.numberInSurah} className="hz-row hz-ayah" aria-label={`${t('Ayah {ayah}', { ayah: a.numberInSurah })}${isDone ? `, ${t('By heart')}` : ''}`} onClick={() => onOpen(a.numberInSurah)}>
-              <span className={`hz-tick${isDone ? ' is-done' : ''}`}>{isDone ? <Check size={18} strokeWidth={3} aria-hidden="true" /> : digits(a.numberInSurah)}</span>
+            <button type="button" key={a.numberInSurah} className="hz-row hz-ayah" onClick={() => onOpen(a.numberInSurah)}>
+              <span className="sr-only">{t('Ayah {ayah}', { ayah: a.numberInSurah })}{isDone && `, ${t('By heart')}`}</span>
+              <span className={`hz-tick${isDone ? ' is-done' : ''}`} aria-hidden="true">{isDone ? <Check size={18} strokeWidth={3} aria-hidden="true" /> : digits(a.numberInSurah)}</span>
               <span className="font-arabic" lang="ar" dir="rtl">{a.arabic}</span>
             </button>
           );

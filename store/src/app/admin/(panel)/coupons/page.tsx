@@ -59,7 +59,7 @@ export default async function CouponsAdmin({ searchParams }: PageProps<"/admin/c
         </form>
         {typeof e === "string" && <p role="alert" className="mt-3 text-sm font-semibold text-danger">{e}</p>}
       </Card>
-      <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-white">
+      <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
         {rows.map((c) => (
           <li key={c.id} className="flex items-center justify-between gap-3 p-4">
             <span>

@@ -49,7 +49,7 @@ export function TasbihCard({ tasbih, prayers, now, onOpen }: TasbihCardProps) {
           {t('Start')}
         </button>
       ) : (
-        <TasbihRing compact progress={tasbih.progress} label={t('Count {label}, now {count}', { label: tr(preset.label), count })} onTap={tasbih.tap}>
+        <TasbihRing compact progress={tasbih.progress} label={tr(preset.label)} onTap={tasbih.tap}>
           <span className="tasbih-count tabular-nums">{digits(count)}</span>
         </TasbihRing>
       )}

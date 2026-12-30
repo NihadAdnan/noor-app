@@ -1,5 +1,6 @@
 import react from '@vitejs/plugin-react'
-import { createReadStream, existsSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { createReadStream, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { defineConfig, type Connect, type Plugin } from 'vite'
 
@@ -31,8 +32,34 @@ function library(): Plugin {
   }
 }
 
+/** Writes dist/sw.js, with the list of files that the web version needs to open without internet (src/sw.js) */
+function offline(): Plugin {
+  let out = ''
+  return {
+    name: 'noor-offline',
+    apply: 'build',
+    configResolved: config => void (out = path.resolve(config.root, config.build.outDir)),
+    closeBundle() {
+      if (!existsSync(path.join(out, 'index.html'))) return
+      const files = [
+        'index.html', 'manifest.json', 'icon.svg', 'icon-192.png', 'icon-512.png',
+        // The recitation checker is large; it is kept once it was used
+        ...readdirSync(path.join(out, 'assets')).filter(f => !f.endsWith('.wasm')).map(f => `assets/${f}`)
+      ]
+      const hash = (list: string[]) => {
+        const all = createHash('sha256')
+        for (const f of list) all.update(f).update(readFileSync(path.join(out, f)))
+        return all.digest('hex').slice(0, 12)
+      }
+      const data = ['quran', 'search'].flatMap(dir => readdirSync(path.join(out, dir)).map(f => `${dir}/${f}`))
+      const source = readFileSync(path.resolve(import.meta.dirname, 'src/sw.js'), 'utf8')
+      writeFileSync(path.join(out, 'sw.js'), source.replace('__VERSION__', hash(files)).replace('__DATA__', hash(data)).replace('__FILES__', JSON.stringify(files)))
+    }
+  }
+}
+
 // https://vite.dev/config/
 export default defineConfig({
   base: './',
-  plugins: [react(), library()],
+  plugins: [react(), library(), offline()],
 })

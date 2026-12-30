@@ -13,7 +13,6 @@ import {
 import { getSunPosition, nextSunAlignment } from '../lib/sun';
 import type { AppSettings } from '../types';
 import { Capacitor, registerPlugin } from '@capacitor/core';
-import { ShopPromo } from './Shop';
 import { QiblaVerse } from './QiblaIntro';
 import { PageTitle } from './ui';
 
@@ -243,7 +242,7 @@ export function QiblaScreen({ settings, onOpenLocationModal }: QiblaScreenProps)
 
   const statusText =
     sensorSource === 'needs-permission'
-      ? t('Tap below to enable compass')
+      ? ''
       : sensorSource === 'waiting'
         ? (waited ? t('No compass on this device') : t('Starting compass…'))
         : aligned
@@ -257,20 +256,20 @@ export function QiblaScreen({ settings, onOpenLocationModal }: QiblaScreenProps)
       <PageTitle
         title={t('Qibla Compass')}
         sub={
-          <button type="button" className="title-place" onClick={onOpenLocationModal} aria-label={t('Location: {name}. Change it', { name: tr(settings.location.name) })}>
-            <MapPin size={16} aria-hidden="true" /> {t('{name} → Kaaba, Makkah', { name: tr(settings.location.name) })}
+          <button type="button" className="title-place" onClick={onOpenLocationModal}>
+            <MapPin size={16} aria-hidden="true" /> {t('{name} → Kaaba, Makkah', { name: tr(settings.location.name) })}<span className="sr-only">. {t('Change location')}</span>
           </button>
         }
       />
 
       <div className="qibla-layout">
         <section className="card qibla-dial-card" aria-label={t('Compass')}>
-          <div
+          {sensorSource !== 'needs-permission' && <div
             className="pill"
             role="status"
             style={{
               padding: '9px 18px',
-              fontSize: 13,
+              fontSize: 'calc(13px * var(--type))',
               fontWeight: 700,
               transition: 'background 0.2s ease, color 0.2s ease',
               background: aligned ? 'var(--primary)' : 'var(--gold-soft)',
@@ -280,11 +279,11 @@ export function QiblaScreen({ settings, onOpenLocationModal }: QiblaScreenProps)
           >
             <Navigation size={14} />
             <span>{statusText}</span>
-          </div>
+          </div>}
 
           {sensorSource === 'needs-permission' && (
             <button className="btn btn-primary" onClick={requestIosPermission}>
-              <Compass size={16} /> {t('Enable Compass')}
+              <Compass size={16} /> {t('Switch on the compass')}
             </button>
           )}
 
@@ -381,7 +380,7 @@ export function QiblaScreen({ settings, onOpenLocationModal }: QiblaScreenProps)
       >
         <div style={{ textAlign: 'center', padding: '10px 6px', borderRadius: 12, background: 'var(--bg)' }}>
           <div className="text-xs muted">{t('Heading')}</div>
-          <div className="tabular-nums fw-700" style={{ fontSize: 18, marginTop: 4 }}>
+          <div className="tabular-nums fw-700" style={{ fontSize: 'calc(18px * var(--type))', marginTop: 4 }}>
             {!live
               ? '—'
               : `${digits(Math.round(heading))}° ${t(getBearingLabel(heading))}`}
@@ -389,20 +388,20 @@ export function QiblaScreen({ settings, onOpenLocationModal }: QiblaScreenProps)
         </div>
         <div style={{ textAlign: 'center', padding: '10px 6px', borderRadius: 12, background: 'var(--bg)' }}>
           <div className="text-xs muted">{t('Qibla')}</div>
-          <div className="tabular-nums fw-700" style={{ fontSize: 18, marginTop: 4, color: 'var(--primary)' }}>
+          <div className="tabular-nums fw-700" style={{ fontSize: 'calc(18px * var(--type))', marginTop: 4, color: 'var(--primary)' }}>
             {digits(Math.round(targetBearing))}° {t(getBearingLabel(targetBearing))}
           </div>
         </div>
         <div style={{ textAlign: 'center', padding: '10px 6px', borderRadius: 12, background: 'var(--bg)' }}>
           <div className="text-xs muted">{t('Distance')}</div>
-          <div className="tabular-nums fw-700" style={{ fontSize: 18, marginTop: 4 }}>
+          <div className="tabular-nums fw-700" style={{ fontSize: 'calc(18px * var(--type))', marginTop: 4 }}>
             {t('{km} km', { km: num(distanceKm) })}
           </div>
         </div>
       </div>
 
           <section className="card qibla-guide">
-            <h2 className="fw-700" style={{ margin: 0, fontSize: 16 }}>{t('Find it without a compass')}</h2>
+            <h2 className="fw-700" style={{ margin: 0, fontSize: 'calc(16px * var(--type))' }}>{t('Find it without a compass')}</h2>
             <div className="qibla-way">
               <span className="qibla-way-icon"><Navigation size={17} /></span>
               <div>
@@ -437,12 +436,6 @@ export function QiblaScreen({ settings, onOpenLocationModal }: QiblaScreenProps)
 
       <QiblaVerse lang={settings.translationLang} />
 
-      <ShopPromo
-        category="prayer-essentials"
-        title={t('Prayer mats & travel mats')}
-        subtitle={t('Padded velvet, pocket mats with compass')}
-        placement="qibla"
-      />
     </div>
   );
 }

@@ -3,8 +3,8 @@ import { ask } from '../lib/ask';
 import { digits, t } from '../lib/i18n';
 import { removeOffline, saveOffline, useSaveState } from '../lib/library';
 
-async function removeAfterAsking(name: string, files: string[]) {
-  const said = await ask({ icon: 'remove', title: t('Remove the download?'), text: t('You can still read it online.'), yes: t('Remove'), no: t('Keep it'), danger: true });
+async function removeAfterAsking(name: string, files: string[], isAudio = false) {
+  const said = await ask({ icon: 'remove', title: t('Remove the download?'), text: isAudio ? t('You can still listen with internet.') : t('You can still read it online.'), yes: t('Remove'), no: t('Keep it'), danger: true });
   if (said === 'yes') await removeOffline(name, files);
 }
 
@@ -15,10 +15,12 @@ interface OfflineButtonProps {
   /** What is downloaded */
   title: string;
   size: string;
+  /** A recitation, not a text */
+  isAudio?: boolean;
 }
 
 /** Keeps a book, or the tafsir of a surah, on the phone for reading without internet */
-export function OfflineButton({ name, files, title, size }: OfflineButtonProps) {
+export function OfflineButton({ name, files, title, size, isAudio }: OfflineButtonProps) {
   const now = useSaveState(name);
   const percent = now.state === 'saving' ? Math.round((now.done / now.total) * 100) : 0;
   return (
@@ -27,12 +29,12 @@ export function OfflineButton({ name, files, title, size }: OfflineButtonProps) 
         <p className="fw-600">{title}</p>
         <p>
           {now.state === 'saved'
-            ? t('On this phone. Opens without internet.')
+            ? (isAudio ? t('On this phone. Plays without internet.') : t('On this phone. Opens without internet.'))
             : now.state === 'saving'
               ? t('Downloading… {percent}%', { percent: digits(percent) })
               : now.state === 'failed'
                 ? t('The download stopped. Check your internet or free space.')
-                : t('Read it without internet • {size}', { size })}
+                : isAudio ? t('Listen without internet • {size}', { size }) : t('Read it without internet • {size}', { size })}
         </p>
       </div>
       {now.state === 'saved' ? (
@@ -42,7 +44,7 @@ export function OfflineButton({ name, files, title, size }: OfflineButtonProps) 
             type="button"
             className="btn-icon"
             aria-label={t('Remove the download')}
-            onClick={() => void removeAfterAsking(name, files)}
+            onClick={() => void removeAfterAsking(name, files, isAudio)}
           >
             <Trash2 size={18} />
           </button>

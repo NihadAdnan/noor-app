@@ -47,7 +47,7 @@ export function TasbihPanel({ tasbih, onOpenHadith }: TasbihPanelProps) {
         <div className="fw-700 tasbih-name">{tr(preset.label)}</div>
         <div className="text-sm muted tasbih-meaning">{isBangla() ? preset.banglaMeaning : preset.meaning}</div>
 
-        <TasbihRing progress={tasbih.progress} label={t('Count {label}, now {count}', { label: tr(preset.label), count })} onTap={tasbih.tap}>
+        <TasbihRing progress={tasbih.progress} label={tr(preset.label)} onTap={tasbih.tap}>
           <span className="tasbih-count tabular-nums">{digits(count)}</span>
           <span className="text-xs muted" style={{ display: 'block', marginTop: 8 }}>{goal === 0 ? t('Free count') : t('of {goal}', { goal })}</span>
           {count === 0 && <span className="text-xs" style={{ display: 'block', marginTop: 4, color: 'var(--primary)' }}>{t('Tap to count')}</span>}

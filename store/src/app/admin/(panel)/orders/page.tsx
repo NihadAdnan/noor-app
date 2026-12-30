@@ -33,7 +33,7 @@ export default async function OrdersAdmin({ searchParams }: PageProps<"/admin/or
         <input type="hidden" name="status" value={status} />
         <label htmlFor="q" className="sr-only">Search orders</label>
         <input id="q" name="q" defaultValue={q} placeholder="Order number, phone or name" className={input} />
-        <button className="h-11 rounded-lg bg-brand px-4 text-sm font-bold text-white">Search</button>
+        <button className="h-11 rounded-lg bg-brand px-4 text-sm font-bold text-on-brand">Search</button>
       </form>
       <nav aria-label="Filter by status" className="no-scrollbar flex gap-1.5 overflow-x-auto">
         {tabs.map((t) => (
@@ -42,14 +42,14 @@ export default async function OrdersAdmin({ searchParams }: PageProps<"/admin/or
             href={`/admin/orders?status=${t}${q ? `&q=${encodeURIComponent(q)}` : ""}`}
             aria-current={t === status ? "page" : undefined}
             className={`flex h-10 flex-none items-center rounded-full px-3.5 text-sm font-semibold capitalize ${
-              t === status ? "bg-brand text-white" : "border border-line bg-white"
+              t === status ? "bg-brand text-on-brand" : "border border-line bg-surface"
             }`}
           >
             {t}
           </Link>
         ))}
       </nav>
-      <div className="overflow-x-auto rounded-2xl border border-line bg-white">
+      <div className="overflow-x-auto rounded-2xl border border-line bg-surface">
         <table className="w-full min-w-[640px] text-sm">
           <thead className="border-b border-line text-left text-xs text-muted">
             <tr>

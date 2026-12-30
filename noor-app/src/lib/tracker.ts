@@ -8,7 +8,7 @@ import { prayerTimesForDay, zonedYmd } from './prayerUtils';
 /*
  * Daily tracker of salah and good deeds. Every day has its own page of entries, so a new day starts
  * empty and older days stay. Changes are saved on the phone at once and sent to the account when there
- * is a connection.
+ * is a connection. Without an account everything stays on the phone; the first login adds it to the account.
  */
 
 /** [value, when it was set in ms]. The newest one wins when two phones differ. */
@@ -42,7 +42,7 @@ interface Saved {
 export type SyncState = 'saving' | 'saved' | 'offline';
 
 const HISTORY_DAYS = 100;
-const cacheKey = (userId: number) => `noor_tracker_v1_${userId}`;
+const cacheKey = (userId: number | null) => `noor_tracker_v1_${userId ?? 'guest'}`;
 
 /* --------------------------------------------------------------- days */
 
@@ -100,14 +100,37 @@ export function allTrackers(prefs: TrackerPrefs): TrackerDef[] {
 
 /* --------------------------------------------------------------- hook */
 
-function load(userId: number): Saved {
+function load(userId: number | null): Saved {
   const empty: Saved = { days: {}, prefs: null, unsent: {}, prefsUnsent: false };
   try {
     const saved = { ...empty, ...(JSON.parse(localStorage.getItem(cacheKey(userId)) ?? '{}') as Partial<Saved>) };
-    return saved.days && saved.unsent ? saved : empty;
+    if (!saved.days || !saved.unsent) return empty;
+    if (userId !== null) return saved;
+    // An account drops old days when it is synced; without one it is done here
+    const oldest = addDays(new Date().toISOString().slice(0, 10), -HISTORY_DAYS);
+    return { ...saved, days: Object.fromEntries(Object.entries(saved.days).filter(([day]) => day >= oldest)), unsent: {}, prefsUnsent: false };
   } catch {
     return empty;
   }
+}
+
+/** Adds what was marked before logging in to the account's own entries */
+function withGuest(account: Saved, guest: Saved): Saved {
+  const now = Date.now();
+  const days = { ...account.days };
+  const unsent = { ...account.unsent };
+  for (const [day, entries] of Object.entries(guest.days)) {
+    for (const [key, [value]] of Object.entries(entries)) {
+      const [old, at] = days[day]?.[key] ?? [0, 0];
+      // Dhikr and duas were counted beside the ones in the account. A prayer that is marked there stays as it is
+      const next = key === 'dhikr' || key.startsWith('dua:') ? old + value : key.startsWith('salah:') || key === 'excused' ? old || value : Math.max(old, value);
+      if (next === old) continue;
+      days[day] = { ...days[day], [key]: [Math.min(1_000_000, next), Math.max(now, at + 1)] };
+      unsent[day] = [...new Set([...(unsent[day] ?? []), key])];
+    }
+  }
+  const takesPrefs = !account.prefs && guest.prefs !== null;
+  return { ...account, days, unsent, prefs: takesPrefs ? guest.prefs : account.prefs, prefsUnsent: account.prefsUnsent || takesPrefs };
 }
 
 function merge(local: Saved, sent: Saved, server: { days: Days; prefs: Saved['prefs'] }, oldest: string): Saved {
@@ -132,16 +155,15 @@ function merge(local: Saved, sent: Saved, server: { days: Days; prefs: Saved['pr
 
 export function useTracker(account: Account | null, today: string) {
   const userId = account?.user.id ?? null;
-  const [state, setState] = useState<{ userId: number | null; saved: Saved }>(() => ({ userId, saved: load(userId ?? 0) }));
+  const [state, setState] = useState<{ userId: number | null; saved: Saved }>(() => ({ userId, saved: load(userId) }));
   // Another account: start from its own data
-  if (state.userId !== userId) setState({ userId, saved: load(userId ?? 0) });
+  if (state.userId !== userId) setState({ userId, saved: load(userId) });
   const { saved } = state;
   const [sync, setSync] = useState<SyncState>('saved');
 
   const latest = useRef(state);
   useEffect(() => {
     latest.current = state;
-    if (state.userId === null) return;
     try { localStorage.setItem(cacheKey(state.userId), JSON.stringify(state.saved)); } catch { /* ignore */ }
   }, [state]);
 
@@ -160,7 +182,15 @@ export function useTracker(account: Account | null, today: string) {
           days,
           prefs: sent.prefsUnsent ? sent.prefs : undefined
         });
-        setState(prev => (prev.userId === user ? { ...prev, saved: merge(prev.saved, sent, server, addDays(today, -HISTORY_DAYS)) } : prev));
+        // Only now is it known what the account already has
+        const guest = load(null);
+        const hasGuest = Object.keys(guest.days).length > 0 || guest.prefs !== null;
+        setState(prev => {
+          if (prev.userId !== user) return prev;
+          const merged = merge(prev.saved, sent, server, addDays(today, -HISTORY_DAYS));
+          return { ...prev, saved: hasGuest ? withGuest(merged, guest) : merged };
+        });
+        if (hasGuest) try { localStorage.removeItem(cacheKey(null)); } catch { /* ignore */ }
         setSync('saved');
         return true;
       } catch (err) {
@@ -201,7 +231,7 @@ export function useTracker(account: Account | null, today: string) {
     setState(prev => {
       const old = prev.saved.days[day]?.[key] ?? [0, 0];
       const value = Math.min(1_000_000, Math.max(0, Math.round(next(old[0]))));
-      if (value === old[0] || prev.userId === null) return prev;
+      if (value === old[0]) return prev;
       const entries = { ...prev.saved.days[day], [key]: [value, Math.max(Date.now(), old[1] + 1)] as Entry };
       const keys = new Set([...(prev.saved.unsent[day] ?? []), key]);
       return {
@@ -259,10 +289,10 @@ export function useTracker(account: Account | null, today: string) {
 
   /** Forgets the copy on this phone, after logging out */
   const forget = () => {
-    try { localStorage.removeItem(cacheKey(userId ?? 0)); } catch { /* ignore */ }
+    try { localStorage.removeItem(cacheKey(userId)); } catch { /* ignore */ }
   };
 
-  return { ...view, sync, forget, syncNow, change, setPrefs };
+  return { ...view, isGuest: userId === null, sync, forget, syncNow, change, setPrefs };
 }
 
 export type Tracker = ReturnType<typeof useTracker>;

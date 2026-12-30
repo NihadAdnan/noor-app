@@ -2,7 +2,7 @@ export type TabId = 'today' | 'quran' | 'hadith' | 'qibla' | 'dhikr' | 'tracker'
 export type ThemeMode = 'light' | 'dark';
 /** 'Auto' = the method of the country where the person is */
 export type CalcMethodId = 'Auto' | FixedMethodId;
-export type FixedMethodId = 'Karachi' | 'MWL' | 'ISNA' | 'Egypt' | 'UmmAlQura' | 'Singapore' | 'Turkey' | 'Dubai' | 'Kuwait' | 'Qatar';
+export type FixedMethodId = 'Karachi' | 'MWL' | 'ISNA' | 'Egypt' | 'UmmAlQura' | 'Singapore' | 'Turkey' | 'Dubai' | 'Kuwait' | 'Qatar' | 'Morocco' | 'Tunisia' | 'Jordan' | 'Russia' | 'Portugal' | 'France';
 export type MadhabId = 'Hanafi' | 'Shafi';
 export type TranslationLang = 'en' | 'bn' | 'both';
 

@@ -1,6 +1,6 @@
 import { baseUrl } from "@/lib/base-url";
 import { getCategories, getHeroCollection, listProducts } from "@/lib/catalog";
-import { store } from "@/lib/config";
+import { delivery, store } from "@/lib/config";
 import { discountPct } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
@@ -25,7 +25,7 @@ export async function GET(req: Request) {
   const catById = new Map(categories.map((c) => [c.id, c]));
 
   const body = {
-    store: { name: store.name, url: base, tagline: store.tagline, freeDeliveryFrom: 2500 },
+    store: { name: store.name, url: base, tagline: store.tagline, freeDeliveryFrom: delivery.freeThreshold },
     hero: hero
       ? {
           title: hero.title,
@@ -48,7 +48,7 @@ export async function GET(req: Request) {
         fromPrice: p.sizes.length > 1,
         compareAt,
         discountPct: discountPct(price, compareAt),
-        rating: p.rating,
+        rating: 0, // customers cannot leave reviews yet, so there is nothing true to show
         image: p.images[0] ? abs(p.images[0]) : null,
         url: abs(`/p/${p.slug}`),
       };

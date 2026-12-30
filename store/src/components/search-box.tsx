@@ -3,14 +3,14 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
-import { taka } from "@/lib/format";
 import { Icon } from "./icons";
+import { useT } from "./lang";
 
 type Hit = { slug: string; title: string; price: number; image: string | null };
 
 const box =
   "flex h-12 items-center gap-2.5 rounded-xl border px-3.5 text-muted transition-[border-color,box-shadow] " +
-  "focus-within:border-line-strong focus-within:shadow-[0_0_0_4px_rgba(27,36,32,0.06)]";
+  "focus-within:border-brand";
 
 /**
  * Store search, live as you type.
@@ -21,7 +21,7 @@ export function SearchBox({
   initial = "",
   mode = "page",
   tone = "white",
-  placeholder = "Prayer mat, Quran, attar, hijab…",
+  placeholder,
 }: {
   initial?: string;
   mode?: "page" | "suggest";
@@ -29,6 +29,7 @@ export function SearchBox({
   placeholder?: string;
 }) {
   const router = useRouter();
+  const { t, tr, taka } = useT();
   const [q, setQ] = useState(initial);
   const [hits, setHits] = useState<Hit[] | null>(null);
   const [open, setOpen] = useState(false);
@@ -89,13 +90,13 @@ export function SearchBox({
         router.push(term ? `/search?q=${encodeURIComponent(term)}` : "/search");
       }}
     >
-      <label className={`${box} ${tone === "sand" ? "border-transparent bg-sand-2 focus-within:bg-white" : "border-line bg-white"}`}>
+      <label className={`${box} ${tone === "sand" ? "border-transparent bg-sand-2 focus-within:bg-surface" : "border-line bg-surface"}`}>
         {busy ? (
           <span aria-hidden className="h-[18px] w-[18px] flex-none animate-spin rounded-full border-2 border-line-strong border-t-brand" />
         ) : (
           <Icon name="search" size={18} />
         )}
-        <span className="sr-only">Search the store</span>
+        <span className="sr-only">{t("Search the store")}</span>
         <input
           type="text"
           inputMode="search"
@@ -106,7 +107,7 @@ export function SearchBox({
           onChange={(e) => setQ(e.target.value)}
           onFocus={() => setOpen(true)}
           onBlur={() => setTimeout(() => setOpen(false), 150)}
-          placeholder={placeholder}
+          placeholder={placeholder ?? t("Prayer mat, Quran, attar, hijab…")}
           role="combobox"
           aria-controls={listId}
           aria-expanded={showList}
@@ -116,9 +117,9 @@ export function SearchBox({
         {q && (
           <button
             type="button"
-            aria-label="Clear search"
+            aria-label={t("Clear search")}
             onClick={() => setQ("")}
-            className="-mr-1.5 flex h-9 w-9 flex-none items-center justify-center rounded-full text-muted hover:bg-sand-2"
+            className="-mr-2.5 flex h-11 w-11 flex-none items-center justify-center rounded-full text-muted hover:bg-sand-2"
           >
             <Icon name="close" size={16} />
           </button>
@@ -129,10 +130,10 @@ export function SearchBox({
         <div
           id={listId}
           role="listbox"
-          className="absolute inset-x-0 top-[54px] z-30 overflow-hidden rounded-xl border border-line bg-white shadow-lg"
+          className="absolute inset-x-0 top-[54px] z-30 overflow-hidden rounded-xl border border-line bg-surface shadow-lg"
         >
           {hits.length === 0 ? (
-            <p className="px-4 py-3 text-sm text-muted">No products match “{q.trim()}”.</p>
+            <p className="px-4 py-3 text-sm text-muted">{t("No products match “{q}”", { q: q.trim() })}</p>
           ) : (
             <ul>
               {hits.map((h) => (
@@ -144,7 +145,7 @@ export function SearchBox({
                         <img src={h.image} alt="" className="h-full w-full object-cover" />
                       )}
                     </span>
-                    <span className="line-clamp-2 min-w-0 flex-1 font-semibold">{h.title}</span>
+                    <span className="line-clamp-2 min-w-0 flex-1 font-semibold">{tr(h.title)}</span>
                     <span className="flex-none font-bold">{taka(h.price)}</span>
                   </Link>
                 </li>
@@ -155,7 +156,7 @@ export function SearchBox({
             href={`/search?q=${encodeURIComponent(q.trim())}`}
             className="flex items-center justify-center gap-1 border-t border-line px-4 py-3 text-sm font-bold text-brand hover:bg-sand-2"
           >
-            See all results <Icon name="chevron" size={16} />
+            {t("See all results")} <Icon name="chevron" size={16} />
           </Link>
         </div>
       )}

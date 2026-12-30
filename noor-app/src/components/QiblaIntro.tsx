@@ -20,7 +20,7 @@ export function QiblaVerse({ lang }: { lang: TranslationLang }) {
   return (
     <section className="card qibla-verse" aria-label={reference('Quran 2:144')}>
       <div className="text-xs fw-600" style={{ color: 'var(--gold-text)' }}>{t('The Qibla in the Quran')} • {reference('Al-Baqarah 2:144')}</div>
-      <p className="ayah-arabic" lang="ar" style={{ fontSize: 22, margin: '10px 0 12px' }}>{verse.arabic}</p>
+      <p className="ayah-arabic" lang="ar" style={{ fontSize: 'calc(22px * var(--type))', margin: '10px 0 12px' }}>{verse.arabic}</p>
       {lang !== 'bn' && <p className="text-sm" style={{ margin: 0, lineHeight: 1.7 }}>{verse.english}</p>}
       {lang !== 'en' && verse.bangla && <p className="text-sm" lang="bn" style={{ margin: '8px 0 0', lineHeight: 1.7 }}>{verse.bangla}</p>}
     </section>

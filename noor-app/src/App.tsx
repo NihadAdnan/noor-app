@@ -39,8 +39,8 @@ import { feedback, setFeedback, watchTaps } from './lib/feedback';
 import type { HadithView, SavedHadith } from './lib/hadithApi';
 import { digits, surahName, t, tr, useLang } from './lib/i18n';
 import { ask } from './lib/ask';
-import { EXACT, hasPhoneSettings, locate, metresBetween } from './lib/gps';
-import { askForLocation, explainProblem, hasLocation, shouldFollow, unsetLocation } from './lib/location';
+import { EXACT, hasPhoneSettings, locate, metresBetween, type GpsProblem } from './lib/gps';
+import { askForLocation, explainProblem, hasLocation, isUsable, shouldFollow, unsetLocation } from './lib/location';
 import { reverseGeocodeArea } from './lib/mosqueApi';
 import {
   checkAlertPermission,
@@ -52,6 +52,7 @@ import {
   type AlertStatus
 } from './lib/prayerAlerts';
 import { computePrayerSchedule, deviceTimeZone } from './lib/prayerUtils';
+import { ayahSource, onPlaybackCommand, showPlayback, type PlaybackCommand } from './lib/playback';
 import { clearOldQuranCache, firstAyah, getAyahAudioUrl, getReciter, surahMeta } from './lib/quranApi';
 import { isSalahAhead, trackerDay, useTracker, type SalahId } from './lib/tracker';
 import { usePlace } from './lib/usePlace';
@@ -71,6 +72,8 @@ const REMINDERS_KEY = 'noor_alert_prompt_closed_v1';
 const LATE_KEY = 'noor_late_prompt_closed_v1';
 /** Set once the phone has given us its position: from then on we may ask for it without explaining why */
 const GPS_OK_KEY = 'noor_gps_ok_v1';
+/** When the phone's position was last found */
+const GPS_AT_KEY = 'noor_gps_at_v1';
 
 const DEFAULT_SETTINGS: AppSettings = {
   look: 2,
@@ -181,6 +184,8 @@ export default function App() {
   const [gpsStatus, setGpsStatus] = useState<'idle' | 'locating' | 'ready' | 'error'>('idle');
   // The phone's real position (used for nearby mosques even when prayer times use a picked city)
   const [gpsPosition, setGpsPosition] = useState<GpsPosition | null>(null);
+  /** Set when the prayer times follow the phone, but Noor could not check where it is */
+  const [unsure, setUnsure] = useState<GpsProblem | null>(null);
   const [alertStatus, setAlertStatus] = useState<AlertStatus | null>(null);
   const [alertPermission, setAlertPermission] = useState<AlertPermission | null>(null);
   const settingsRef = useRef(settings);
@@ -312,6 +317,11 @@ export default function App() {
           moveTo(position);
           try { localStorage.setItem(GPS_OK_KEY, '1'); } catch { /* ignore */ }
         }
+        const isChecked = !!position && isUsable(position);
+        if (isChecked) try { localStorage.setItem(GPS_AT_KEY, String(Date.now())); } catch { /* ignore */ }
+        const isRecent = Date.now() - Number(localStorage.getItem(GPS_AT_KEY) ?? 0) < 2 * 3_600_000;
+        // Not found indoors is no news, as long as it was found a short time ago
+        setUnsure(isChecked || (isRecent && problem !== 'blocked' && problem !== 'off') ? null : problem ?? 'none');
         const place = known as CityLocation | null;
         if (place) void nameTheSpot(place);
         // Indoors the phone may know the place less exactly than a moment ago, while it is still there
@@ -367,7 +377,7 @@ export default function App() {
     return () => document.removeEventListener('visibilitychange', onVisible);
   }, [findMe]);
 
-  // Keep scheduled prayer alerts in step with the settings, and roll the 7-day window
+  // Keep scheduled prayer alerts in step with the settings, and roll the year of alerts
   // forward whenever the app comes back to the foreground.
   const { location, calcMethod, madhab, prayerAlerts, alertSound, translationLang } = settings;
   const located = hasLocation(settings);
@@ -463,7 +473,7 @@ export default function App() {
     const before = await checkAlertPermission();
     if (before === 'granted') return before;
     if (before === 'unsupported') {
-      showToast(t('This browser cannot show notifications. Install the Noor app for prayer alerts.'));
+      showToast(t('Prayer reminders only work in the Noor app for Android phones. This browser cannot show them.'));
       return before;
     }
     const isRefused = before === 'denied';
@@ -519,6 +529,8 @@ export default function App() {
   const wantsAlerts = Object.values(prayerAlerts).some(Boolean);
   const isLate = !!alertStatus?.native && !alertStatus.exact;
   useEffect(() => {
+    // Never in the middle of reading or listening: only on the first page
+    if (tab !== 'today' || overlay || audioTrack) return;
     if (finishingLogin || locationModalOpen || gpsStatus === 'locating' || alertPermission === null) return;
     const next = !located
       ? (['where', WHERE_KEY] as const)
@@ -533,7 +545,7 @@ export default function App() {
       questions.current[next[0]]();
     }, 900);
     return () => window.clearTimeout(timer);
-  }, [finishingLogin, locationModalOpen, gpsStatus, alertPermission, located, wantsAlerts, isLate]);
+  }, [tab, overlay, audioTrack, finishingLogin, locationModalOpen, gpsStatus, alertPermission, located, wantsAlerts, isLate]);
 
   const handleToggleBookmark = (surahNumber: number) => {
     feedback(bookmarks.includes(surahNumber) ? 'unmark' : 'mark');
@@ -634,7 +646,7 @@ export default function App() {
     const { href, origin, pathname } = window.location;
     if (!isLoginReturn(href)) return;
     // The code works only once, so a reload must not send it again
-    window.history.replaceState(null, '', origin + pathname);
+    window.history.replaceState(window.history.state, '', origin + pathname);
     void openFromLogin.current(href);
   }, []);
   useEffect(() => {
@@ -663,14 +675,28 @@ export default function App() {
     });
   };
 
+  const sourceNo = useRef(0);
+  /** Puts an ayah into the player, then goes on. A saved one is read from the phone first. */
+  const setSource = (audio: HTMLAudioElement, surahNumber: number, ayah: number, reciter: string, then: () => void) => {
+    const mine = ++sourceNo.current;
+    const put = (src: string) => {
+      // Another ayah was chosen meanwhile
+      if (mine !== sourceNo.current) return;
+      audio.src = src;
+      then();
+    };
+    const src = ayahSource(surahNumber, ayah, reciter);
+    if (typeof src === 'string') put(src);
+    else void src.then(put, () => put(getAyahAudioUrl(surahNumber, ayah, reciter)));
+  };
+
   /** Recites from this ayah to the end of the surah */
   const playFrom = (surahNumber: number, name: string, ayah: number, reciter = settings.reciter, following = false) => {
     const audio = audioRef.current;
     if (!audio) return;
     setAudioTrack({ surahNumber, name, reciter, ayah });
-    audio.src = getAyahAudioUrl(surahNumber, ayah, reciter);
-    startAudio(audio, following);
-    if (ayah < (surahMeta(surahNumber)?.numberOfAyahs ?? 0)) {
+    setSource(audio, surahNumber, ayah, reciter, () => startAudio(audio, following));
+    if (navigator.onLine && ayah < (surahMeta(surahNumber)?.numberOfAyahs ?? 0)) {
       // The next ayah is fetched now, so there is no pause before it
       const next = new Audio();
       next.preload = 'auto';
@@ -691,7 +717,7 @@ export default function App() {
     setRecitation('paused');
     const first = firstAyah(surahNumber);
     setAudioTrack({ ...audioTrack, ayah: first });
-    audio.src = getAyahAudioUrl(surahNumber, first, reciter);
+    setSource(audio, surahNumber, first, reciter, () => {});
   };
 
   const seekTo = (ayah: number) => {
@@ -713,6 +739,7 @@ export default function App() {
 
   const closeAudio = () => {
     const audio = audioRef.current;
+    sourceNo.current++;
     if (audio) {
       audio.pause();
       audio.src = '';
@@ -723,6 +750,34 @@ export default function App() {
     setRecitation('paused');
     setAudioTrack(null);
   };
+
+  // The same recitation on the lock screen
+  const playing = recitation !== 'paused';
+  useEffect(() => {
+    if (!audioTrack) return showPlayback(null);
+    const { surahNumber, name, reciter, ayah } = audioTrack;
+    const count = surahMeta(surahNumber)?.numberOfAyahs ?? 1;
+    showPlayback({
+      title: `${t('Surah {name}', { name: surahName({ number: surahNumber, englishName: name }) })} ${digits(Math.max(1, ayah))}/${digits(count)}`,
+      reciter: tr(getReciter(reciter).name),
+      playing
+    });
+  }, [audioTrack, playing, lang]);
+  const command = useRef<(what: PlaybackCommand) => void>(() => {});
+  useEffect(() => {
+    command.current = what => {
+      if (!audioTrack) return;
+      if (what === 'stop') return closeAudio();
+      if (what === 'play' || what === 'pause') {
+        if ((what === 'play') === (recitation === 'paused')) togglePlayPause();
+        return;
+      }
+      const { surahNumber, name, reciter, ayah } = audioTrack;
+      const next = ayah + (what === 'next' ? 1 : -1);
+      if (next >= firstAyah(surahNumber) && next <= (surahMeta(surahNumber)?.numberOfAyahs ?? 0)) playFrom(surahNumber, name, next, reciter);
+    };
+  });
+  useEffect(() => onPlaybackCommand(what => command.current(what)), []);
 
   const audioTotal = audioTrack ? (surahMeta(audioTrack.surahNumber)?.numberOfAyahs ?? 1) : 1;
   const audioAyah = seek ?? Math.max(1, audioTrack?.ayah ?? 1);
@@ -742,7 +797,7 @@ export default function App() {
   const bottomTab = shownTab === 'tracker' ? (from && from !== 'tracker' ? from : 'today') : shownTab;
   const toggleTheme = () => updateSettings({ theme: settings.theme === 'light' ? 'dark' : 'light' });
   const openPrayerSettings = () => {
-    open({ tab: 'more' });
+    open({ tab: 'more', moreView: 'settings' });
     // After the page has been drawn and moved to its top
     window.setTimeout(() => document.getElementById('prayer-settings')?.scrollIntoView({ block: 'start' }), 60);
   };
@@ -773,11 +828,12 @@ export default function App() {
 
       {/* Desktop Sidebar */}
       <aside className="sidebar">
-        <button type="button" className="brand" onClick={() => openTab('today')} aria-label={t('Noor, go to the home page')}>
+        <button type="button" className="brand" onClick={() => openTab('today')}>
           <img className="brand-mark" src="./icon.svg" alt="" />
           <span>
             <span className="brand-title">{t('Noor')}</span>
             <span className="brand-sub">{t('Islamic Companion')}</span>
+            <span className="sr-only">{t('Go to the home page')}</span>
           </span>
         </button>
 
@@ -825,9 +881,10 @@ export default function App() {
       <div className="main-area">
         {/* Mobile Top Bar */}
         <header className="mobile-header">
-          <button type="button" className="brand" onClick={() => openTab('today')} aria-label={t('Noor, go to the home page')}>
+          <button type="button" className="brand" onClick={() => openTab('today')}>
             <img className="brand-mark" src="./icon.svg" alt="" />
             <span className="brand-title">{t('Noor')}</span>
+            <span className="sr-only">{t('Go to the home page')}</span>
           </button>
           <div className="row" style={{ gap: 4 }}>
             <button
@@ -863,11 +920,12 @@ export default function App() {
             <>
               {tab === 'today' && (
                 <TodayScreen
-                  tracker={account ? tracker : null}
+                  tracker={tracker}
                   isAhead={isAhead}
                   tasbih={tasbih}
                   settings={settings}
                   isLocating={gpsStatus === 'locating'}
+                  isUnsure={settings.locationMode === 'gps' && located && unsure !== null}
                   mosquePlace={mosquePlace}
                   alertPermission={alertPermission}
                   prayers={schedule.prayers}
@@ -969,8 +1027,7 @@ export default function App() {
                   onSearch={search => keep({ search })}
                   onUpdateSettings={updateSettings}
                   onOpenHadith={openHadith}
-                  tracker={account ? tracker : null}
-                  onLogIn={() => open({ tab: 'tracker' })}
+                  tracker={tracker}
                   tasbih={tasbih}
                   onToast={showToast}
                 />
@@ -1023,8 +1080,9 @@ export default function App() {
             {recitation === 'loading' ? <Loader2 size={18} className="spin" /> : recitation === 'playing' ? <Pause size={18} /> : <Play size={18} />}
           </button>
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div className="fw-600 text-sm" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-              {t('Surah {name}', { name: surahName({ number: audioTrack.surahNumber, englishName: audioTrack.name }) })} {digits(audioAyah)}/{digits(audioTotal)} • {tr(getReciter(audioTrack.reciter).name)}
+            <div className="audio-name">
+              <strong>{t('Surah {name}', { name: surahName({ number: audioTrack.surahNumber, englishName: audioTrack.name }) })} {digits(audioAyah)}/{digits(audioTotal)}</strong>
+              <span>{tr(getReciter(audioTrack.reciter).name)}</span>
             </div>
             <input
               type="range"

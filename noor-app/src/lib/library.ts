@@ -11,10 +11,16 @@ const BASE = (import.meta.env.VITE_LIBRARY_URL || './library').replace(/\/$/, ''
 const STORE = `noor-library-${VERSION}`;
 const SAVED_KEY = `noor_library_${VERSION}`;
 
-const urlOf = (path: string) => `${BASE}/${VERSION}/${path}.json`;
+/** Recitations are kept in the same way; they are named by their full address */
+const AUDIO_STORE = 'noor-audio-v1';
+const isAudio = (path: string) => path.startsWith('https:');
+const urlOf = (path: string) => (isAudio(path) ? path : `${BASE}/${VERSION}/${path}.json`);
 
 /** Browsers only offer this store on secure pages; without it everything still works online */
-const store = async () => ('caches' in window ? caches.open(STORE).catch(() => null) : null);
+const store = async (audio = false) => ('caches' in window ? caches.open(audio ? AUDIO_STORE : STORE).catch(() => null) : null);
+
+/** A recitation that was saved on the phone */
+export const savedFile = async (url: string): Promise<Blob | undefined> => (await (await store(true))?.match(url))?.blob();
 
 const memory = new Map<string, Promise<unknown>>();
 const MEMORY_LIMIT = 80;
@@ -23,7 +29,7 @@ async function download(path: string): Promise<Response> {
   const url = urlOf(path);
   for (let attempt = 0; ; attempt++) {
     try {
-      const res = await fetch(url, { signal: AbortSignal.timeout(20000) });
+      const res = await fetch(url, { signal: AbortSignal.timeout(isAudio(path) ? 120_000 : 20_000) });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       return res;
     } catch (e) {
@@ -106,7 +112,7 @@ export async function saveOffline(name: string, paths: string[]): Promise<void> 
   let done = 0;
   setState(name, { state: 'saving', done, total: paths.length });
   try {
-    const saved = await store();
+    const saved = await store(isAudio(paths[0]));
     if (!saved) throw new Error('No store');
     // Ask the phone not to clear it by itself
     void navigator.storage?.persist?.().catch(() => false);
@@ -131,6 +137,9 @@ export async function saveOffline(name: string, paths: string[]): Promise<void> 
 
 export async function removeOffline(name: string, paths: string[]): Promise<void> {
   setState(name, { state: 'none' });
-  const saved = await store();
-  await Promise.all(paths.map(path => saved?.delete(urlOf(path))));
+  const saved = await store(isAudio(paths[0]));
+  await Promise.all(paths
+    // The basmala before a surah is the same file for all of them
+    .filter(path => !(isAudio(path) && path.endsWith('/001001.mp3')))
+    .map(path => saved?.delete(urlOf(path))));
 }

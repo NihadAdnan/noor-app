@@ -3,7 +3,10 @@ export const store = {
   name: process.env.NEXT_PUBLIC_STORE_NAME ?? "Barakah",
   tagline: "Islamic essentials, delivered across Bangladesh",
   siteUrl: process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000",
-  whatsapp: process.env.NEXT_PUBLIC_WHATSAPP ?? "8801700000000",
+  /** Shown only when they are filled in (Render, Environment). WhatsApp: digits with the country code, like 8801XXXXXXXXX. */
+  whatsapp: (process.env.NEXT_PUBLIC_WHATSAPP ?? "").replace(/\D/g, "").replace(/^8801700000000$/, ""),
+  email: process.env.STORE_EMAIL ?? "",
+  address: process.env.STORE_ADDRESS ?? "",
   currency: "BDT",
 };
 
@@ -13,6 +16,8 @@ export const companionApp = {
   /** Always the newest APK: each GitHub release carries an asset named Noor.apk. */
   downloadUrl:
     process.env.NEXT_PUBLIC_APP_DOWNLOAD_URL ?? "https://github.com/NihadAdnan/noor-app/releases/latest/download/Noor.apk",
+  /** The web version, for iPhones and computers. */
+  webUrl: "https://nihadadnan.github.io/noor-app/",
   /** Set when the visitor opened the store from inside the app (see src/proxy.ts). */
   inAppCookie: "noor_app",
   /** Set for 14 days when the visitor closes the "Get the app" bar. */
@@ -24,7 +29,7 @@ export const delivery = {
   freeThreshold: 2500,
   zones: {
     inside: { label: "Inside Dhaka", eta: "1–2 days", fee: 70 },
-    outside: { label: "Outside Dhaka", eta: "3–5 days by courier", fee: 130 },
+    outside: { label: "Outside Dhaka", eta: "3–5 days", fee: 130 },
   },
   returnDays: 7,
 } as const;

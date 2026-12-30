@@ -21,12 +21,20 @@ services:
         value: Barakah
       - key: NEXT_PUBLIC_SITE_URL
         sync: false
+      # How customers reach the shop. Shown only when filled in
+      - key: NEXT_PUBLIC_WHATSAPP
+        sync: false
+      - key: STORE_EMAIL
+        sync: false
+      - key: STORE_ADDRESS
+        sync: false
       - key: DATABASE_URL
         sync: false
       - key: ADMIN_PASSWORD
         sync: false
       - key: SESSION_SECRET
         generateValue: true
+      # sandbox = not connected yet: only cash on delivery, and no codes by SMS (store/src/lib/services.ts)
       - key: PAYMENT_MODE
         value: sandbox
       - key: SMS_MODE

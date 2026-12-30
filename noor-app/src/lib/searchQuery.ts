@@ -1,4 +1,4 @@
-import { normalize, sameWords, wordsOf } from './searchText';
+import { likeness, normalize, wordsOf } from './searchText';
 
 /*
  * What somebody types in a search: words, "exact words" between quotation marks, and -words to leave out.
@@ -66,7 +66,7 @@ export function isSearched(word: string, searched: string[]): boolean {
   const own = plain(word);
   if (!own) return false;
   const forms = /^[وفبلك][\u0600-\u06FF]{3}/.test(own) ? [own, own.slice(1).replace(/^(?:ال|ل(?=[\u0600-\u06FF]{4}))/, '')] : [own];
-  return searched.some(s => sameWords(s).some(name => forms.some(f => f.startsWith(name))));
+  return searched.some(s => forms.some(f => likeness(f, s) > 0));
 }
 
 /** Whether the words stand in this order, next to each other. The last one may go on: "pray" finds "prayer". */

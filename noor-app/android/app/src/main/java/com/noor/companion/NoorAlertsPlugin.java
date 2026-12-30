@@ -7,11 +7,13 @@ import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import java.io.IOException;
 import org.json.JSONException;
 
 /**
  * Prayer alerts with a picture, for the web app (src/lib/prayerAlerts.ts):
- *   registerPlugin('NoorAlerts').replaceAll({ alerts, sound, lang })   // every alert for the coming days
+ *   registerPlugin('NoorAlerts').replaceAll({ alerts, texts, sound, lang })   // every alert of the coming year
+ *   registerPlugin('NoorAlerts').resume()                        // sets the next alarms again
  *   registerPlugin('NoorAlerts').show({ alert, sound, lang })          // one extra alert, for the Test button
  *   registerPlugin('NoorAlerts').openSettings()                  // the phone's notification settings for Noor
  * sound: "noor", "phone" or "vibrate"; lang: "en" or "bn" (see AlertChannels)
@@ -22,9 +24,19 @@ public class NoorAlertsPlugin extends Plugin {
     public void replaceAll(PluginCall call) {
         try {
             AlertChannels.use(getContext(), call.getString("sound", "noor"), "bn".equals(call.getString("lang")));
-            AlertScheduler.replaceAll(getContext(), call.getArray("alerts", new JSArray()));
+            AlertScheduler.replaceAll(getContext(), call.getArray("alerts", new JSArray()), call.getArray("texts", new JSArray()));
             call.resolve();
-        } catch (JSONException e) {
+        } catch (JSONException | IOException e) {
+            call.reject("Could not schedule the alerts", e);
+        }
+    }
+
+    @PluginMethod
+    public void resume(PluginCall call) {
+        try {
+            AlertScheduler.resume(getContext());
+            call.resolve();
+        } catch (JSONException | IOException e) {
             call.reject("Could not schedule the alerts", e);
         }
     }

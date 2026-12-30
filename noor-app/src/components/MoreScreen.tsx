@@ -10,6 +10,7 @@ import {
   Moon,
   Palette,
   Scale,
+  Settings as SettingsIcon,
   ShoppingBag,
   ListChecks,
   Sparkles,
@@ -23,9 +24,9 @@ import { APP_VERSION } from '../lib/appInfo';
 import { AboutPage } from './AboutPage';
 import { feedback, playAlertSound, setFeedback } from '../lib/feedback';
 import { digits, t, tr, type TKey } from '../lib/i18n';
-import { DAYS_AHEAD, sendTestAlert, type AlertStatus } from '../lib/prayerAlerts';
+import { sendTestAlert, type AlertStatus } from '../lib/prayerAlerts';
 import { hasLocation } from '../lib/location';
-import { effectiveHijriOffset, formatHijriDate, getUpcomingIslamicEvents, methodFor } from '../lib/prayerUtils';
+import { effectiveHijriOffset, formatHijriDate, getUpcomingIslamicEvents, hasOwnMethod, methodFor } from '../lib/prayerUtils';
 import type { AlertSound, AppSettings, CalcMethodId, FixedMethodId } from '../types';
 import { startsLabel } from '../lib/islamicEvents';
 import { CalendarTool } from './CalendarTool';
@@ -35,7 +36,7 @@ import { NamesTool } from './NamesTool';
 import { ZakatTool } from './ZakatTool';
 import { PageTitle } from './ui';
 
-export type MoreView = 'calendar' | 'zakat' | 'names' | 'about';
+export type MoreView = 'settings' | 'calendar' | 'zakat' | 'names' | 'about';
 
 interface MoreScreenProps {
   settings: AppSettings;
@@ -65,24 +66,14 @@ export function MoreScreen(props: MoreScreenProps) {
   if (view === 'calendar') return <SubPage title={t('Islamic Calendar')} onBack={back}><CalendarTool {...props} /></SubPage>;
   if (view === 'zakat') return <SubPage title={t('Zakat Calculator')} onBack={back}><ZakatTool {...props} /></SubPage>;
   if (view === 'names') return <SubPage title={t('99 Names of Allah')} onBack={back}><NamesTool {...props} /></SubPage>;
+  if (view === 'settings') return <Settings {...props} />;
   if (view === 'about') return <AboutPage onBack={back} />;
   return <MoreHome {...props} />;
 }
 
 /* ---------------------------------------------------------------- home */
 
-function MoreHome({
-  settings,
-  onViewChange,
-  alertStatus,
-  onAllowAlerts,
-  onAllowExact,
-  onToast,
-  onUpdateSettings,
-  onOpenLocationModal,
-  onOpenShop,
-  onOpenTracker
-}: MoreScreenProps) {
+function MoreHome({ settings, onViewChange, onOpenShop, onOpenTracker }: MoreScreenProps) {
   const tz = settings.location.timeZone;
   const hijriOffset = effectiveHijriOffset(settings.hijriOffset, settings.location);
   const [today] = useState(() => new Date());
@@ -90,6 +81,56 @@ function MoreHome({
     () => getUpcomingIslamicEvents(ISLAMIC_EVENTS, today, hijriOffset, tz)[0],
     [today, hijriOffset, tz]
   );
+  return (
+    <div className="stack-lg">
+      <PageTitle title={t('More')} />
+
+      <div className="settings-group">
+        <SettingRow icon={<SettingsIcon size={17} />} title={t('Settings')} detail={t('Language, location, prayer times and sounds')} onClick={() => onViewChange('settings')} />
+      </div>
+
+      <section>
+        <h2 className="settings-heading">{t('Tools')}</h2>
+        <div className="tool-grid">
+          <ToolTile icon={<ListChecks size={20} />} title={t('My Tracker')} subtitle={t('Salah, Quran, dhikr and duas, day by day')} onClick={onOpenTracker} wide />
+          <ToolTile
+            icon={<Calendar size={20} />}
+            title={t('Islamic Calendar')}
+            subtitle={
+              nextEvent
+                ? `${tr(nextEvent.name)} • ${startsLabel(nextEvent)}`
+                : t('Upcoming dates')
+            }
+            onClick={() => onViewChange('calendar')}
+          />
+          <ToolTile icon={<Calculator size={20} />} title={t('Zakat')} subtitle={t('Work out what you owe')} onClick={() => onViewChange('zakat')} />
+          <ToolTile icon={<Sparkles size={20} />} title={t('99 Names')} subtitle={t('Learn them with their meanings')} onClick={() => onViewChange('names')} />
+          <ToolTile icon={<ShoppingBag size={20} />} title={t('Barakah Shop')} subtitle={t('Prayer mats, Qurans, attar')} onClick={onOpenShop} />
+        </div>
+      </section>
+
+      <div className="settings-group">
+        <SettingRow icon={<Info size={16} />} title={t('About and privacy')} detail={t('Version {version} • No outside ads', { version: digits(APP_VERSION) })} onClick={() => onViewChange('about')} />
+      </div>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------ settings */
+
+function Settings({
+  settings,
+  onViewChange,
+  alertStatus,
+  onAllowAlerts,
+  onAllowExact,
+  onToast,
+  onUpdateSettings,
+  onOpenLocationModal
+}: MoreScreenProps) {
+  const tz = settings.location.timeZone;
+  const hijriOffset = effectiveHijriOffset(settings.hijriOffset, settings.location);
+  const [today] = useState(() => new Date());
   const alertsOn = Object.values(settings.prayerAlerts).some(Boolean);
 
   const testAlert = async () => {
@@ -112,40 +153,20 @@ function MoreHome({
     : !alertStatus
     ? t('Checking…')
     : alertStatus.permission === 'unsupported'
-      ? t('Not available in this browser')
+      ? t('Only in the Noor app for Android phones')
       : alertStatus.permission !== 'granted'
         ? t('Notifications are off')
         : !alertsOn
           ? t('All muted • tap a bell on Today')
           : alertStatus.native
             ? alertStatus.exact
-              ? t('On • {scheduled} set for the next {days} days', { scheduled: alertStatus.scheduled, days: DAYS_AHEAD })
+              ? t('On • set for the next 12 months')
               : t('On • may arrive up to an hour late')
             : t('On while this page is open');
 
   return (
     <div className="stack-lg">
-      <PageTitle title={t('More')} sub={t('Tools, shop and settings')} />
-
-      <section>
-        <h2 className="settings-heading">{t('Tools')}</h2>
-        <div className="tool-grid">
-          <ToolTile icon={<ListChecks size={20} />} title={t('My Tracker')} subtitle={t('Salah, Quran, dhikr and duas, day by day')} onClick={onOpenTracker} wide />
-          <ToolTile
-            icon={<Calendar size={20} />}
-            title={t('Islamic Calendar')}
-            subtitle={
-              nextEvent
-                ? `${tr(nextEvent.name)} • ${startsLabel(nextEvent)}`
-                : t('Upcoming dates')
-            }
-            onClick={() => onViewChange('calendar')}
-          />
-          <ToolTile icon={<Calculator size={20} />} title={t('Zakat')} subtitle={t('Work out what you owe')} onClick={() => onViewChange('zakat')} />
-          <ToolTile icon={<Sparkles size={20} />} title={t('99 Names')} subtitle={t('Learn them with their meanings')} onClick={() => onViewChange('names')} />
-          <ToolTile icon={<ShoppingBag size={20} />} title={t('Barakah Shop')} subtitle={t('Prayer mats, Qurans, attar')} onClick={onOpenShop} />
-        </div>
-      </section>
+      <PageTitle title={t('Settings')} onBack={() => onViewChange(null)} />
 
       <section>
         <h2 className="settings-heading">{t('Appearance')}</h2>
@@ -192,7 +213,7 @@ function MoreHome({
               <button className="btn btn-outline btn-sm" onClick={testAlert}>{t('Test')}</button>
             )}
           </SettingRow>
-          <SettingRow icon={<Timer size={16} />} title={t('Calculation method')} detail={settings.calcMethod === 'Auto' ? t('Now: {method}', { method: t(METHODS[methodFor('Auto', settings.location)]) }) : t('Automatic is right for most people')} stacked>
+          <SettingRow icon={<Timer size={16} />} title={t('Calculation method')} detail={settings.calcMethod === 'Auto' ? `${t('Now: {method}', { method: t(METHODS[methodFor('Auto', settings.location)]) })}${hasOwnMethod(settings.location) ? '' : `. ${t('Mosques in your country may use another one. Compare with yours.')}`}` : t('Automatic is right for most people')} stacked>
             <select
               className="input-field"
               value={settings.calcMethod}
@@ -283,12 +304,6 @@ function MoreHome({
           </SettingRow>
         </div>
         <p className="settings-note">{t('Auto follows the Bangladesh moon sighting. Use −1 or +1 if your local date differs.')}</p>
-      </section>
-
-      <section>
-        <div className="settings-group">
-          <SettingRow icon={<Info size={16} />} title={t('About and privacy')} detail={t('Version {version} • No outside ads', { version: digits(APP_VERSION) })} onClick={() => onViewChange('about')} />
-        </div>
       </section>
     </div>
   );

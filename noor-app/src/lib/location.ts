@@ -18,9 +18,11 @@ export function hasLocation({ location, locationMode }: Pick<AppSettings, 'locat
 /** A position that could be this far off is of no use, not even for prayer times (10 km = up to half a minute) */
 const TOO_ROUGH = 10_000;
 
+export const isUsable = (fix: GpsPosition): boolean => fix.accuracy <= TOO_ROUGH;
+
 /** Whether the new position should take the place of the known one */
 export function shouldFollow(known: CityLocation | null, fix: GpsPosition): boolean {
-  if (fix.accuracy > TOO_ROUGH) return false;
+  if (!isUsable(fix)) return false;
   // Older versions did not keep how exact it was
   if (!known || known.country !== 'GPS' || !known.accuracy) return true;
   // The person may still be at the known place, and that one was more exact

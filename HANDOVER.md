@@ -1,12 +1,13 @@
 # Handover
 
-Last updated: 30 December 2026, after version 2.6.
+Last updated: 30 December 2026, at version 2.7.
 
 ## Where things stand
 
-- **Everything is on `main`.** Version 2.6 (Android version code 19) is published as the pre-release `v2.6-test`:
-  https://github.com/NihadAdnan/noor-app/releases/tag/v2.6-test
-  It was built on a computer without Noor's signing key, so it is a separate app, "Noor Test" (`com.noor.companion.test`), made with
+- **Version 2.7 (Android version code 20) is on `main` and published as the pre-release `v2.7-test`** (APK 14.6 MB):
+  https://github.com/NihadAdnan/noor-app/releases/tag/v2.7-test
+  The web version for iPhones is still 2.6.
+  The APK was built on a computer without Noor's signing key, so it is a separate app, "Noor Test" (`com.noor.companion.test`), made with
   `./gradlew clean assembleDebug -PsideBySide`. The last APK that updates the real app is 2.4.
 - **2.0:** midnight blue and gold design on every page.
 - **2.1:** tafsir (Bangla and English, short or detailed, with Listen), hadiths and tafsir moved out of the app to
@@ -37,20 +38,34 @@ Last updated: 30 December 2026, after version 2.6.
   - **Popups**: every question (location, notifications, exact alarms, microphone, download, "are you sure?") goes through `ask()` in
     `lib/ask.ts`, shown by `AskDialog.tsx`. Never use `window.confirm` or a message in the page for this.
   - **Search** ignores words in brackets of the translations, because they are the translator's explanation (`withoutBrackets`).
-    The word lists of the library still have them, so every hadith found is checked on its own text; the page says "found so far".
   - **Recitation checker**: see "The recitation checker" below.
+- **2.7:** the issues of a test of the app, the web version and the shop.
+  - **Search:** more spellings, "-word" and corrected hadiths count exactly (`public/search/`, made by `scripts/build-brackets.mjs`).
+  - **Reminders** for a year, not 30 days: `alerts.json` on the phone holds them, and 60 alarms are set at a time (`AlertScheduler.java`).
+  - **Recitation** goes on with the screen off and has controls on the lock screen (`RecitationService.java`, `lib/playback.ts`). Saved surahs
+    also play offline.
+  - **Tracker without an account.** Logging in is only the backup.
+  - **Web version:** opens offline (`src/sw.js`), Back and reload stay in the app, and it says truly that an iPhone gets no reminders.
+  - **Text size** of the phone is followed up to 2x (`--type`). Names for screen readers match the visible text.
+  - **Prayer times abroad:** "Automatic" says when it does not know the country's own method. An old position is said to be old.
+  - **Shop:** midnight blue and gold, dark and light, Bangla and English, both taken from the app. No codes on the screen and no pretend
+    payments on the live site (`store/src/lib/services.ts`): until SMS is connected, only cash on delivery, orders are marked "Phone number
+    not checked", and new shop accounts are closed. Invented star ratings and "sold" numbers are gone.
+  - **Transliteration:** a button beside Tafsir under every ayah. See "The Quran in Bangla and English letters" below.
 - The live store, https://noor-store.onrender.com, deploys by itself when a push to `main` changes `store/**`.
 
 ## Next
 
 1. More words that mean the same can be added to `SAME` in `noor-app/src/lib/searchText.ts` (now নামাজ, নামায, সালাত, and রোজা, রোযা,
    সিয়াম, সাওম, and রমজান, রমযান, with their spellings, as the owner asked). Ask before adding others.
-2. **Waiting for the owner's phone test of 2.1 to 2.6:** first the location, the mosques and the recitation checker with a real voice.
-   Also "Listen on repeat" with the screen locked, Listen in Bangla (the phone needs a Bangla voice), offline books, widgets and the
+2. **Waiting for the owner's phone test of 2.1 to 2.7:** first reminders after a restart, the controls on the lock screen, the location, the mosques and the recitation checker with a real voice.
+   Also Listen in Bangla (the phone needs a Bangla voice), offline books, widgets and the
    compass. None of this was tested on a real phone.
 3. An idea the owner accepted for later: login only to back up the Memorize progress.
-4. When a library version 2 is made, `scripts/build-hadith.mjs` puts the hadith corrections into it. Until then the search files still
-   hold the uncorrected words, so a search can find a hadith by a word that is no longer shown.
+4. When a library version 2 is made, `scripts/build-hadith.mjs` puts the hadith corrections into it. Then `public/search/` is not needed.
+5. **"Get the app" in the shop still downloads 1.3.2:** it takes the newest full release with a file `Noor.apk`, and everything after that is a
+   pre-release. A full release needs the APK signed with the first computer's key.
+6. In Google Cloud, the name and logo of the login page (the owner's account).
 
 ## How to test
 
@@ -58,11 +73,12 @@ In `noor-app/`:
 
 - `npm run check-texts`: Quran (number of ayahs and a fingerprint of the Arabic), duas, reminders, daily texts, names and the keys of
   the hadith corrections. **Run it before every release.** If it fails, a sacred text was changed: find out why, never just update it.
+- `npm run check-sounds`: the Quran in Bangla and English letters, against two independent works (it downloads them). Run it after any
+  change in `src/lib/transliterate.ts`; only when it passes may the fingerprints `SPELLED` in `check-texts.mjs` be renewed.
 - `npm run check-times`: the times of all 64 districts against the official timetable of Ramadan 1448.
 - `npx tsc -b` (also finds missing Bangla) and `npx oxlint src`.
 - `node scripts/qa-crawl.mjs 390 844 bn dark` with `npm run dev` running: opens all pages in Chrome and lists overflow, small
-  targets, buttons without a name, cut text, mixed languages and script errors. Use other sizes, `en` and `light` too. Text of 11px in
-  the menu and calendar, names like sunnah.com, and days of the calendar at 320px are known and accepted.
+  targets, buttons without a name, cut text, mixed languages and script errors. Use other sizes, `en` and `light` too. Names like sunnah.com, and days of the calendar at 320px are known and accepted.
   A GAP on the shop page only means that the local store is not running.
 - Test the built files from the APK, not only the dev server.
 
@@ -78,6 +94,21 @@ local database. Every new admin page and action must begin with `await requireAd
 - **Quran:** `noor-app/public/quran/*.json`, made by `scripts/build-quran.mjs` from Tanzil (Uthmani 1.1). See `SOURCE.txt` there.
   The Arabic may not be changed, and Tanzil's credit on the About page must stay.
 - **Pronunciation:** `src/lib/pronounce.ts` and `quranWords.ts` read the marks of that text.
+
+### The Quran in Bangla and English letters
+
+`src/lib/transliterate.ts` makes them on the phone from the marks of the Tanzil text; `SoundSheet.tsx` shows them. No finished copy is used:
+no complete Bangla one with a free licence was found, and the English ones found have mistakes or need permission.
+
+- The reading is Hafs, in one breath to the end of the ayah, with a stop at the obligatory sign ۘ. Joined and nasal sounds are written as they
+  are heard ("mir rabbihim"). Words with a reading of their own (2:72, 2:245, 7:69, 11:41, 12:11, 41:44, the opening letters) are in the file.
+- English follows the ALA-LC letters (ḥ ṣ ḍ ṭ ẓ ā ī ū). Bangla follows the tables on Bangla Wikipedia, with a dot for ح ص ض ط ق ز.
+- Checked on all 6,236 ayahs: 471,080 sounds against quranic-phonemizer, 311,878 consonants and long vowels against quran-transcript (both MIT),
+  and both spellings read back to the same sounds. The differences left are listed with their reason in `check-sounds.mjs`.
+- Bangla here is set in Noto Sans Bengali. **Anek Bangla draws ু and ূ under the wrong letter after a letter with a dot** (ক়ূ, হ়ূ).
+- Sound: the ayah by Mishary Rashid Alafasy (everyayah.com) with the word times of the Memorize pages, single words from quran.com. In about 130 of
+  77,429 words the word time is far too short, so that word hardly lights up. The sound itself is right.
+- **A person who knows tajweed has not read it yet.** Ask one before a full release.
 
 ### Hadith corrections
 
@@ -130,8 +161,9 @@ It is not perfect and does not judge tajweed; the page says so. The vowels could
   deprecated; the app only shows the meaning of a word when the answer comes, and works without it.
 - Leave out the notification test button (`NotificationTester`): build without `VITE_TEST_TOOLS=1`.
 - Add a contact address to the privacy page, publish that page at a public address for Google Play, and get a domain.
-- Fill in the `[bracketed]` texts on the store's About, Contact and other pages. Payments and SMS are still in test mode.
-  In test mode the SMS code is shown on the screen, so **anyone can confirm any phone number**: set up a real SMS service before real orders.
+- Shop: fill in `NEXT_PUBLIC_WHATSAPP`, `STORE_EMAIL` and `STORE_ADDRESS` in Render, connect SMS and payments (`store/README.md`), replace the
+  sample products, and check the promises (delivery times, hours, returns). Shop accounts made before 2.7 may have a phone number
+  that was never proven, because the code was shown on the screen then.
 - `USE_EXACT_ALARM` is in the app since 2.6, so reminders are on time without asking. Google Play only allows it for alarm and calendar
   apps: explain there that prayer reminders are the main purpose, or take it out of the manifest.
 - Find a complete Bangla text for the hadiths marked as a part.
@@ -170,13 +202,14 @@ the Cloudflare login, the local test database of the store, and the browser test
    The library address comes from `.env.production`.
 3. Run the checks under "How to test". Check the version and signature of the APK, and that it contains the new build.
 4. Commit and push to `main`, then:
-   `gh release create v2.7-test Noor-2.7-test.apk --prerelease --target main --title "Noor 2.7 (test build)" --notes-file notes.md`
+   `gh release create v2.8-test Noor-2.8-test.apk --prerelease --target main --title "Noor 2.8 (test build)" --notes-file notes.md`
 
 ### The web version (for iPhones)
 
-https://nihadadnan.github.io/noor-app/ is the branch `gh-pages`: version 2.6, built without `VITE_TEST_TOOLS`. On an iPhone: open it in Safari,
+https://nihadadnan.github.io/noor-app/ is the branch `gh-pages` (`APP_VERSION` is shown in More, About), built without `VITE_TEST_TOOLS`. On an iPhone: open it in Safari,
 Share, "Add to Home Screen". It does not update by itself: run `npm run build`, replace all files of that branch with `dist/` (keep
-`.nojekyll`) and push. It has no reminders while closed, no widgets, and needs internet to open. **Not tested on a real iPhone.**
+`.nojekyll`) and push. It has no reminders on an iPhone and no widgets. After the first visit it opens without internet; hadiths and
+recitations need it unless they were saved. **Not tested on a real iPhone.**
 
 ## The library on Cloudflare
 

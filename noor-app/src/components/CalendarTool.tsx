@@ -85,16 +85,16 @@ export function CalendarTool({ settings, onUpdateSettings }: CalendarToolProps) 
     <div className="stack-md">
       <section className="hero-card cal-hero">
         <div className="hero-content">
-          <div style={{ fontSize: 13, opacity: 0.88 }}>{t('Today')}</div>
+          <div style={{ fontSize: 'calc(13px * var(--type))', opacity: 0.88 }}>{t('Today')}</div>
           <div className="cal-today">{t('{day} {month} {year} AH', { day: now.day, month: t(HIJRI_MONTHS[now.month - 1]), year: now.year })}</div>
-          <div style={{ fontSize: 13, opacity: 0.92 }}>{longDate(today)}</div>
+          <div style={{ fontSize: 'calc(13px * var(--type))', opacity: 0.92 }}>{longDate(today)}</div>
           {next && (
             <button type="button" className="cal-next" onClick={() => openDate(next.date)}>
               <span style={{ minWidth: 0 }}>
-                <span style={{ fontSize: 12, opacity: 0.85, display: 'block' }}>{t('Next')}</span>
+                <span style={{ fontSize: 'calc(12px * var(--type))', opacity: 0.85, display: 'block' }}>{t('Next')}</span>
                 <span className="fw-700">{tr(next.name)}</span>
               </span>
-              <span className="tabular-nums" style={{ fontSize: 13, textAlign: 'right' }}>
+              <span className="tabular-nums" style={{ fontSize: 'calc(13px * var(--type))', textAlign: 'right' }}>
                 <span className="fw-700" style={{ display: 'block' }}>{startsLabel(next)}</span>
                 {next.night ? t('From Maghrib, {date}', { date: shortDate(next.starts) }) : shortDate(next.starts)}
               </span>
@@ -109,7 +109,7 @@ export function CalendarTool({ settings, onUpdateSettings }: CalendarToolProps) 
             <ChevronLeft size={20} />
           </button>
           <div style={{ textAlign: 'center' }} aria-live="polite">
-            <h2 style={{ fontSize: 17, fontWeight: 700, margin: 0 }}>{t(HIJRI_MONTHS[first.month - 1])} {digits(first.year)}</h2>
+            <h2 style={{ fontSize: 'calc(17px * var(--type))', fontWeight: 700, margin: 0 }}>{t(HIJRI_MONTHS[first.month - 1])} {digits(first.year)}</h2>
             <div className="text-xs muted">
               {format(first.date, { day: 'numeric', month: 'short' })} – {format(last.date, { day: 'numeric', month: 'short', year: 'numeric' })}
             </div>
@@ -142,12 +142,13 @@ export function CalendarTool({ settings, onUpdateSettings }: CalendarToolProps) 
                 onClick={() => setSelectedTime(time)}
                 aria-pressed={time === selectedTime}
                 aria-current={time === today.getTime() ? 'date' : undefined}
-                aria-label={`${digits(d.day)} ${t(HIJRI_MONTHS[d.month - 1])}, ${longDate(d.date)}${dayEvents.map(e => `, ${tr(e.name)}`).join('')}`}
               >
                 <span className="cal-hijri tabular-nums">{digits(d.day)}</span>
+                <span className="sr-only">{` ${t(HIJRI_MONTHS[d.month - 1])}, ${format(d.date, { weekday: 'long' })} `}</span>
                 <span className="cal-greg tabular-nums">
                   {d.date.getUTCDate() === 1 || i === 0 ? format(d.date, { day: 'numeric', month: 'short' }) : digits(d.date.getUTCDate())}
                 </span>
+                <span className="sr-only">{` ${format(d.date, { month: 'long', year: 'numeric' })}${dayEvents.map(e => `, ${tr(e.name)}`).join('')}`}</span>
                 <span className="cal-dot" />
               </button>
             );

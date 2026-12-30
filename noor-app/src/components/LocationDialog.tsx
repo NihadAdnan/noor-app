@@ -1,9 +1,11 @@
 import { useState, type FormEvent } from 'react';
-import { Check, ExternalLink, LocateFixed, MapPin, Search, X } from 'lucide-react';
+import { Check, ChevronDown, ExternalLink, LocateFixed, MapPin, Search, X } from 'lucide-react';
+import { DIVISIONS } from '../data/districts';
 import { PRESET_CITIES } from '../data/islamicData';
 import { hasLocation } from '../lib/location';
 import { formatDistance, searchPlaces } from '../lib/mosqueApi';
-import { t, tr } from '../lib/i18n';
+import { digits, isBangla, t, tr } from '../lib/i18n';
+import { hasWords } from '../lib/searchText';
 import type { AppSettings, CityLocation } from '../types';
 import { Modal } from './AskDialog';
 
@@ -27,11 +29,16 @@ export function LocationDialog({ settings, isLocating, onUseGps, onSelectCity, o
   const isChosen = (c: CityLocation) => settings.locationMode === 'manual' && location.name === c.name && location.country === c.country;
 
   const typed = text.trim().toLowerCase();
-  const cities = PRESET_CITIES.filter(c => !typed || c.name.toLowerCase().includes(typed) || tr(c.name).toLowerCase().includes(typed));
+  const byName = (a: CityLocation, b: CityLocation) => tr(a.name).localeCompare(tr(b.name), isBangla() ? 'bn' : 'en');
+  const matches = typed ? PRESET_CITIES.filter(c => hasWords(`${c.name} ${tr(c.name)}`, typed)).sort(byName) : [];
   const groups = [
-    { title: t('Districts of Bangladesh'), cities: cities.filter(c => c.country === 'Bangladesh'), country: false },
-    { title: t('Other countries'), cities: cities.filter(c => c.country !== 'Bangladesh'), country: true }
-  ].filter(g => g.cities.length > 0);
+    ...Object.entries(DIVISIONS).map(([name, districts]) => ({
+      id: name,
+      title: t('{name} division', { name: tr(name) }),
+      cities: PRESET_CITIES.filter(c => c.country === 'Bangladesh' && districts.includes(c.name)).sort(byName)
+    })),
+    { id: 'other', title: t('Other countries'), cities: PRESET_CITIES.filter(c => c.country !== 'Bangladesh').sort(byName) }
+  ];
 
   const find = async (e: FormEvent) => {
     e.preventDefault();
@@ -108,7 +115,7 @@ export function LocationDialog({ settings, isLocating, onUseGps, onSelectCity, o
           {search.at === 'busy' && <p className="loc-note">{t('Searching…')}</p>}
           {search.at === 'failed' && <p className="loc-note">{t('The search needs internet. Connect and try again.')}</p>}
           {search.at === 'done' && search.places.length === 0 && <p className="loc-note">{t('Not found on the map. Try a larger place near you, or your district.')}</p>}
-          {search.at === 'none' && typed.length > 1 && groups.length === 0 && <p className="loc-note">{t('Tap the search button to find it on the map.')}</p>}
+          {search.at === 'none' && typed.length > 1 && matches.length === 0 && <p className="loc-note">{t('Tap the search button to find it on the map.')}</p>}
         </div>
         {search.at === 'done' && search.places.length > 0 && (
           <section aria-label={t('Found on the map')}>
@@ -116,12 +123,18 @@ export function LocationDialog({ settings, isLocating, onUseGps, onSelectCity, o
             <div className="city-list is-wide">{search.places.map(c => row(c, false))}</div>
           </section>
         )}
-        {groups.map(g => (
-          <section key={g.title} aria-label={g.title}>
-            <h3 className="settings-heading">{g.title}</h3>
-            <div className="city-list">{g.cities.map(c => row(c, g.country))}</div>
-          </section>
-        ))}
+        {typed ? matches.length > 0 && <div className="city-list">{matches.map(c => row(c, c.country !== 'Bangladesh'))}</div> : (
+          <div className="loc-groups">
+            {groups.map(g => (
+              <details key={g.id} open={g.cities.some(isChosen)} name="loc-division">
+                <summary>
+                  {g.title} <small>{digits(g.cities.length)}</small> <ChevronDown size={18} aria-hidden="true" />
+                </summary>
+                <div className="city-list">{g.cities.map(c => row(c, g.id === 'other'))}</div>
+              </details>
+            ))}
+          </div>
+        )}
       </div>
     </Modal>
   );

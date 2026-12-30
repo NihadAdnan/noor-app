@@ -52,6 +52,8 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
         registerPlugin(NoorWidgetsPlugin.class);
         // The exact position (see NoorLocationPlugin)
         registerPlugin(NoorLocationPlugin.class);
+        // The recitation on the lock screen (see NoorPlaybackPlugin)
+        registerPlugin(NoorPlaybackPlugin.class);
         super.onCreate(savedInstanceState);
 
         // Keep content clear of status bar, camera cutout, and navigation bar on Android 15/16+

@@ -94,7 +94,7 @@ function Preview({ alert, picture, onClose }: { alert: NativeAlert; picture: str
             <span className="text-xs muted">Noor • now</span>
           ) : (
             <>
-              <div className="fw-600" style={{ fontSize: 14, ...oneLine }}>{alert.title} <span className="text-xs muted">• now</span></div>
+              <div className="fw-600" style={{ fontSize: 'calc(14px * var(--type))', ...oneLine }}>{alert.title} <span className="text-xs muted">• now</span></div>
               <div className="text-sm muted" style={oneLine}>{alert.text}</div>
             </>
           )}
@@ -109,7 +109,7 @@ function Preview({ alert, picture, onClose }: { alert: NativeAlert; picture: str
       </div>
       {open && (
         <div style={{ padding: '6px 0 0 38px' }}>
-          <div className="fw-600" style={{ fontSize: 15 }}>{alert.title}</div>
+          <div className="fw-600" style={{ fontSize: 'calc(15px * var(--type))' }}>{alert.title}</div>
           <div className="text-sm muted" style={{ margin: '2px 0 10px' }}>{alert.summary}</div>
           <img src={picture} alt={`${alert.quote} (${alert.ref})`} style={{ width: '100%', display: 'block', borderRadius: 10 }} />
         </div>
@@ -144,7 +144,7 @@ export default function NotificationTester({ settings }: { settings: AppSettings
   return (
     <section className="card" style={{ padding: '12px 16px', borderStyle: 'dashed', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
       <div style={{ flex: '1 1 150px' }}>
-        <div className="fw-700" style={{ fontSize: 14 }}>Test notifications</div>
+        <div className="fw-700" style={{ fontSize: 'calc(14px * var(--type))' }}>Test notifications</div>
         <div className="text-xs muted" role="status">{note}</div>
       </div>
       <select className="btn btn-outline" value={time} onChange={e => setTime(e.target.value as AlertId | 'random')} aria-label="Which notification">

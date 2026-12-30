@@ -43,6 +43,12 @@
             </intent-filter>
         </receiver>
 
+        <!-- Keeps the recitation going while the screen is locked -->
+        <service
+            android:name=".RecitationService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+
         <!-- Home screen widgets -->
         <receiver
             android:name=".PrayerWidgets$Today"
@@ -110,6 +116,10 @@
     <!-- Prayer reminders must come on the minute. Allowed from the start for apps that are a calendar or an alarm clock -->
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Listening to the Quran with the screen locked -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Only to hear one's own recitation in the Memorize lessons; asked for when "Record myself" is tapped -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />

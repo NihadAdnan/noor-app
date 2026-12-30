@@ -4,7 +4,7 @@ import { juzSpans } from './hifz';
 import { latin } from './i18n';
 import { fetchSurahDetail, SURAHS } from './quranApi';
 import { distance, foldName, parseQuery, type Query, withoutBrackets } from './searchQuery';
-import { hasWords, normalize, sameWords } from './searchText';
+import { folded, foldSpelling, hasWords, normalize, sameWords } from './searchText';
 
 /*
  * Search in the whole Quran: by surah, by place ("2:255", "Baqarah 255", "juz 30"), or by words in Arabic, Bangla
@@ -18,15 +18,46 @@ export interface AyahHit {
   field: 'arabic' | 'english' | 'bangla';
 }
 
+/** Other names of surahs, as they are known in this country and in older books */
+const OTHER_NAMES: Record<number, string> = {
+  1: 'সূরা ফাতেহা, আলহামদু সূরা, Alhamdu, Al-Hamd, الحمد', 9: 'বারাআত, Baraah, براءة', 17: 'বনী ইসরাঈল, বনি ইসরাইল, Bani Israil, بني إسرائيل',
+  35: 'Al-Malaikah, الملائكة', 40: 'মুমিন, Al-Mumin, المؤمن', 41: 'হা-মীম সাজদাহ, হামিম সেজদা, Ha Mim Sajdah, حم السجدة', 47: 'Al-Qital, القتال',
+  76: 'দাহর, Ad-Dahr, الدهر', 94: 'আলাম নাশরাহ, ইনশিরাহ, Al-Inshirah, Alam Nashrah, الانشراح', 99: 'যিলযাল, Zilzal', 106: 'কুরাইশ, কোরাইশ, Quraish',
+  111: 'লাহাব, আবি লাহাব, তাব্বাত, Al-Lahab, Tabbat, اللهب, تبت', 112: 'কুল হুয়াল্লাহ, Qul Huwallah, Tawhid, التوحيد'
+};
+
+/** Ayahs that people know by a name */
+export interface NamedAyah {
+  surah: number;
+  from: number;
+  to: number;
+  name: 'Ayatul Kursi' | 'The last two ayahs of Al-Baqarah' | 'The Ayah of Light';
+  /** What people type, folded with foldName() */
+  typed: RegExp;
+}
+const NAMED: NamedAyah[] = [
+  { surah: 2, from: 255, to: 255, name: 'Ayatul Kursi', typed: /^(?:a[iy]a[th]?[uao]?l?k[uo]rs[iy]|k[uo]rs[iy]|আ[ইয\u09BC]*াতুল?কুর[স]ি|কুরসি|ايهالكرسي|ايتالكرسي|الكرسي|كرسي)$/ },
+  { surah: 2, from: 285, to: 286, name: 'The last two ayahs of Al-Baqarah', typed: /^(?:amanar?r?asul|আমানাররাসুল|আমানাররসুল|امنالرسول)$/ },
+  { surah: 24, from: 35, to: 35, name: 'The Ayah of Light', typed: /^(?:a[iy]a[th]?[uao]?n?l?nu?r|আ[ইয\u09BC]*াতুননুর|আ[ইয\u09BC]*াতুনুর|ايهالنور)$/ }
+];
+
+/** "Ayatul Kursi", "আয়াতুল কুরসি" … */
+export function findNamedAyah(typed: string): NamedAyah | null {
+  const plain = foldSpelling(normalize(typed)).replace(/[^\p{L}\p{M}]/gu, '').replace(/আয\u09BC(?!া)/g, 'আয\u09BCা').replace(/ee/g, 'i').replace(/([a-z])\1+/g, '$1');
+  return NAMED.find(a => a.typed.test(plain)) ?? null;
+}
+
 /** Surahs by number, name or meaning */
 export function findSurahs(typed: string): SurahSummary[] {
   const query = typed.trim();
   if (!query) return SURAHS;
+  // Only signs, like "-" or "("
+  if (!/[\p{L}\p{N}]/u.test(query)) return [];
   const number = latin(query);
   if (/^\d+$/.test(number)) return SURAHS.filter(s => String(s.number) === number);
   const fold = foldName(query);
   const found = SURAHS.filter(s =>
-    [s.englishName, s.englishNameTranslation, s.name, ...SURAHS_BN[s.number - 1]].some(name => hasWords(name, query)) ||
+    [s.englishName, s.englishNameTranslation, s.name, ...SURAHS_BN[s.number - 1], ...(OTHER_NAMES[s.number]?.split(', ') ?? [])].some(name => hasWords(name, query)) ||
     (fold.length > 2 && [s.englishName, SURAHS_BN[s.number - 1][0]].some(name => foldName(name).startsWith(fold)))
   );
   // One letter off: Rehman, ফাতেহা, কাওসার
@@ -62,6 +93,8 @@ interface Row {
   arabic: string;
   english: string;
   bangla: string;
+  /** The Bangla with letters that sound alike written the same, see foldSpelling() */
+  banglaFold: string;
 }
 
 /**
@@ -100,7 +133,10 @@ async function readAll(): Promise<Row[]> {
     for (const { meta, ayahs } of part) {
       // A surah that is left out in silence would make a search untrue
       if (!ayahs.length) throw new Error(`Surah ${meta.number} could not be read`);
-      for (const ayah of ayahs) out.push({ surah: meta, ayah, arabic: ` ${plainArabic(ayah.arabic)} `, english: lines(ayah.english), bangla: lines(ayah.bangla ?? '') });
+      for (const ayah of ayahs) {
+        const bangla = lines(ayah.bangla ?? '');
+        out.push({ surah: meta, ayah, arabic: ` ${plainArabic(ayah.arabic)} `, english: lines(ayah.english), bangla, banglaFold: foldSpelling(bangla) });
+      }
     }
   }
   return out;
@@ -109,7 +145,7 @@ async function readAll(): Promise<Row[]> {
 const isArabic = (word: string) => /[\u0600-\u06FF]/.test(word);
 
 /** 2 = a whole word, 1 = the beginning of one, 0 = not there */
-function strength(text: string, word: string, arabic: boolean): number {
+function strength(text: string, word: string, arabic: boolean, fold = ''): number {
   if (arabic) {
     const pattern = arabicPattern(word);
     if (!pattern) return 0;
@@ -121,20 +157,24 @@ function strength(text: string, word: string, arabic: boolean): number {
   for (const name of sameWords(word)) {
     if (text.includes(` ${name} `)) return 2;
     if (text.includes(` ${name}`)) best = 1;
+    const own = fold && folded(name);
+    if (!own) continue;
+    if (fold.includes(` ${own} `)) return 2;
+    if (fold.includes(` ${own}`)) best = 1;
   }
   return best;
 }
 
-function scoreIn(text: string, { words, phrases, without }: Query, arabic: boolean): number {
+function scoreIn(text: string, { words, phrases, without }: Query, arabic: boolean, fold: string): number {
   let score = 0;
   for (const w of words) {
-    const s = strength(text, w, arabic);
+    const s = strength(text, w, arabic, fold);
     if (!s) return 0;
     score += s;
   }
   const hasRow = (list: string[]) => (arabic ? new RegExp(list.map(arabicPattern).join(' (?:ال)?')).test(text) : text.includes(` ${list.join(' ')}`));
   if (!phrases.every(hasRow)) return 0;
-  if (without.some(w => isArabic(w) === arabic && strength(text, w, arabic))) return 0;
+  if (without.some(w => isArabic(w) === arabic && strength(text, w, arabic, fold))) return 0;
   // The words next to each other count for more
   return score + (words.length > 1 && hasRow(words) ? words.length : 0);
 }
@@ -151,7 +191,7 @@ export async function searchAyahs(typed: string): Promise<AyahHit[]> {
   const found: Array<AyahHit & { score: number }> = [];
   for (const row of all) {
     for (const field of fields) {
-      const score = scoreIn(row[field], query, arabic);
+      const score = scoreIn(row[field], query, arabic, field === 'bangla' ? row.banglaFold : '');
       if (!score) continue;
       found.push({ surah: row.surah, ayah: row.ayah, field, score });
       break;

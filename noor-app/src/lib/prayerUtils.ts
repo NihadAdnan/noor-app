@@ -7,14 +7,38 @@ const ZONE_METHODS: Record<string, FixedMethodId> = {
   'Asia/Riyadh': 'UmmAlQura', 'Asia/Dubai': 'Dubai', 'Asia/Kuwait': 'Kuwait', 'Asia/Qatar': 'Qatar',
   'Africa/Cairo': 'Egypt', 'Europe/Istanbul': 'Turkey', 'Asia/Istanbul': 'Turkey',
   ...Object.fromEntries(['Dhaka', 'Karachi', 'Kolkata', 'Calcutta', 'Kabul', 'Colombo', 'Kathmandu', 'Katmandu', 'Thimphu'].map(z => [`Asia/${z}`, 'Karachi'])),
+  'Africa/Casablanca': 'Morocco', 'Africa/El_Aaiun': 'Morocco', 'Africa/Tunis': 'Tunisia', 'Asia/Amman': 'Jordan',
+  // Algeria's own angles are the same as those of the Muslim World League
+  'Africa/Algiers': 'MWL',
+  ...Object.fromEntries(['Europe/Lisbon', 'Atlantic/Madeira', 'Atlantic/Azores'].map(z => [z, 'Portugal'])),
+  ...Object.fromEntries([
+    'Europe/Moscow', 'Europe/Kaliningrad', 'Europe/Samara', 'Europe/Volgograd', 'Europe/Saratov', 'Europe/Astrakhan', 'Europe/Ulyanovsk', 'Europe/Kirov',
+    'Asia/Yekaterinburg', 'Asia/Omsk', 'Asia/Novosibirsk', 'Asia/Krasnoyarsk', 'Asia/Irkutsk', 'Asia/Yakutsk', 'Asia/Vladivostok'
+  ].map(z => [z, 'Russia'])),
   ...Object.fromEntries(['Kuala_Lumpur', 'Kuching', 'Singapore', 'Brunei', 'Jakarta', 'Pontianak', 'Makassar', 'Jayapura'].map(z => [`Asia/${z}`, 'Singapore']))
 };
+
+/** Whether 'Auto' knows what this country itself uses. Elsewhere mosques differ, and a general method is taken. */
+export const hasOwnMethod = ({ timeZone }: Pick<CityLocation, 'timeZone'>): boolean => (timeZone ?? deviceTimeZone() ?? '') in ZONE_METHODS;
 
 /** The method in use. 'Auto' is the one of the country's own authority, told from the time zone, so it needs no internet. */
 export function methodFor(method: CalcMethodId, { timeZone }: Pick<CityLocation, 'timeZone'>): FixedMethodId {
   if (method !== 'Auto') return method;
   const zone = timeZone ?? deviceTimeZone() ?? '';
   return ZONE_METHODS[zone] ?? (/^(America|US|Canada)\//.test(zone) ? 'ISNA' : 'MWL');
+}
+
+/**
+ * Methods that the adhan library does not have. The angles are those of api.aladhan.com/v1/methods, which collects them
+ * from the authorities: the sun's depth at Fajr and at Isha (or minutes from sunset to Isha), and minutes added to Maghrib.
+ */
+function byAngles(fajr: number, isha: number | { minutes: number }, maghrib = 0) {
+  const params = CalculationMethod.Other();
+  params.fajrAngle = fajr;
+  if (typeof isha === 'number') params.ishaAngle = isha;
+  else params.ishaInterval = isha.minutes;
+  params.methodAdjustments.maghrib = maghrib;
+  return params;
 }
 
 function getMethodParams(method: FixedMethodId) {
@@ -39,6 +63,18 @@ function getMethodParams(method: FixedMethodId) {
       return CalculationMethod.Kuwait();
     case 'Qatar':
       return CalculationMethod.Qatar();
+    case 'Morocco':
+      return byAngles(19, 17);
+    case 'Tunisia':
+      return byAngles(18, 18);
+    case 'Jordan':
+      return byAngles(18, 18, 5);
+    case 'Russia':
+      return byAngles(16, 15);
+    case 'Portugal':
+      return byAngles(18, { minutes: 77 }, 3);
+    case 'France':
+      return byAngles(12, 12);
   }
 }
 

@@ -73,11 +73,11 @@ export function NamesTool({ settings }: { settings: AppSettings }) {
       <section className="hero-card names-hero">
         <div className="hero-content">
           <p>{t('“Allah has ninety-nine Names, one-hundred less one; and he who memorized them all by heart will enter Paradise.”')}</p>
-          <div style={{ fontSize: 12, opacity: 0.82 }}>{reference('Sahih al-Bukhari 7392')}</div>
+          <div style={{ fontSize: 'calc(12px * var(--type))', opacity: 0.82 }}>{reference('Sahih al-Bukhari 7392')}</div>
           <div className="names-progress" role="progressbar" aria-label={t('Names learned')} aria-valuemin={0} aria-valuemax={total} aria-valuenow={learned.length}>
             <span style={{ width: `${(learned.length / total) * 100}%` }} />
           </div>
-          <div className="tabular-nums" style={{ fontSize: 13 }}>{t('{learned} of {total} learned', { learned: learned.length, total })}</div>
+          <div className="tabular-nums" style={{ fontSize: 'calc(13px * var(--type))' }}>{t('{learned} of {total} learned', { learned: learned.length, total })}</div>
         </div>
       </section>
 
@@ -170,7 +170,7 @@ function NameDetail({ name, settings, isLearned, onToggleLearned }: NameDetailPr
     <section className="card name-detail" aria-label={title}>
       <div className="row-between" style={{ flexWrap: 'wrap' }}>
         <div>
-          <div className="fw-700">{title} <span className="font-arabic" style={{ color: 'var(--primary)', fontSize: 20 }}>{name.arabic}</span></div>
+          <div className="fw-700">{title} <span className="font-arabic" style={{ color: 'var(--primary)', fontSize: 'calc(20px * var(--type))' }}>{name.arabic}</span></div>
           <div className="text-sm muted">{isBangla() ? name.bangla : name.meaning}</div>
         </div>
         <button className={`btn ${isLearned ? 'btn-soft' : 'btn-primary'}`} aria-pressed={isLearned} onClick={onToggleLearned}>
@@ -182,7 +182,7 @@ function NameDetail({ name, settings, isLearned, onToggleLearned }: NameDetailPr
           <div className="text-xs fw-600" style={{ color: 'var(--gold-text)' }}>{t('In the Quran')} • {reference(`${surahMeta(surah)?.englishName} ${name.quran}`)}</div>
           {verse && (
             <>
-              <p className="ayah-arabic" lang="ar" style={{ fontSize: 21, margin: '6px 0 10px' }}>{verse.arabic}</p>
+              <p className="ayah-arabic" lang="ar" style={{ fontSize: 'calc(21px * var(--type))', margin: '6px 0 10px' }}>{verse.arabic}</p>
               {lang !== 'bn' && <p className="text-sm">{verse.english}</p>}
               {lang !== 'en' && verse.bangla && <p className="text-sm" lang="bn">{verse.bangla}</p>}
             </>

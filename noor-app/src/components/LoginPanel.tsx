@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { BookOpen, HandHeart, ListChecks, Loader2, RotateCw } from 'lucide-react';
+import { Loader2, RotateCw } from 'lucide-react';
 import {
   loadLoginOptions, logInWithCode, loginExpired, savedLoginOptions, sendLoginCode, startBrowserLogin,
   type BrowserProvider, type CodeChannel, type LoginOptions
 } from '../lib/account';
 import { latin, t } from '../lib/i18n';
 import { feedback } from '../lib/feedback';
+import { STORE_URL } from '../lib/shopApi';
 import { PageTitle } from './ui';
 
 // Local builds and test APKs also show the ways to log in that still need their keys (store/README.md)
@@ -114,15 +115,10 @@ export function LoginPanel({ finishing, onBack }: LoginPanelProps) {
 
   return (
     <div className="login">
-      <PageTitle title={t('Your day with Allah, one tap at a time')} onBack={onBack} />
+      <PageTitle title={t('Log in')} onBack={onBack} />
 
       <section className="login-intro">
-        <p>{t('A private tracker for salah, Quran, dhikr and duas. Each day starts fresh.')}</p>
-        <ul className="login-points">
-          <li><ListChecks size={16} /> {t('Five daily prayers')}</li>
-          <li><BookOpen size={16} /> {t('Quran and dhikr goals')}</li>
-          <li><HandHeart size={16} /> {t('Duas you read today')}</li>
-        </ul>
+        <p>{t('With an account your tracker is kept safe, and comes back on a new phone. What you marked here is added to it.')}</p>
       </section>
 
       <section className="card login-box" aria-busy={finishing || loading}>
@@ -143,7 +139,7 @@ export function LoginPanel({ finishing, onBack }: LoginPanelProps) {
         ) : (
           <>
             <div>
-              <h2 className="login-title">{t('Log in to start')}</h2>
+              <h2 className="login-title">{t('Choose how to log in')}</h2>
               <p className="text-sm muted" style={{ margin: '2px 0 0' }}>{t('New here? Your account is created automatically.')}</p>
             </div>
 
@@ -187,6 +183,7 @@ export function LoginPanel({ finishing, onBack }: LoginPanelProps) {
                     ))}
                   </div>
                 )}
+                {shown.length > 0 && <p className="text-xs muted login-note">{t('Google will name the address {address}. That is Noor’s own server.', { address: new URL(STORE_URL).host })}</p>}
                 {canCode && (
                   <>
                     {shown.length > 0 && <div className="login-or"><span>{t('or get a code')}</span></div>}
@@ -215,7 +212,7 @@ export function LoginPanel({ finishing, onBack }: LoginPanelProps) {
             {SHOW_MISSING && missing && (
               <p className="text-xs muted login-note">{t('Test build: a “Needs setup” button waits for its keys and is hidden in the public app.')}</p>
             )}
-            <p className="text-xs muted login-note">{t('Only the tracker needs an account. Everything else in Noor works without one.')}</p>
+            <p className="text-xs muted login-note">{t('You need no account to use Noor. The tracker works without one too, and is then saved only on this phone.')}</p>
           </>
         )}
       </section>
