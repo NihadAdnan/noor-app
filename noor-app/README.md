@@ -92,5 +92,11 @@ Needs JDK 21 and the Android SDK (platform 37, build-tools 36). Set `sdk.dir` in
   times (7:87, 37:152, 58:22, 59:14, 78:40, 95:8): there the words do not light up, everything else works.
   Single words come from quran.com. Its files are numbered by word, without the pause marks, so `wordAudioUrl` builds the
   address itself: the links in quran.com's own answers are wrong for 2,706 ayahs.
-- `scripts/page-art/build.mjs` draws the picture on Today, the only picture in the app.
-- `node scripts/build-alert-images.mjs` redraws those pictures (`res/drawable-nodpi/alert_*.webp`).
+- Today: `NowCard` (countdown), `DayArc` (the prayers on the real height of the sun that day) and `TasbihPill`. The sky behind it
+  follows the hour (`skyAt` in `src/lib/prayerDay.ts`).
+- Long lists: `FastScroll` shows a handle at the side of every page whose items carry `data-jump` (the name in its bubble).
+- Hadith topics: `src/data/hadithTopics.ts`. Every chapter of the six books is in exactly one topic; `check-texts` checks that.
+- Qibla: `src/lib/compass.ts` holds the rules (what counts as facing it) and the maths of a tilted phone.
+- Mosques of Bangladesh are in the app, `public/mosques/` (© OpenStreetMap contributors, ODbL), made by `node scripts/build-mosques.mjs`. The
+  live map is still asked, for what is newer. Run the script again before a release.
+- `node scripts/build-alert-images.mjs` redraws the pictures of the alerts (`res/drawable-nodpi/alert_*.webp`).

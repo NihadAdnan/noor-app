@@ -1,6 +1,7 @@
 import { Capacitor } from '@capacitor/core';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { DuaView } from '../components/DuasPanel';
+import type { LibraryTab, TopicView } from '../components/HadithScreen';
 import type { MoreView } from '../components/MoreScreen';
 import type { TrackerView } from '../components/TrackerScreen';
 import type { TabId } from '../types';
@@ -27,14 +28,15 @@ export interface Place {
   duaView: DuaView | null;
   trackerView: TrackerView | null;
   moreView: MoreView | null;
-  /** What is searched on this page, and the page of its list. Kept here so that they are still there on the way back. */
+  /** What is searched on this page. Kept here so that they are still there on the way back. */
   search: string;
   hadithFilter: HadithFilter | null;
-  listPage: number | null;
+  hadithTab: LibraryTab;
+  hadithTopic: TopicView | null;
 }
 
 const ROOT: Place = {
-  tab: 'today', overlay: null, surah: null, hifz: null, hadithView: null, dhikrTab: 'duas', duaView: null, trackerView: null, moreView: null, search: '', hadithFilter: null, listPage: null
+  tab: 'today', overlay: null, surah: null, hifz: null, hadithView: null, dhikrTab: 'duas', duaView: null, trackerView: null, moreView: null, search: '', hadithFilter: null, hadithTab: 'topics', hadithTopic: null
 };
 
 interface State {
@@ -67,10 +69,32 @@ function writeHistory(how: 'pushState' | 'replaceState', { place, trail, y }: Ke
   }
 }
 
+/*
+ * Android may close Noor while it is in the background. Opened again a short time later, it is on the page that was left;
+ * after a longer time it begins on Today.
+ */
+const HERE_KEY = 'noor_here_v1';
+const HERE_MS = 30 * 60_000;
+function readHere(): Kept | null {
+  try {
+    const { at, ...kept } = JSON.parse(localStorage.getItem(HERE_KEY) ?? '{}') as Partial<Kept> & { at?: number };
+    return at && Date.now() - at < HERE_MS ? readHistory({ noor: kept }) : null;
+  } catch {
+    return null;
+  }
+}
+function writeHere({ place, trail, y }: Kept) {
+  try {
+    localStorage.setItem(HERE_KEY, JSON.stringify({ at: Date.now(), place, trail, y }));
+  } catch {
+    // It then opens on Today
+  }
+}
+
 /** Where the user is, and the way back. The back buttons in the pages and the one of the phone do the same. */
 export function usePlace(first: TabId) {
   const [state, setState] = useState<State>(() => {
-    const kept = inBrowser && first === 'today' ? readHistory(window.history.state) : null;
+    const kept = first !== 'today' ? null : inBrowser ? readHistory(window.history.state) : readHere();
     return kept ? { ...kept, moves: kept.y > 0 ? 1 : 0 } : { place: { ...ROOT, tab: first }, trail: [], y: 0, moves: 0 };
   });
   const latest = useRef(state);
@@ -94,18 +118,18 @@ export function usePlace(first: TabId) {
   /** Open a page; back returns to this one */
   const open = useCallback((change: Partial<Place>) => {
     go((s, y) => ({
-      place: { ...s.place, overlay: null, search: '', hadithFilter: null, listPage: null, ...change },
+      place: { ...s.place, overlay: null, search: '', hadithFilter: null, ...change },
       trail: [...s.trail, { place: s.place, y }].slice(-30)
     }));
   }, [go]);
 
   /** Show another page in place of this one, like the next chapter */
   const replace = useCallback((change: Partial<Place>) => {
-    setState(s => ({ ...s, place: { ...s.place, search: '', hadithFilter: null, listPage: null, ...change }, y: 0, moves: s.moves + 1 }));
+    setState(s => ({ ...s, place: { ...s.place, search: '', hadithFilter: null, ...change }, y: 0, moves: s.moves + 1 }));
   }, []);
 
   /** Remember something about this page without moving */
-  const keep = useCallback((change: Pick<Partial<Place>, 'search' | 'hadithFilter' | 'listPage' | 'dhikrTab'>) => {
+  const keep = useCallback((change: Pick<Partial<Place>, 'search' | 'hadithFilter' | 'hadithTab' | 'dhikrTab'>) => {
     setState(s => ({ ...s, place: { ...s.place, ...change } }));
   }, []);
 
@@ -167,6 +191,15 @@ export function usePlace(first: TabId) {
       window.removeEventListener('scroll', onScroll);
       window.clearTimeout(timer);
     };
+  }, []);
+
+  useEffect(() => {
+    if (inBrowser) return;
+    const onHidden = () => {
+      if (document.visibilityState === 'hidden') writeHere({ ...latest.current, y: window.scrollY });
+    };
+    document.addEventListener('visibilitychange', onHidden);
+    return () => document.removeEventListener('visibilitychange', onHidden);
   }, []);
 
   const { y, moves } = state;

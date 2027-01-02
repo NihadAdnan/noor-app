@@ -23,11 +23,13 @@ passwords, email addresses or other personal details in it.
 ## Design rules
 
 - One look everywhere: midnight blue and gold, dark first, light also supported. No green theme, and no separate colour per page.
+  The one exception, asked for by the owner: the Qibla page turns green when the phone faces the Qibla and red when it does not.
 - Calm, simple and self-explanatory. Inspired by Islamic geometry, never a generic template.
 - The owner found too much calligraphy and decoration overwhelming (2.3). Every page starts with one plain title (`PageTitle`).
-  Only Today has a picture. Arabic is for Quran, hadith, duas and names, not for decoration.
+  No pictures: Today has a plain sky in the colours of the hour. Arabic is for Quran, hadith, duas and names, not for decoration.
 - A label must be true: "Normal" speed is really the reciter's normal pace, and "Slow" is really slower.
-- No half-empty pages or gaps. Long lists have pages (`Pager`); long texts open a part at a time.
+- No half-empty pages or gaps. No pagination anywhere (the owner does not want it): a long list is one list with the handle at the side (`FastScroll`).
+- The tafsir is read, not spoken: no phone voice. Listening, transliteration and explanation go on to the next ayah by themselves, with a pause button.
 - Arabic is right to left in a proper Arabic font, never letter-spaced. Never cut off Quran text or put it over a busy background.
 - Contrast WCAG AA, touch targets at least 44px, and it must work on a 360px phone, sideways, on a laptop and with large text.
 - Every interface text goes through `t('English text')` and needs its Bangla in `noor-app/src/i18n/bn.ts`.

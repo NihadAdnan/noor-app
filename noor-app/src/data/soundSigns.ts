@@ -7,6 +7,8 @@ interface Sign {
   script?: Script;
   /** Shown beside the reason. Without it: as it is written in this ayah */
   sign?: string;
+  /** An example for the guide, where `sign` is not set */
+  sample?: string;
   /** The Arabic letter it stands for */
   ar?: string;
   /** The sign is in this text */
@@ -16,7 +18,7 @@ interface Sign {
 
 /** The signs in the Bangla and English spelling, and why they are there. A dotted Bangla letter is the letter + ়. */
 const SIGNS: Sign[] = [
-  { script: 'en', is: /[āīū]/g, why: 'The line above: hold the vowel long, for two counts or more.' },
+  { script: 'en', sample: 'ā ī ū', is: /[āīū]/g, why: 'The line above: hold the vowel long, for two counts or more.' },
   { script: 'bn', sign: 'আ-', is: /[\u0986\u09BE]-/, why: 'The small line: hold the “a” long, for two counts or more. The signs of ঈ and ঊ are long too.' },
   { script: 'en', sign: 'ē', is: /ē/, why: 'A long “e”. Hafs reads it so only in this one word of the Quran.' },
   { script: 'bn', sign: 'রে-', is: /ে-/, why: 'A long “e”. Hafs reads it so only in this one word of the Quran.' },
@@ -35,11 +37,14 @@ const SIGNS: Sign[] = [
   { sign: '‘', ar: 'ع', is: /‘/, why: 'A sound from the middle of the throat that Bangla and English do not have.' },
   { sign: '’', ar: 'ء', is: /’/, why: 'A short stop in the throat before the vowel, or after it.' },
   { script: 'en', sign: 'ⁿ', ar: 'ن', is: /ⁿ/, why: 'Say it through the nose.' },
-  { script: 'bn', ar: 'ن', is: /.\u0981/g, why: 'Say it through the nose.' },
-  { script: 'bn', is: /(য\u09CDব|[ক-হ]\u09BC?)\u09CD\u200C\1/g, why: 'No vowel here: the letter is said twice, without a break.' },
+  { script: 'bn', sample: 'অ\u0981', ar: 'ن', is: /.\u0981/g, why: 'Say it through the nose.' },
+  { script: 'bn', sample: 'ব\u09CD\u200Cব', is: /(য\u09CDব|[ক-হ]\u09BC?)\u09CD\u200C\1/g, why: 'No vowel here: the letter is said twice, without a break.' },
   { script: 'en', sign: '-', is: /-/, why: 'It only keeps the letters apart: sh-sh is sh said twice, and s-h is s and then h.' },
   { sign: ',', is: /,/, why: 'One must stop here.' }
 ];
+
+/** Every sign of one kind of letters, for the guide */
+export const allSigns = (script: Script) => SIGNS.filter(s => !s.script || s.script === script).map(s => ({ ...s, sign: s.sign ?? s.sample ?? '' }));
 
 export function signsIn(words: SpelledWord[], script: Script): Array<Sign & { sign: string }> {
   const text = words.map(w => w[script] + (w.stops ? ',' : '')).join(' ');

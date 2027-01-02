@@ -1,9 +1,11 @@
 import type { CityLocation, GpsPosition, MosqueItem } from '../types';
-import { metresBetween } from './gps';
 import { digits, getLang, isBangla, t, tr } from './i18n';
+import { isMosque, MOSQUE_NAME, metresBetween, namesOf, withoutTwins, type Place } from './mosqueRules';
 
 /*
  * The nearest mosques, from OpenStreetMap:
+ *  0. Every mosque of Bangladesh is inside the app (public/mosques, scripts/build-mosques.mjs), so the list is there at once
+ *     and without internet. The map servers are often slow; they are asked afterwards, for what was added since.
  *  1. EVERY mosque inside a circle is fetched, never a part of them, so none that is nearer can be missing.
  *     The circle grows until it surely holds enough of them.
  *  2. The whole circle is kept on the phone for a day. The distances are always measured again from where the
@@ -70,22 +72,6 @@ interface OverpassElement {
   tags?: Record<string, string>;
 }
 
-/** A mosque as it is on the map, wherever the person is */
-type Place = Pick<MosqueItem, 'id' | 'name' | 'nameBn' | 'lat' | 'lng' | 'address'>;
-
-const MOSQUE_NAME = /mosq|mas[jz]id|mosjid|musjid|musall?a|jam[ei]+\b|ibadat ?khana|prayer (room|hall)|মসজিদ|নামাজ ?ঘর|ইবাদত ?খানা|مسجد|جامع|مصل[ىي]/i;
-
-/** Shrines, graveyards and Eid fields are not mosques, unless they are named as one too */
-const OTHER_NAME = /ma[jz]+a+r|dargah?|darbar|shrine|graveyard|cemet[ae]ry|eid ?ga+h|মাজার|মাযার|দরগা|দরবার|কবরস্থান|গোরস্থান|ঈদগা/i;
-
-/** Many mosques are on the map without their religion, or only as a building */
-function isMosque(tags: Record<string, string>): boolean {
-  if (tags.religion && tags.religion !== 'muslim') return false;
-  const name = [tags.name, tags['name:en'], tags['name:bn']].join(' ');
-  if (tags.building === 'mosque' || MOSQUE_NAME.test(name)) return true;
-  return tags.religion === 'muslim' && !OTHER_NAME.test(name) && tags.building !== 'shrine' && tags.place_of_worship !== 'shrine';
-}
-
 async function queryOverpass(endpoint: string, lat: number, lng: number, radiusM: number, signal: AbortSignal): Promise<Place[]> {
   const near = `(around:${radiusM},${lat.toFixed(5)},${lng.toFixed(5)})`;
   // No limit: the servers send in any order, so a limit could drop the nearest one
@@ -108,10 +94,8 @@ async function queryOverpass(endpoint: string, lat: number, lng: number, radiusM
     const elLng = el.lon ?? el.center?.lon;
     const tags = el.tags ?? {};
     if (typeof elLat !== 'number' || typeof elLng !== 'number' || !isMosque(tags)) continue;
-    const nameBn = tags['name:bn'] || (/[\u0980-\u09FF]/.test(tags.name ?? '') ? tags.name : undefined);
-    const name = tags['name:en'] || tags.name || nameBn || 'Mosque';
     const address = [tags['addr:street'], tags['addr:suburb'] || tags['addr:city']].filter(Boolean).join(', ');
-    places.push({ id: el.id, name, nameBn: nameBn !== name ? nameBn : undefined, lat: elLat, lng: elLng, address: address || undefined });
+    places.push({ id: el.id, ...namesOf(tags), lat: elLat, lng: elLng, address: address || undefined });
   }
   return places;
 }
@@ -152,21 +136,6 @@ async function fetchFromPhoton(lat: number, lng: number): Promise<Place[]> {
     }
   }
   return places;
-}
-
-/** One mosque can be on the map twice: as a point, and as the outline of its building */
-function withoutTwins(places: Place[]): Place[] {
-  const kept: Place[] = [];
-  const plain = (name?: string) => (!name || name === 'Mosque' ? '' : name.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, ''));
-  const isSame = (a?: string, b?: string) => plain(a) !== '' && plain(a) === plain(b);
-  // Those with a name first, so that the one without it is left out
-  for (const p of [...places].sort((a, b) => Number(!plain(a.name)) - Number(!plain(b.name)))) {
-    // Two mosques never stand within 20 m of each other, but one is often written in two ways
-    const twin = kept.find(k => k.id === p.id || metresBetween(k, p) < (!plain(p.name) ? 40 : isSame(k.name, p.name) || isSame(k.nameBn, p.nameBn) ? 80 : 20));
-    if (twin) twin.nameBn ??= p.nameBn;
-    else kept.push(p);
-  }
-  return kept;
 }
 
 /* ------------------------------------------------------------ the saved circle */
@@ -241,10 +210,41 @@ export interface NearbyMosques {
   from: 'map' | 'saved' | 'partial';
 }
 
-export async function fetchNearbyMosques({ lat, lng }: Pick<GpsPosition, 'lat' | 'lng'>, limit: number, force = false): Promise<NearbyMosques> {
+/** The part of the world whose mosques are inside the app, and the size of a file, in degrees. The same in scripts/build-mosques.mjs. */
+const BOX = { south: 20.5, north: 26.7, west: 88, east: 92.7 };
+const TILE = 0.5;
+/** How far around a place the files are read: 20 km */
+const REACH = { lat: 0.18, lng: 0.2 };
+type Row = [id: number, lat: number, lng: number, name: string, nameBn?: string];
+
+/** The circle around a place from the files inside the app; null outside Bangladesh */
+async function ownCircle(here: { lat: number; lng: number }): Promise<Circle | null> {
+  const radius = Math.min(
+    20_000,
+    ...[{ ...here, lat: BOX.south }, { ...here, lat: BOX.north }, { ...here, lng: BOX.west }, { ...here, lng: BOX.east }].map(edge => metresBetween(here, edge))
+  );
+  if (here.lat < BOX.south || here.lat > BOX.north || here.lng < BOX.west || here.lng > BOX.east || radius < 1500) return null;
+  const steps = (from: number, to: number) => Array.from({ length: Math.floor(to / TILE) - Math.floor(from / TILE) + 1 }, (_, i) => Math.floor(from / TILE) + i);
+  const files = steps(Math.max(BOX.south, here.lat - REACH.lat), Math.min(BOX.north - 1e-6, here.lat + REACH.lat)).flatMap(y =>
+    steps(Math.max(BOX.west, here.lng - REACH.lng), Math.min(BOX.east - 1e-6, here.lng + REACH.lng)).map(x => `${y}_${x}`)
+  );
+  const rows = await Promise.all(files.map(async file => (await fetchJsonWithTimeout(`./mosques/${file}.json`, {}, 5000)) as Row[]));
+  return { ts: 0, ...here, radius, places: rows.flat().map(([id, lat, lng, name, nameBn]) => ({ id, lat, lng, name: name || 'Mosque', nameBn })) };
+}
+
+/**
+ * onQuick: a list that is there at once, from the phone itself. The one from the map server follows, unless that one
+ * was asked a short time ago; if it does not answer, the quick list stays.
+ */
+export async function fetchNearbyMosques({ lat, lng }: Pick<GpsPosition, 'lat' | 'lng'>, limit: number, force = false, onQuick?: (quick: NearbyMosques) => void): Promise<NearbyMosques> {
   const here = { lat, lng };
   const saved = savedCircle();
-  if (!force && saved && Date.now() - saved.ts < FRESH_MS && holds(saved, here, limit)) return { mosques: nearestIn(saved, here, limit), from: 'map' };
+  const isNear = !!saved && holds(saved, here, limit);
+  if (!force && isNear && Date.now() - saved.ts < FRESH_MS) return { mosques: nearestIn(saved, here, limit), from: 'map' };
+  // A circle that was saved some days ago is newer than the files of the app
+  const quickCircle = isNear ? saved : await ownCircle(here).catch(() => null);
+  const quick: NearbyMosques | null = quickCircle && holds(quickCircle, here, limit) ? { mosques: nearestIn(quickCircle, here, limit), from: isNear ? 'saved' : 'map' } : null;
+  if (quick) onQuick?.({ ...quick, from: 'map' });
   try {
     // The Today page and the Mosques page ask at the same time for the same place
     if (!loading || metresBetween(loading, here) > 30) {
@@ -255,9 +255,11 @@ export async function fetchNearbyMosques({ lat, lng }: Pick<GpsPosition, 'lat' |
       };
       mine.circle.then(done, done);
     }
-    return { mosques: nearestIn(await loading.circle, here, limit), from: 'map' };
-  } catch { /* the saved list, or the other service */ }
-  if (saved && holds(saved, here, limit)) return { mosques: nearestIn(saved, here, limit), from: 'saved' };
+    const circle = await loading.circle;
+    // A map server with a part of the data must not take away mosques that are known
+    if (!quick || holds(circle, here, limit)) return { mosques: nearestIn(circle, here, limit), from: 'map' };
+  } catch { /* the quick list, or the other service */ }
+  if (quick) return quick;
   try {
     const places = withoutTwins(await fetchFromPhoton(lat, lng));
     if (places.length) return { mosques: nearestIn({ ts: 0, ...here, radius: 0, places }, here, limit), from: 'partial' };

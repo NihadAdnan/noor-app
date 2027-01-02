@@ -51,7 +51,7 @@ function offline(): Plugin {
         for (const f of list) all.update(f).update(readFileSync(path.join(out, f)))
         return all.digest('hex').slice(0, 12)
       }
-      const data = ['quran', 'search'].flatMap(dir => readdirSync(path.join(out, dir)).map(f => `${dir}/${f}`))
+      const data = ['quran', 'search', 'mosques'].flatMap(dir => readdirSync(path.join(out, dir)).map(f => `${dir}/${f}`))
       const source = readFileSync(path.resolve(import.meta.dirname, 'src/sw.js'), 'utf8')
       writeFileSync(path.join(out, 'sw.js'), source.replace('__VERSION__', hash(files)).replace('__DATA__', hash(data)).replace('__FILES__', JSON.stringify(files)))
     }

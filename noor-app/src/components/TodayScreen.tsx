@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, type ComponentProps } from 'react';
 import { ChevronRight, MapPin, MapPinOff } from 'lucide-react';
 import { DAILY_HADITHS, DAILY_VERSES } from '../data/islamicData';
 import type { HadithView } from '../lib/hadithApi';
@@ -6,6 +6,7 @@ import { reference, t, tr } from '../lib/i18n';
 import { hasLocation } from '../lib/location';
 import type { AlertPermission } from '../lib/prayerAlerts';
 import { effectiveHijriOffset, formatGregorianDate, formatHijriDate } from '../lib/prayerUtils';
+import { skyAt, usePrayerDay } from '../lib/prayerDay';
 import type { SalahId, Tracker } from '../lib/tracker';
 import type { Tasbih } from '../lib/useTasbih';
 import type { AlertId, AppSettings, GpsPosition, PrayerItem } from '../types';
@@ -14,10 +15,9 @@ import { KhatamRule } from './Khatam';
 import { LocationSetup } from './LocationSetup';
 import { NearbyMosques } from './NearbyMosques';
 import { NowCard } from './NowCard';
-import { NightSky } from './NightSky';
 import { PrayerDay } from './PrayerDay';
 import { ShopStrip } from './Shop';
-import { TasbihCard } from './TasbihCard';
+import { TasbihPill } from './TasbihPill';
 import { Guard } from './Guard';
 import { TrackerCard } from './TrackerCard';
 
@@ -25,6 +25,19 @@ import { TrackerCard } from './TrackerCard';
 // unless they are made with VITE_TEST_TOOLS=1, for a test APK.
 const NotificationTester =
   import.meta.env.DEV || import.meta.env.VITE_TEST_TOOLS === '1' ? lazy(() => import('./NotificationTester')) : null;
+
+type DayProps = Omit<ComponentProps<typeof PrayerDay>, 'day'> & { onPrayerTime: () => void };
+
+/** What ticks every second, apart from the rest of the page */
+function DayNow({ onPrayerTime, ...rest }: DayProps) {
+  const day = usePrayerDay(rest.settings, rest.prayers);
+  return (
+    <>
+      <NowCard day={day} onPrayerTime={onPrayerTime} />
+      <PrayerDay day={day} {...rest} />
+    </>
+  );
+}
 
 interface TodayScreenProps {
   tracker: Tracker;
@@ -89,12 +102,15 @@ export function TodayScreen({
 
   return (
     <div className="today">
-      <div className="scene">
-        <NightSky />
+      <div className={`scene${located ? '' : ' no-times'}`}>
+        <div className="scene-art" data-sky={skyAt(now.getTime(), located ? prayers : null)} aria-hidden="true" />
         <header className="today-top">
-          <p>{t('As-salamu alaykum')}</p>
+          <div className="today-hello">
+            <p>{t('As-salamu alaykum')}</p>
+            <TasbihPill tasbih={tasbih} prayers={located ? prayers : []} now={now} onOpen={onOpenTasbih} />
+          </div>
           <h1>{formatHijriDate(now, effectiveHijriOffset(settings.hijriOffset, location), location.timeZone)}</h1>
-          <div>
+          <div className="today-where">
             <p>{formatGregorianDate(now, location.timeZone)}</p>
             {located && (
               <button type="button" className="today-place" onClick={onOpenLocationModal}>
@@ -117,7 +133,14 @@ export function TodayScreen({
           </div>
         )}
         {located ? (
-          <NowCard settings={settings} prayers={prayers} onPrayerTime={onPrayerTime} />
+          <DayNow
+            settings={settings}
+            prayers={prayers}
+            alertPermission={alertPermission}
+            onToggleAlert={onToggleAlert}
+            onOpenSettings={onOpenSettings}
+            onPrayerTime={onPrayerTime}
+          />
         ) : (
           <LocationSetup
             isLocating={isLocating}
@@ -127,20 +150,13 @@ export function TodayScreen({
         )}
       </div>
 
-      <div className={`today-columns${located ? '' : ' no-times'}`}>
-        {located && (
-          <PrayerDay
-            settings={settings}
-            prayers={prayers}
-            alertPermission={alertPermission}
-            onToggleAlert={onToggleAlert}
-            onOpenSettings={onOpenSettings}
-          />
-        )}
-
-        <div className="today-daily">
-          <TasbihCard tasbih={tasbih} prayers={located ? prayers : []} now={now} onOpen={onOpenTasbih} />
+      <div className="today-columns">
+        <div className="today-doing">
+          <TrackerCard tracker={tracker} isAhead={isAhead} onOpen={onOpenTracker} />
           <HifzCard onOpen={onOpenHifz} />
+          {located && (
+            <NearbyMosques place={mosquePlace} isLocating={isLocating} onFind={onFindMosques} onOpenMosques={onOpenMosques} />
+          )}
         </div>
 
         <div className="reading">
@@ -164,15 +180,7 @@ export function TodayScreen({
             </button>
           </section>
         </div>
-
-        <div className="today-doing">
-          <TrackerCard tracker={tracker} isAhead={isAhead} onOpen={onOpenTracker} />
-        </div>
       </div>
-
-      {located && (
-        <NearbyMosques place={mosquePlace} isLocating={isLocating} onFind={onFindMosques} onOpenMosques={onOpenMosques} />
-      )}
 
       {/* Products from the Barakah store */}
       <ShopStrip onOpenShop={onOpenShop} />

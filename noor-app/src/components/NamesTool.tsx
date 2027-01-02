@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { Check } from 'lucide-react';
 import { feedback } from '../lib/feedback';
 import { NAMES_OF_ALLAH } from '../data/namesOfAllah';
@@ -6,12 +6,9 @@ import { NAMES_BN } from '../i18n/bnData';
 import { digits, isBangla, latin, reference, t } from '../lib/i18n';
 import { fetchSurahDetail, surahMeta } from '../lib/quranApi';
 import type { AppSettings, AyahDetail, NameOfAllah } from '../types';
-import { Pager } from './Pager';
 import { Empty, SearchField } from './ui';
 
 const LEARNED_KEY = 'noor_names_learned_v1';
-/** 11 pages of 9 names: a set small enough to memorise at a time, and three full rows on a laptop */
-const PAGE_SIZE = 9;
 
 function loadLearned(): number[] {
   try {
@@ -34,13 +31,6 @@ export function NamesTool({ settings }: { settings: AppSettings }) {
   const [openName, setOpenName] = useState<number | null>(null);
   const [learned, setLearned] = useState<number[]>(loadLearned);
 
-  // Start at the first set that still has names to learn
-  const [page, setPage] = useState(() => {
-    const next = NAMES_OF_ALLAH.findIndex(n => !learned.includes(n.number));
-    return next < 0 ? 0 : Math.floor(next / PAGE_SIZE);
-  });
-  const topRef = useRef<HTMLDivElement>(null);
-
   useEffect(() => {
     try { localStorage.setItem(LEARNED_KEY, JSON.stringify(learned)); } catch { /* ignore */ }
   }, [learned]);
@@ -58,15 +48,6 @@ export function NamesTool({ settings }: { settings: AppSettings }) {
   };
 
   const total = NAMES_OF_ALLAH.length;
-  // Search results are shown together; everything else is paged
-  const pages = q ? 1 : Math.max(1, Math.ceil(names.length / PAGE_SIZE));
-  const current = Math.min(page, pages - 1);
-  const shown = q ? names : names.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE);
-
-  const openPage = (next: number) => {
-    setPage(next);
-    setOpenName(null);
-  };
 
   return (
     <div className="stack-md">
@@ -83,7 +64,7 @@ export function NamesTool({ settings }: { settings: AppSettings }) {
 
       <SearchField value={query} onChange={setQuery} placeholder={t('Search by name, meaning or number…')} label={t('Search names')} />
 
-      <div className="segmented list-top" ref={topRef}>
+      <div className="segmented">
         {([['all', t('All ({total})', { total })], ['learning', t('To learn ({count})', { count: total - learned.length })], ['learned', t('Learned ({learned})', { learned: learned.length })]] as Array<[Filter, string]>).map(([id, label]) => (
           <button
             key={id}
@@ -91,7 +72,6 @@ export function NamesTool({ settings }: { settings: AppSettings }) {
             aria-pressed={filter === id}
             onClick={() => {
               setFilter(id);
-              setPage(0);
               setOpenName(null);
             }}
           >
@@ -106,13 +86,14 @@ export function NamesTool({ settings }: { settings: AppSettings }) {
         </Empty>
       ) : (
         <div className="names-grid">
-          {shown.map(n => {
+          {names.map(n => {
             const isOpen = openName === n.number;
             const isLearned = learned.includes(n.number);
             return (
               <Fragment key={n.number}>
                 <button
                   type="button"
+                  data-jump={`${digits(n.number)}. ${isBangla() ? NAMES_BN[n.number - 1] : n.transliteration}`}
                   className={`card name-card ${isOpen ? 'is-open' : ''}`}
                   aria-expanded={isOpen}
                   onClick={() => setOpenName(isOpen ? null : n.number)}
@@ -132,8 +113,6 @@ export function NamesTool({ settings }: { settings: AppSettings }) {
           })}
         </div>
       )}
-
-      {!q && <Pager page={current} pageSize={PAGE_SIZE} total={names.length} label={t('Pages of names')} top={topRef} onPage={openPage} />}
 
       <p className="text-xs muted" style={{ margin: 0, lineHeight: 1.65 }}>
         {t('That Allah has 99 names is authentic (Bukhari and Muslim). This list and its order come from a well-known narration in Tirmidhi (3507) that many hadith scholars grade weak, so scholars’ lists differ slightly.')}

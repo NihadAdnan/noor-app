@@ -3,6 +3,7 @@
  *  - the Quran: every ayah is there and its Arabic is still, letter for letter, what Tanzil 1.1 has
  *  - the Quran in Bangla and English letters: the same as when every ayah was compared (scripts/check-sounds.mjs)
  *  - duas, names, reminders and daily verses that cite the Quran: the Arabic they quote is in the ayah they cite
+ *  - the topics of the Hadith page: every chapter is in exactly one
  *  - hadiths: the same for what cites a hadith; the hadith it opens is there; every correction belongs to a hadith (needs ../library/v1)
  */
 import { createHash } from 'node:crypto';
@@ -11,6 +12,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DUAS } from '../src/data/duas.ts';
 import { DAILY_HADITHS, DAILY_VERSES, TASBIH_PRESETS } from '../src/data/islamicData.ts';
+import { HADITH_TOPICS } from '../src/data/hadithTopics.ts';
 import { NAMES_OF_ALLAH } from '../src/data/namesOfAllah.ts';
 import { SALAH_REMINDERS } from '../src/data/salahReminders.ts';
 import { spell, spellAyah } from './sounds.mjs';
@@ -127,6 +129,15 @@ for (const n of NAMES_OF_ALLAH) {
   const name = letters(n.arabic).replace(/^ل/, '');
   if (!letters(ayahsOf(n.quran).a).split(' ').some(w => w.includes(name))) problems.push(`Name ${n.number} is not in ${n.quran}`);
 }
+
+/** Every chapter of the seven books is in one topic of the Hadith page */
+const inTopics = HADITH_TOPICS.flatMap(t => Object.entries(t.in).flatMap(([book, ids]) => ids.map(id => `${book}/${id}`)));
+const chapters = read('src/data/hadithIndex.json').flatMap(b => b.chapters.map(c => `${b.id}/${c.id}`));
+for (const c of chapters) {
+  const times = inTopics.filter(x => x === c).length;
+  if (times !== 1) problems.push(`Hadith chapter ${c} is in ${times} topics`);
+}
+for (const c of inTopics) if (!chapters.includes(c)) problems.push(`There is no hadith chapter ${c}`);
 
 if (problems.length) {
   console.error(problems.join('\n'));

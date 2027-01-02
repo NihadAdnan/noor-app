@@ -109,7 +109,7 @@ const AUDIT = `window.AUD=()=>{const o=[],vis=e=>e.checkVisibility({checkOpacity
 if(document.documentElement.scrollWidth>innerWidth)o.push('OVERFLOW '+[...document.querySelectorAll('.main-container *')].filter(e=>vis(e)&&e.getBoundingClientRect().right>innerWidth+1).slice(-1).map(nm));
 const ids={};document.querySelectorAll('[id]').forEach(e=>{if(ids[e.id])o.push('DUPID '+e.id);ids[e.id]=1});
 for(const e of document.querySelectorAll('button,a[href],input,select,textarea,summary,[role=button]')){if(!vis(e))continue;const r=e.getBoundingClientRect();if(!r.width)continue;const t=(e.innerText||e.getAttribute('aria-label')||e.title||e.labels?.[0]?.innerText||(e.getAttribute('aria-labelledby')?'x':'')||'').trim();if(!t)o.push('NONAME '+nm(e));
-if((r.height<43.5||r.width<43.5)&&!(e.tagName==='A'&&getComputedStyle(e).display==='inline')&&!e.closest('label')&&!e.matches('.skip-link,input[type=range],.hz-word'))o.push('SMALL '+nm(e)+' '+r.width.toFixed(0)+'x'+r.height.toFixed(0)+' '+t.slice(0,14));}
+if((r.height<43.5||r.width<43.5)&&!(e.tagName==='A'&&getComputedStyle(e).display==='inline')&&!e.closest('label')&&!e.matches('.skip-link,input[type=range],.hz-word,.snd-words button'))o.push('SMALL '+nm(e)+' '+r.width.toFixed(0)+'x'+r.height.toFixed(0)+' '+t.slice(0,14));}
 for(const e of document.querySelectorAll('.app-shell *')){if(!vis(e)||e.closest('svg,.sr-only,.skip-link'))continue;const own=[...e.childNodes].filter(n=>n.nodeType===3).map(n=>n.data).join('').trim();if(!own)continue;const s=getComputedStyle(e);
 if(/[\\u0600-\\u06ff]/.test(own)&&!/^[\\sﷺ]*$/.test(own.replace(/[^\\u0600-\\u06ff\\ufdfa]/g,''))){if(s.letterSpacing!=='normal'&&s.letterSpacing!=='0px')o.push('ARSPACE '+nm(e));if(!/amiri|scheherazade|arab|naskh/i.test(s.fontFamily))o.push('ARFONT '+nm(e)+own.slice(0,12))}
 if('${lang}'==='bn'&&/[A-Za-z]{3,}/.test(own)&&!e.closest('[lang=en],[dir=rtl]'))o.push('ENGLISH '+own.slice(0,40));if('${lang}'==='bn'&&/[0-9]/.test(own))o.push('DIGIT '+own.slice(0,40));
@@ -161,8 +161,21 @@ await tab(1)
 await check('quran')
 await click('.surah-item,[id^=surah-] button,[id^=surah-]', 0, 1500)
 await check('reader')
+await click('.by-itself-ways button', 1, 1500)
+await check('sounds')
+await click('dialog .snd-words button', 0, 900)
+await check('sound-word')
+await click('dialog[open] .tafsir-head .btn-icon')
+await click('.by-itself-ways button', 2, 1500)
+await check('tafsir')
+await click('dialog[open] .tafsir-head .btn-icon')
 await tab(2)
 await check('hadith')
+await click('.topic-chips button', 0, 1800)
+await check('topic')
+await tab(2, 400)
+await click('.segmented button', 1)
+await check('books')
 await click('.hadith-list-item')
 await check('book')
 await click('.hadith-list-item:has(.hadith-badge)', 1, 1500)

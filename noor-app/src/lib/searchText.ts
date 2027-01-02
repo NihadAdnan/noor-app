@@ -157,12 +157,14 @@ export function likeness(own: string, searched: string): 0 | 1 | 2 {
 }
 
 /** Whether a short text (a name, a title) has every searched word, in any spelling */
-export function hasWords(text: string, query: string): boolean {
-  const where = normalize(text);
+export function hasWords(text: string, query: string, fromStart = false): boolean {
+  // With a space before every word, and one before the searched word: "দয়া" is then not found inside "হৃদয়"
+  const gap = fromStart ? ' ' : '';
+  const where = fromStart ? ` ${normalize(text).replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ')}` : normalize(text);
   const fold = foldSpelling(where);
   return normalize(query).trim().split(/\s+/).every(w => sameWords(w).some(n => {
     const own = folded(n);
-    return where.includes(n) || (own !== null && fold.includes(own));
+    return where.includes(gap + n) || (own !== null && fold.includes(gap + own));
   }));
 }
 

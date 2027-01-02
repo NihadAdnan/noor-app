@@ -31,7 +31,7 @@ import com.getcapacitor.annotation.PermissionCallback;
  * rough one and does not say which, so the phone is asked directly:
  *   check()          -> { access: "precise" | "approximate" | "prompt" | "denied", enabled: whether location is on }
  *   ask()            asks for the precise position, then answers like check()
- *   start() / stop() every new position arrives as a "fix" event: { lat, lng, accuracy (m) }
+ *   start() / stop() what the phone knows already comes first, then every new position arrives as a "fix" event: { lat, lng, accuracy (m) }
  *   openSettings({ page: "app" | "location" })
  */
 @CapacitorPlugin(
@@ -42,7 +42,9 @@ import com.getcapacitor.annotation.PermissionCallback;
 )
 public class NoorLocationPlugin extends Plugin implements LocationListener {
     /** An older position may be from another place */
-    private static final long MAX_AGE_NS = 10_000_000_000L;
+    private static final long MAX_AGE_NS = 120_000_000_000L;
+    /** Somebody on foot can be this much further away for every second a position is old */
+    private static final double WALK_MS = 1.5;
     /** The app stops by itself long before this; it is only so that GPS can never be left on */
     private static final long LONGEST_MS = 60_000;
 
@@ -104,7 +106,9 @@ public class NoorLocationPlugin extends Plugin implements LocationListener {
                 if (isGps && !fine) continue;
                 try {
                     if (!manager.isProviderEnabled(provider)) continue;
-                    manager.requestLocationUpdates(provider, 500, 0, this, Looper.getMainLooper());
+                    Location known = manager.getLastKnownLocation(provider);
+                    if (known != null) onLocationChanged(known);
+                    manager.requestLocationUpdates(provider, 0, 0, this, Looper.getMainLooper());
                     started++;
                 } catch (SecurityException | IllegalArgumentException e) {
                     // This phone does not offer it after all
@@ -132,11 +136,12 @@ public class NoorLocationPlugin extends Plugin implements LocationListener {
 
     @Override
     public void onLocationChanged(Location location) {
-        if (!location.hasAccuracy() || SystemClock.elapsedRealtimeNanos() - location.getElapsedRealtimeNanos() > MAX_AGE_NS) return;
+        long age = Math.max(0, SystemClock.elapsedRealtimeNanos() - location.getElapsedRealtimeNanos());
+        if (!location.hasAccuracy() || age > MAX_AGE_NS) return;
         JSObject fix = new JSObject();
         fix.put("lat", location.getLatitude());
         fix.put("lng", location.getLongitude());
-        fix.put("accuracy", location.getAccuracy());
+        fix.put("accuracy", location.getAccuracy() + age / 1e9 * WALK_MS);
         notifyListeners("fix", fix);
     }
 

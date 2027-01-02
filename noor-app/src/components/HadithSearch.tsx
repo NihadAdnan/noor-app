@@ -118,7 +118,7 @@ export function HadithSearch({ book, search, filter: kept, lang, onKeep, onOpen,
   const now = result?.key === key ? result : null;
   const words = parseQuery(query).words;
   const chapters = searching ? (scope ? [scope] : HADITH_BOOKS).flatMap(b =>
-    b.chapters.filter(c => words.length > 0 && [c.name, chapterName(b.id, c)].some(name => hasWords(name, words.join(' ')))).map(chapter => ({ book: b, chapter }))
+    b.chapters.filter(c => words.length > 0 && [c.name, chapterName(b.id, c)].some(name => hasWords(name, words.join(' '), true))).map(chapter => ({ book: b, chapter }))
   ) : [];
   const shownChapters = allChapters === query ? chapters : chapters.slice(0, 4);
   // The word lists are exact. Only for a phrase, a narrator or a grade the hadiths themselves must be read
@@ -283,7 +283,7 @@ function Hit({ hit: { book, chapter, hadith }, words, withBook, lang, onOpen }: 
 
 export function ChapterCard({ book, chapter: c, withBook, onOpen }: { book: HadithBook; chapter: HadithChapter; withBook?: boolean; onOpen: () => void }) {
   return (
-    <button type="button" id={`hadith-chapter-${book.id}-${c.id}`} className="card row hadith-list-item" style={{ gap: 12 }} onClick={onOpen}>
+    <button type="button" id={`hadith-chapter-${book.id}-${c.id}`} className="card row hadith-list-item" style={{ gap: 12 }} data-jump={withBook ? undefined : chapterName(book.id, c)} onClick={onOpen}>
       <span className="hadith-badge tabular-nums">{c.id ? digits(c.id) : '•'}</span>
       <span style={{ minWidth: 0 }}>
         <span className="fw-600" style={{ fontSize: 'calc(14px * var(--type))', display: 'block' }}>{chapterName(book.id, c)}</span>

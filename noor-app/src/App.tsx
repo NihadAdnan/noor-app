@@ -19,6 +19,7 @@ import { App as CapApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 import { AskHost } from './components/AskDialog';
 import { DhikrScreen } from './components/DhikrScreen';
+import { FastScroll } from './components/FastScroll';
 import { HadithScreen } from './components/HadithScreen';
 import { MoreScreen } from './components/MoreScreen';
 import { MosquesScreen } from './components/MosquesScreen';
@@ -183,7 +184,12 @@ export default function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [gpsStatus, setGpsStatus] = useState<'idle' | 'locating' | 'ready' | 'error'>('idle');
   // The phone's real position (used for nearby mosques even when prayer times use a picked city)
-  const [gpsPosition, setGpsPosition] = useState<GpsPosition | null>(null);
+  // It begins with the last exact one of today, so that nothing waits for the phone; the phone then corrects it
+  const [gpsPosition, setGpsPosition] = useState<GpsPosition | null>(() => {
+    const { lat, lng, country, accuracy } = settings.location;
+    const isToday = Date.now() - Number(localStorage.getItem(GPS_AT_KEY) ?? 0) < 12 * 3_600_000;
+    return country === 'GPS' && accuracy && accuracy <= EXACT && isToday ? { lat, lng, accuracy } : null;
+  });
   /** Set when the prayer times follow the phone, but Noor could not check where it is */
   const [unsure, setUnsure] = useState<GpsProblem | null>(null);
   const [alertStatus, setAlertStatus] = useState<AlertStatus | null>(null);
@@ -307,10 +313,16 @@ export default function App() {
         setGpsStatus('locating');
         let isShown = false;
         const { position, problem } = await locate(asked, fix => {
+          if (fix.accuracy > 1000) return;
           // The first good one is shown at once, the best one at the end
-          if (isShown || fix.accuracy > 1000) return;
-          isShown = true;
-          moveTo(fix);
+          if (!isShown) {
+            isShown = true;
+            moveTo(fix);
+          }
+          if (fix.accuracy > EXACT) return;
+          // Exact enough for the mosques: nobody has to wait while it becomes more exact still
+          setGpsPosition(before => (before && metresBetween(before, fix) < 15 ? before : fix));
+          setGpsStatus('ready');
         });
         lastSearch.current = Date.now();
         if (position) {
@@ -331,7 +343,7 @@ export default function App() {
             : position && place?.accuracy && place.accuracy <= EXACT
               ? { lat: place.lat, lng: place.lng, accuracy: place.accuracy }
               : null;
-        setGpsPosition(here);
+        setGpsPosition(before => (before && here && metresBetween(before, here) < 15 && before.accuracy <= here.accuracy * 2 ? before : here));
         setGpsStatus(here ? 'ready' : 'error');
         if (!asked || (here && !problem)) return place !== null;
         // Some hundred metres do not change prayer times
@@ -611,7 +623,8 @@ export default function App() {
       // An open dialog closes first, the same way as with the Escape key
       const dialog = [...document.querySelectorAll('dialog[open]')].at(-1);
       if (dialog) dialog.dispatchEvent(new Event('cancel', { cancelable: true }));
-      else if (atHome) void CapApp.exitApp();
+      // Only put aside, not closed: it is there at once when it is opened again
+      else if (atHome) void CapApp.minimizeApp();
       else back();
     };
   });
@@ -987,7 +1000,10 @@ export default function App() {
                   view={place.hadithView}
                   search={place.search}
                   filter={place.hadithFilter}
-                  listPage={place.listPage}
+                  topic={place.hadithTopic}
+                  tab={place.hadithTab}
+                  onOpenTopic={topic => open({ hadithView: null, hadithTopic: topic })}
+                  onReplaceTopic={topic => replace({ hadithTopic: topic })}
                   onKeep={keep}
                   onBack={back}
                   lastRead={lastHadith}
@@ -1004,7 +1020,7 @@ export default function App() {
               )}
               {tab === 'qibla' &&
                 (located ? (
-                  <QiblaScreen settings={settings} onOpenLocationModal={openLocationModal} />
+                  <QiblaScreen settings={settings} onOpenLocationModal={openLocationModal} onOpenHadith={openHadith} />
                 ) : (
                   <div className="stack-md">
                     <PageTitle title={t('Qibla Compass')} />
@@ -1065,6 +1081,7 @@ export default function App() {
           )}
         </main>
       </div>
+      <FastScroll />
 
       {/* The recitation and the menu stand on the same dock, so one can never cover the other */}
       <div className="dock">

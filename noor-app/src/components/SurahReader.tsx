@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Bookmark, BookmarkCheck, BookOpenText, ChevronLeft, ChevronRight, Copy, Languages, Loader2, Pause, Play, RotateCw } from 'lucide-react';
+import { Bookmark, BookmarkCheck, BookOpenText, ChevronLeft, ChevronRight, Copy, Headphones, Languages, Loader2, Pause, Play, RotateCw } from 'lucide-react';
 import { digits, reference, surahMeaning, surahName, t, tr } from '../lib/i18n';
 import { BASMALA, fetchSurahDetail, RECITERS, surahMeta } from '../lib/quranApi';
 import type { OpenSurah } from '../lib/usePlace';
@@ -48,6 +48,8 @@ export function SurahReader({ surah, at, settings, isSaved, recitation, playingA
   const [explained, setExplained] = useState<number | null>(null);
   /** The ayah that is open in Bangla and English letters */
   const [spelled, setSpelled] = useState<number | null>(null);
+  /** Where "ayah by ayah" begins: the place the reader came to, or where a sheet was closed */
+  const [from, setFrom] = useState(start);
   const [range, setRange] = useState(() => ({ from: start <= 10 ? 0 : start - 1, to: start - 1 + PART }));
   /** An ayah to go to as soon as it is on the page */
   const goal = useRef<number | null>(start > 1 ? start : null);
@@ -70,6 +72,15 @@ export function SurahReader({ surah, at, settings, isSaved, recitation, playingA
   const goTo = (ayah: number) => {
     goal.current = ayah;
     setRange(r => (ayah > r.from && ayah <= r.to ? { ...r } : { from: ayah - 1, to: ayah - 1 + PART }));
+  };
+
+  /** After a sheet, the surah is where the sheet was */
+  const close = (reached: number) => {
+    setSpelled(null);
+    setExplained(null);
+    setFrom(reached);
+    const box = document.getElementById(`ayah-${reached}`)?.getBoundingClientRect();
+    if (!box || box.bottom < 90 || box.top > window.innerHeight - 200) goTo(reached);
   };
 
   const total = detail?.ayahs.length ?? 0;
@@ -148,10 +159,6 @@ export function SurahReader({ surah, at, settings, isSaved, recitation, playingA
       <div className="row-between reader-top">
         <BackButton onClick={onBack} />
         <div className="row" style={{ gap: 8 }}>
-          <button type="button" className="btn btn-primary" onClick={onListen} aria-busy={recitation === 'loading'}>
-            {recitation === 'loading' ? <Loader2 size={16} className="spin" /> : recitation === 'playing' ? <Pause size={16} /> : <Play size={16} />}
-            {recitation === 'loading' ? t('Loading…') : recitation === 'playing' ? t('Pause') : t('Listen')}
-          </button>
           <button type="button" className="btn btn-outline" onClick={onToggleSaved} aria-pressed={isSaved}>
             {isSaved ? <BookmarkCheck size={17} color="var(--gold)" /> : <Bookmark size={17} />}
             <span>{isSaved ? t('Saved') : t('Save')}<span className="sr-only">: {surahName(surah)}</span></span>
@@ -166,6 +173,30 @@ export function SurahReader({ surah, at, settings, isSaved, recitation, playingA
           <p>{surahMeaning(surah)} • {tr(surah.revelationType)} • {t('{count} ayahs', { count: surah.numberOfAyahs })}</p>
         </div>
       </div>
+
+      <section className="card by-itself" aria-labelledby="by-itself">
+        <div>
+          <h2 id="by-itself">{t('Ayah by ayah, by itself')}</h2>
+          {from > 1 ? (
+            <button type="button" onClick={() => { setFrom(1); goTo(1); }}>{t('Begin at ayah 1')}</button>
+          ) : null}
+          <small>{t('From ayah {ayah}', { ayah: from })}</small>
+        </div>
+        <div className="by-itself-ways">
+          <button type="button" onClick={() => (recitation ? onListen() : onPlayAyah(from))} aria-busy={recitation === 'loading'}>
+            <span aria-hidden="true">{recitation === 'loading' ? <Loader2 size={22} className="spin" /> : recitation === 'playing' ? <Pause size={22} /> : <Headphones size={22} />}</span>
+            {recitation === 'loading' ? t('Loading…') : recitation === 'playing' ? t('Pause') : t('Listen')}
+          </button>
+          <button type="button" disabled={!total} onClick={() => setSpelled(from)}>
+            <span aria-hidden="true"><Languages size={22} /></span>
+            {t('Transliteration')}
+          </button>
+          <button type="button" disabled={!total} onClick={() => setExplained(from)}>
+            <span aria-hidden="true"><BookOpenText size={22} /></span>
+            {t('Explanation')}
+          </button>
+        </div>
+      </section>
 
       <ReadingOptions settings={settings} onUpdateSettings={onUpdateSettings}>
         {total > PART && (
@@ -291,7 +322,7 @@ export function SurahReader({ surah, at, settings, isSaved, recitation, playingA
           onAyah={setSpelled}
           onToast={onToast}
           onSpeak={onQuiet}
-          onClose={() => setSpelled(null)}
+          onClose={() => close(spelled)}
         />
       )}
 
@@ -305,7 +336,7 @@ export function SurahReader({ surah, at, settings, isSaved, recitation, playingA
           onUpdateSettings={onUpdateSettings}
           onToast={onToast}
           onSpeak={onQuiet}
-          onClose={() => setExplained(null)}
+          onClose={() => close(explained)}
         />
       )}
     </div>

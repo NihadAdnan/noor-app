@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Compass, MapPin, Navigation, Sun } from 'lucide-react';
+import { ChevronRight, Compass, ExternalLink, MapPin, Navigation, Sun } from 'lucide-react';
+import { facingAt, NEAR_KM, readingOf, type Facing } from '../lib/compass';
 import { feedback } from '../lib/feedback';
-import { isBangla, digits, num, t, tr } from '../lib/i18n';
+import type { HadithView } from '../lib/hadithApi';
+import { isBangla, digits, num, reference, t, tr } from '../lib/i18n';
 import {
   formatPrayerTime,
   getBearingLabel,
@@ -23,9 +25,10 @@ const NoorCompass = registerPlugin<{
 
 /** Seconds for the dial to cover ~63% of a change: low enough to feel live, high enough to hide sensor jitter. */
 const SMOOTHING_SECONDS = 0.16;
-/** Hysteresis so "aligned" doesn't flicker at the edge: enter within 3°, leave beyond 7°. */
-const ALIGN_ENTER = 3;
-const ALIGN_EXIT = 7;
+/** A compass that may be wrong by more than this should be moved about first */
+const UNSURE = 15;
+/** Where the green part of the dial ends, as a point on a circle of this radius around the middle */
+const edge = (deg: number, radius: number) => `${(140 + radius * Math.sin((deg * Math.PI) / 180)).toFixed(1)} ${(140 - radius * Math.cos((deg * Math.PI) / 180)).toFixed(1)}`;
 
 const wrap180 = (deg: number) => ((deg % 360) + 540) % 360 - 180;
 
@@ -38,15 +41,19 @@ function turnText(clockwise: number) {
 interface QiblaScreenProps {
   settings: AppSettings;
   onOpenLocationModal: () => void;
+  onOpenHadith: (view: HadithView) => void;
 }
 
-export function QiblaScreen({ settings, onOpenLocationModal }: QiblaScreenProps) {
+export function QiblaScreen({ settings, onOpenLocationModal, onOpenHadith }: QiblaScreenProps) {
   const targetBearing = getQiblaBearing(settings.location);
   const distanceKm = getDistanceToMakkahKm(settings.location);
 
   // Readable heading for text and alignment, refreshed a few times a second.
   const [heading, setHeading] = useState<number>(0);
-  const [aligned, setAligned] = useState(false);
+  const [facing, setFacing] = useState<Facing | null>(null);
+  const aligned = facing === 'exact';
+  /** How far the compass may be wrong, in degrees; null = the phone does not say */
+  const [error, setError] = useState<number | null>(null);
   const [sensorSource, setSensorSource] = useState<'native' | 'web' | 'needs-permission' | 'waiting'>('waiting');
   // Sensor target and the value currently drawn. The dial is animated every frame through refs,
   // not React state, so it glides instead of jumping with each sensor reading.
@@ -59,12 +66,16 @@ export function QiblaScreen({ settings, onOpenLocationModal }: QiblaScreenProps)
     sourceRef.current = source;
     setSensorSource(source);
   };
-  const alignedRef = useRef(false);
+  const facingRef = useRef<Facing | null>(null);
+  const isNear = distanceKm < NEAR_KM;
+  const nearRef = useRef(isNear);
+  useEffect(() => {
+    nearRef.current = isNear;
+  }, [isNear]);
   const bearingRef = useRef(targetBearing);
   useEffect(() => {
     bearingRef.current = targetBearing;
   }, [targetBearing]);
-  const iosHandlerRef = useRef<((event: DeviceOrientationEvent) => void) | null>(null);
 
   // Phone compasses point to MAGNETIC north, but the Qibla bearing is from TRUE north.
   // Adding the local declination (World Magnetic Model) puts both on the same reference.
@@ -74,7 +85,8 @@ export function QiblaScreen({ settings, onOpenLocationModal }: QiblaScreenProps)
     declinationRef.current = declination;
   }, [declination]);
 
-  const applyHeading = (magneticDeg: number, source: 'native' | 'web') => {
+  const applyHeading = (magneticDeg: number, off: number | null, source: 'native' | 'web') => {
+    setError(off === null ? null : Math.round(off));
     const trueDeg = magneticDeg + declinationRef.current;
     targetRef.current = ((trueDeg % 360) + 360) % 360;
     if (sourceRef.current !== source) setSource(source);
@@ -106,11 +118,11 @@ export function QiblaScreen({ settings, onOpenLocationModal }: QiblaScreenProps)
           const normalized = ((shown % 360) + 360) % 360;
           setHeading(normalized);
           const off = Math.abs(wrap180(bearingRef.current - normalized));
-          const next = alignedRef.current ? off <= ALIGN_EXIT : off <= ALIGN_ENTER;
-          if (next !== alignedRef.current) {
-            alignedRef.current = next;
-            setAligned(next);
-            if (next) feedback('qibla');
+          const next = facingAt(off, facingRef.current, nearRef.current);
+          if (next !== facingRef.current) {
+            facingRef.current = next;
+            setFacing(next);
+            if (next === 'exact') feedback('qibla');
           }
         }
       }
@@ -129,84 +141,43 @@ export function QiblaScreen({ settings, onOpenLocationModal }: QiblaScreenProps)
     };
   }, []);
 
+  const [asked, setAsked] = useState(0);
   useEffect(() => {
-    // 1. Native Android hardware compass bridge (MainActivity SensorManager)
+    const native = window as Window & { __NOOR_NATIVE_COMPASS__?: boolean };
+    // The Android app: its own sensors (MainActivity)
     const onNativeCompass = (e: Event) => {
-      const detail = (e as CustomEvent<{ heading?: number }>).detail;
+      const detail = (e as CustomEvent<{ heading?: number; error?: number }>).detail;
       if (typeof detail?.heading === 'number' && !Number.isNaN(detail.heading)) {
-        applyHeading(detail.heading, 'native');
+        applyHeading(detail.heading, typeof detail.error === 'number' && detail.error >= 0 ? detail.error : null, 'native');
       }
+    };
+    // A browser
+    const onOrientation = (event: Event) => {
+      if (native.__NOOR_NATIVE_COMPASS__) return;
+      const reading = readingOf(event as DeviceOrientationEvent, window.screen.orientation?.angle ?? (window as Window & { orientation?: number }).orientation ?? 0);
+      if (reading) applyHeading(reading.heading, reading.error, 'web');
     };
     window.addEventListener('noor-compass', onNativeCompass);
-
-    // If native bridge already fired before mounting, mark active immediately
-    if ((window as Window & { __NOOR_NATIVE_COMPASS__?: boolean }).__NOOR_NATIVE_COMPASS__) {
-      setSource('native');
+    // An iPhone asks first, after a tap
+    const mustAsk = typeof (window.DeviceOrientationEvent as unknown as { requestPermission?: unknown } | undefined)?.requestPermission === 'function';
+    const isNative = !!native.__NOOR_NATIVE_COMPASS__;
+    if (!isNative && mustAsk && !asked) setSource('needs-permission');
+    else {
+      window.addEventListener('deviceorientationabsolute', onOrientation, true);
+      window.addEventListener('deviceorientation', onOrientation, true);
     }
-
-    // 2. Fallback to browser absolute/standard DeviceOrientation events
-    const onDeviceOrientation = (event: DeviceOrientationEvent) => {
-      if ((window as Window & { __NOOR_NATIVE_COMPASS__?: boolean }).__NOOR_NATIVE_COMPASS__) return;
-      const webkitHeading = (event as DeviceOrientationEvent & { webkitCompassHeading?: number }).webkitCompassHeading;
-      if (typeof webkitHeading === 'number' && !Number.isNaN(webkitHeading)) {
-        applyHeading(webkitHeading, 'web');
-      } else if (typeof event.alpha === 'number' && !Number.isNaN(event.alpha)) {
-        applyHeading((360 - event.alpha) % 360, 'web');
-      }
-    };
-
-    const devOri = typeof DeviceOrientationEvent !== 'undefined'
-      ? (DeviceOrientationEvent as unknown as { requestPermission?: () => Promise<'granted' | 'denied'> })
-      : null;
-
-    if (
-      typeof devOri?.requestPermission === 'function' &&
-      !(window as Window & { __NOOR_NATIVE_COMPASS__?: boolean }).__NOOR_NATIVE_COMPASS__
-    ) {
-      setSource('needs-permission');
-    } else if (typeof window !== 'undefined' && 'DeviceOrientationEvent' in window) {
-      window.addEventListener('deviceorientationabsolute' as keyof WindowEventMap, onDeviceOrientation as EventListener, true);
-      window.addEventListener('deviceorientation', onDeviceOrientation, true);
-    }
-
     return () => {
-      if (iosHandlerRef.current) {
-        window.removeEventListener('deviceorientation', iosHandlerRef.current, true);
-        iosHandlerRef.current = null;
-      }
       window.removeEventListener('noor-compass', onNativeCompass);
-      window.removeEventListener('deviceorientationabsolute' as keyof WindowEventMap, onDeviceOrientation as EventListener, true);
-      window.removeEventListener('deviceorientation', onDeviceOrientation, true);
+      window.removeEventListener('deviceorientationabsolute', onOrientation, true);
+      window.removeEventListener('deviceorientation', onOrientation, true);
     };
-  }, []);
+  }, [asked]);
 
   const requestIosPermission = async () => {
-    const devOri = DeviceOrientationEvent as unknown as {
-      requestPermission?: () => Promise<'granted' | 'denied'>;
-    };
-    if (typeof devOri?.requestPermission !== 'function') return;
-    try {
-      const res = await devOri.requestPermission();
-      if (res === 'granted') {
-        const handler = (event: DeviceOrientationEvent) => {
-          const webkitHeading = (event as DeviceOrientationEvent & { webkitCompassHeading?: number }).webkitCompassHeading;
-          if (typeof webkitHeading === 'number') {
-            applyHeading(webkitHeading, 'web');
-          } else if (typeof event.alpha === 'number') {
-            applyHeading((360 - event.alpha) % 360, 'web');
-          }
-        };
-        if (iosHandlerRef.current) {
-          window.removeEventListener('deviceorientation', iosHandlerRef.current, true);
-        }
-        iosHandlerRef.current = handler;
-        window.addEventListener('deviceorientation', handler, true);
-        // Shown as live only once a reading arrives: laptops allow this without having a compass
-        setSource('waiting');
-      }
-    } catch {
-      setSource('waiting');
-    }
+    const devOri = DeviceOrientationEvent as unknown as { requestPermission: () => Promise<'granted' | 'denied'> };
+    // Shown as live only once a reading arrives: laptops allow this without having a compass
+    if ((await devOri.requestPermission().catch(() => 'denied')) === 'granted') setAsked(n => n + 1);
+    setSource('waiting');
   };
 
   const diff = wrap180(targetBearing - heading);
@@ -240,19 +211,27 @@ export function QiblaScreen({ settings, onOpenLocationModal }: QiblaScreenProps)
     return arr;
   }, []);
 
-  const statusText =
-    sensorSource === 'needs-permission'
-      ? ''
-      : sensorSource === 'waiting'
-        ? (waited ? t('No compass on this device') : t('Starting compass…'))
-        : aligned
-          ? t('Aligned with the Qibla')
-          : diff > 0
-            ? t('Turn {deg}° right', { deg: Math.abs(Math.round(diff)) })
-            : t('Turn {deg}° left', { deg: Math.abs(Math.round(diff)) });
+  const state = live ? facing : null;
+  const turn = Math.abs(Math.round(diff));
+  const turnNow = diff > 0 ? t('Turn {deg}° right', { deg: turn }) : t('Turn {deg}° left', { deg: turn });
+  const title =
+    state === 'exact' ? t('You are facing the Kaaba')
+      : state === 'within' ? t('You are facing the Qibla')
+        : state === 'away' ? t('Not facing the Qibla')
+          : sensorSource === 'waiting' && !waited ? t('Starting compass…') : t('No compass on this device');
+  const advice =
+    state === 'exact' ? t('Stay like this')
+      : state === 'within' ? t('{turn} to face the Kaaba exactly', { turn: turnNow })
+        : state === 'away' ? turnNow
+          : waited ? t('Use north or the sun instead') : '';
+  const isUnsure = live && error !== null && error > UNSURE;
 
   return (
-    <div className="stack-lg">
+    <div className="stack-lg qibla">
+      {/* The whole page says it: green towards the Qibla, red away from it */}
+      <div className="qibla-sky" data-facing={state ?? 'none'} aria-hidden="true">
+        {(['exact', 'within', 'away'] as const).map(kind => <div key={kind} className={`is-${kind}`}><i /><i /><i /></div>)}
+      </div>
       <PageTitle
         title={t('Qibla Compass')}
         sub={
@@ -264,22 +243,13 @@ export function QiblaScreen({ settings, onOpenLocationModal }: QiblaScreenProps)
 
       <div className="qibla-layout">
         <section className="card qibla-dial-card" aria-label={t('Compass')}>
-          {sensorSource !== 'needs-permission' && <div
-            className="pill"
-            role="status"
-            style={{
-              padding: '9px 18px',
-              fontSize: 'calc(13px * var(--type))',
-              fontWeight: 700,
-              transition: 'background 0.2s ease, color 0.2s ease',
-              background: aligned ? 'var(--primary)' : 'var(--gold-soft)',
-              color: aligned ? 'var(--primary-text)' : 'var(--gold-text)',
-              borderColor: aligned ? 'var(--primary)' : 'transparent'
-            }}
-          >
-            <Navigation size={14} />
-            <span>{statusText}</span>
-          </div>}
+          {sensorSource !== 'needs-permission' && (
+            <div className="qibla-now">
+              <h2 role="status">{title}</h2>
+              {/* Changes many times a second: not read out */}
+              <p className="tabular-nums" aria-hidden={live}>{advice || '\u00A0'}</p>
+            </div>
+          )}
 
           {sensorSource === 'needs-permission' && (
             <button className="btn btn-primary" onClick={requestIosPermission}>
@@ -288,24 +258,9 @@ export function QiblaScreen({ settings, onOpenLocationModal }: QiblaScreenProps)
           )}
 
           {/* Fixed top notch showing where the phone is pointing */}
-          <div
-            aria-hidden="true"
-            style={{
-              borderLeft: '8px solid transparent',
-              borderRight: '8px solid transparent',
-              borderTop: `12px solid ${aligned ? 'var(--primary)' : 'var(--gold)'}`,
-              marginBottom: -8,
-              transition: 'border-top-color 0.2s ease'
-            }}
-          />
-          <div
-            className="qibla-dial"
-            style={{
-              border: `2.5px solid ${aligned ? 'var(--primary)' : 'var(--border)'}`,
-              boxShadow: aligned ? '0 0 0 6px var(--primary-soft), var(--shadow-md)' : 'var(--shadow-md)',
-              transition: 'border-color 0.35s ease, box-shadow 0.45s ease'
-            }}
-          >
+          <div className="qibla-notch" aria-hidden="true" />
+          <div className="qibla-dial">
+          {aligned && <span className="qibla-pulse" aria-hidden="true" />}
           <svg viewBox="0 0 280 280" style={{ width: '100%', height: '100%' }}>
             <circle cx="140" cy="140" r="126" fill="none" stroke="currentColor" strokeOpacity="0.1" strokeWidth="1" />
             <circle cx="140" cy="140" r="96" fill="none" stroke="currentColor" strokeOpacity="0.08" strokeWidth="1" strokeDasharray="3 5" />
@@ -342,18 +297,20 @@ export function QiblaScreen({ settings, onOpenLocationModal }: QiblaScreenProps)
 
             {/* Qibla Pointer Needle + Kaaba Badge */}
             <g ref={needleRef} transform={`rotate(${targetBearing}, 140, 140)`}>
+              {/* Everything that still counts as the Qibla */}
+              {!isNear && <path className="qibla-range" d={`M140 140L${edge(-45, 126)}A126 126 0 0 1 ${edge(45, 126)}Z`} />}
               <line
                 x1="140"
                 y1="140"
                 x2="140"
                 y2="58"
-                stroke={aligned ? 'var(--primary)' : 'var(--gold)'}
+                stroke="var(--qibla-mark)"
                 strokeWidth="4.5"
                 strokeLinecap="round"
               />
               <polygon
                 points="140,34 130,58 150,58"
-                fill={aligned ? 'var(--primary)' : 'var(--gold)'}
+                fill="var(--qibla-mark)"
               />
               {/* Kaaba icon */}
               <rect x="129" y="64" width="22" height="22" rx="3.5" fill="#171C30" stroke="#E8C97F" strokeWidth="1.8" />
@@ -361,13 +318,14 @@ export function QiblaScreen({ settings, onOpenLocationModal }: QiblaScreenProps)
             </g>
 
             {/* Center Pivot */}
-            <circle cx="140" cy="140" r="9" fill="var(--surface)" stroke={aligned ? 'var(--primary)' : 'var(--gold)'} strokeWidth="3.2" />
+            <circle cx="140" cy="140" r="9" fill="var(--surface)" stroke="var(--qibla-mark)" strokeWidth="3.2" />
           </svg>
           </div>
 
+          {isUnsure && <p className="qibla-unsure">{t('The compass may be wrong by {deg}° now. Move the phone in a figure-8, away from metal and magnets.', { deg: error ?? 0 })}</p>}
           <p className="text-xs muted" style={{ margin: 0, textAlign: 'center', lineHeight: 1.6 }}>
             {live
-              ? <>{t('Hold the phone flat. Move it in a figure-8 if the compass feels off.')}<br />{declination >= 0 ? t('True north, corrected for {deg}° magnetic declination E.', { deg: digits(Math.abs(declination).toFixed(1)) }) : t('True north, corrected for {deg}° magnetic declination W.', { deg: digits(Math.abs(declination).toFixed(1)) })}</>
+              ? <>{!isUnsure && (error !== null ? t('Hold the phone flat. The compass is right to about {deg}°.', { deg: Math.max(1, error) }) : t('Hold the phone flat. Move it in a figure-8 if the compass feels off.'))}<br />{declination >= 0 ? t('True north, corrected for {deg}° magnetic declination E.', { deg: digits(Math.abs(declination).toFixed(1)) }) : t('True north, corrected for {deg}° magnetic declination W.', { deg: digits(Math.abs(declination).toFixed(1)) })}</>
               : t('North is at the top. The Kaaba marks the Qibla.')}
             {sun.altitude > 0 && ' ' + t('The orange dot is the sun now.')}
           </p>
@@ -431,11 +389,30 @@ export function QiblaScreen({ settings, onOpenLocationModal }: QiblaScreenProps)
               </div>
             </div>
           </section>
+      <section className="card qibla-rule" aria-labelledby="qibla-rule">
+        <h2 id="qibla-rule">{t('How exact must it be?')}</h2>
+        {isNear ? (
+          <p>{t('You are near the Kaaba. Here the Kaaba itself is to be faced: follow the rows of the mosque.')}</p>
+        ) : (
+          <>
+            <p>{t('Far from Makkah, the direction of the Kaaba is enough. Scholars measure it as less than 45° to either side: the green part of the dial. Facing the Kaaba exactly is better, and some scholars allow less than 45°, so turn until the needle points straight up when you can.')}</p>
+            <blockquote>
+              {isBangla() ? '“পূর্ব ও পশ্চিমের মধ্যবর্তী দিকে কিবলা অবস্থিত।”' : '“What is between the east and the west is Qiblah”'}
+              <button type="button" className="today-link" onClick={() => onOpenHadith({ book: 'tirmidhi', chapter: 2, target: '342' })}>{reference("Jami' at-Tirmidhi 342")} <ChevronRight size={16} aria-hidden="true" /></button>
+            </blockquote>
+            <p>{t('This was said in Madinah, where Makkah is to the south. In a mosque, follow its mihrab.')}</p>
+            <p className="qibla-sources">
+              {t('The 45° is explained by:')}{' '}
+              <a href="https://www.dar-alifta.org/en/fatwa/details/6453" target="_blank" rel="noopener noreferrer">{t('Dar al-Ifta, Egypt (6453)')} <ExternalLink size={13} aria-hidden="true" /></a>{' '}
+              <a href="https://islamqa.info/en/answers/101449" target="_blank" rel="noopener noreferrer">{t('IslamQA (101449)')} <ExternalLink size={13} aria-hidden="true" /></a>
+            </p>
+          </>
+        )}
+      </section>
         </div>
       </div>
 
       <QiblaVerse lang={settings.translationLang} />
-
     </div>
   );
 }

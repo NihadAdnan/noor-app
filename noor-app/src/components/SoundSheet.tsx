@@ -1,12 +1,15 @@
+import { flushSync } from 'react-dom';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, ChevronLeft, ChevronRight, Copy, Square, Volume2, X } from 'lucide-react';
-import { signsIn, type Script } from '../data/soundSigns';
+import { ChevronDown, Copy, X } from 'lucide-react';
+import { allSigns, signsIn, type Script } from '../data/soundSigns';
 import { HIFZ_RECITER, RATE, rateNow, setSpeed, useHifz, wordAudioUrl, wordMeanings, type Speed } from '../lib/hifz';
 import { digits, isBangla, reference, surahName, t, tr } from '../lib/i18n';
 import { getAyahAudioUrl } from '../lib/quranApi';
 import { LETTERS, spell, spellAlone, spellAyah } from '../lib/transliterate';
 import { playVoice, prepare, setVoiceRate, stopVoice } from '../lib/voice';
 import type { SurahSummary } from '../types';
+import { useAwake } from '../lib/useAwake';
+import { AutoFoot } from './AutoFoot';
 import { useAyahs, wordAt } from './hifz/ayahs';
 import { WordSheet } from './hifz/WordSheet';
 import { Empty, Skeleton } from './ui';
@@ -42,7 +45,13 @@ function savedScript(): Script {
 const withArabic = (text: string) =>
   text.replace(/ (?=[\u0621-\u064A])/g, '\u00A0').split(/([\u0621-\u064A])/).map((part, i) => (i % 2 ? <bdi key={i} lang="ar">{part}</bdi> : part));
 
-/** An ayah in Bangla or English letters, under the Arabic. Its words light up while they are recited, and each can be heard by itself. */
+/** Between two ayahs */
+const BREATH_MS = 700;
+
+/**
+ * An ayah in Bangla or English letters, under the Arabic. It begins by itself: the words light up while they are recited, and
+ * then comes the next ayah. A word that is tapped is heard alone; the recitation waits meanwhile.
+ */
 export function SoundSheet({ surah, ayah, count, arabicSize, onAyah, onToast, onSpeak, onClose }: SoundSheetProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const body = useRef<HTMLDivElement>(null);
@@ -51,7 +60,8 @@ export function SoundSheet({ surah, ayah, count, arabicSize, onAyah, onToast, on
   const spelled = useMemo(() => (verse ? spell(verse.arabic) : []), [verse]);
   const [script, setScript] = useState(savedScript);
   const { speed } = useHifz();
-  const [playing, setPlaying] = useState(false);
+  const [playing, setPlaying] = useState(true);
+  const [progress, setProgress] = useState(0);
   /** The word that is heard now */
   const [lit, setLit] = useState(-1);
   /** The word that was tapped */
@@ -90,30 +100,59 @@ export function SoundSheet({ surah, ayah, count, arabicSize, onAyah, onToast, on
     setPlaying(false);
     setLit(-1);
   };
+  useAwake(playing);
   const fail = () => onToast(t('The recitation could not be loaded. Check your internet connection.'));
   const goTo = (next: number) => {
-    quiet();
     setChosen(null);
+    setProgress(0);
     onAyah(next);
   };
 
-  const recite = async () => {
-    if (playing) return quiet();
-    if (!verse) return;
-    onSpeak();
-    setChosen(null);
-    setPlaying(true);
+  // One ayah after the other, for as long as it is on
+  const calls = useRef({ onSpeak, fail, goTo, onToast });
+  useEffect(() => {
+    calls.current = { onSpeak, fail, goTo, onToast };
+  });
+  useEffect(() => {
+    if (!playing || !verse) return;
+    let active = true;
+    let timer = 0;
     const { times } = verse;
-    const how = await playVoice(url, { rate: rateNow(), onTime: ms => setLit(times.length ? wordAt(times, ms) : -1) });
-    if (how === 'stopped') return;
-    setPlaying(false);
-    setLit(-1);
-    if (how === 'failed') fail();
-  };
+    calls.current.onSpeak();
+    void playVoice(url, {
+      rate: rateNow(),
+      onTime: (ms, length) => {
+        if (!active) return;
+        setLit(times.length ? wordAt(times, ms) : -1);
+        if (length > 0) setProgress(ms / length);
+      }
+    }).then(how => {
+      if (!active || how === 'stopped') return;
+      setLit(-1);
+      if (how === 'failed') {
+        setPlaying(false);
+        calls.current.fail();
+      } else if (ayah < count) {
+        prepare(getAyahAudioUrl(surah.number, ayah + 1, HIFZ_RECITER));
+        timer = window.setTimeout(() => calls.current.goTo(ayah + 1), BREATH_MS);
+      } else {
+        setPlaying(false);
+        setProgress(1);
+        calls.current.onToast(t('That was the last ayah of this surah.'));
+      }
+    });
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+      setLit(-1);
+      stopVoice();
+    };
+  }, [playing, verse, url, ayah, count, surah.number]);
 
   const hearWord = async (at: number) => {
     onSpeak();
-    setPlaying(false);
+    // Flushed first, so that the recitation is over before the word begins
+    flushSync(() => setPlaying(false));
     setChosen(at);
     setLit(at);
     const how = await playVoice(wordAudioUrl(surah.number, ayah, at + 1), { rate: rateNow() });
@@ -162,7 +201,6 @@ export function SoundSheet({ surah, ayah, count, arabicSize, onAyah, onToast, on
     </button>
   );
   const lang = script === 'bn' ? 'bn' : 'ar-Latn';
-  const signs = signsIn(spelled, script);
   const alone = verse && chosen !== null ? spellAlone(verse.words, chosen) : null;
 
   return (
@@ -201,7 +239,7 @@ export function SoundSheet({ surah, ayah, count, arabicSize, onAyah, onToast, on
           ) : (
             <>
               <div className="tafsir-line">
-                <p className="snd-hint">{t('Tap a word to hear it.')}</p>
+                <p className="snd-hint">{t('Tap a word to hear it and to see its signs.')}</p>
                 <label>
                   <select value={speed} aria-label={t('Speed of the recitation')} onChange={e => chooseSpeed(e.target.value as Speed)}>
                     <option value="slow">{t('Slow')}</option>
@@ -223,12 +261,12 @@ export function SoundSheet({ surah, ayah, count, arabicSize, onAyah, onToast, on
                 </p>
               </section>
 
-              {signs.length > 0 && (
-                <section className="snd-part snd-signs">
-                  <h3>{t('Why are there signs?')}</h3>
+              <details className="snd-key">
+                <summary>{t('Guide to the signs and letters')} <ChevronDown size={18} aria-hidden="true" /></summary>
+                <div className="snd-signs">
                   <p>{t('Arabic has sounds that Bangla and English letters do not have. A sign shows the right one, because another sound can be another word: {summer} means summer, but {sword} means sword.', script === 'bn' ? { summer: 'স\u09BCাইফ', sword: 'সাইফ' } : { summer: 'ṣayf', sword: 'sayf' })}</p>
                   <ul>
-                    {signs.map(s => (
+                    {allSigns(script).map(s => (
                       <li key={s.sign}>
                         <strong lang={lang}>{s.sign}</strong>
                         <span className="snd-ar" lang="ar">{s.ar}</span>
@@ -236,11 +274,8 @@ export function SoundSheet({ surah, ayah, count, arabicSize, onAyah, onToast, on
                       </li>
                     ))}
                   </ul>
-                </section>
-              )}
-
-              <details className="snd-key">
-                <summary>{t('All the letters')} <ChevronDown size={18} aria-hidden="true" /></summary>
+                </div>
+                <h3>{t('All the letters')}</h3>
                 <div className="snd-letters">
                   {LETTERS.map(l => (
                     <div key={l.ar}><span lang="ar">{l.ar}</span><span lang={lang}>{l[script]}</span></div>
@@ -270,23 +305,27 @@ export function SoundSheet({ surah, ayah, count, arabicSize, onAyah, onToast, on
             <div role="status">
               <p><span lang="ar" dir="rtl">{verse.words[chosen]}</span> • <span lang={lang}>{alone[script]}</span></p>
               <p>{(meanings?.key === key && meanings.list.length === verse.words.length && meanings.list[chosen]) || t('This word by itself')}</p>
+              {signsIn([spelled[chosen]], script).map(s => (
+                <p key={s.sign} className="snd-why"><strong lang={lang}>{s.sign}</strong> {withArabic(t(s.why))}</p>
+              ))}
             </div>
             <button type="button" className="btn btn-soft" onClick={() => { quiet(); setLearning(true); }}>{t('Letters')}</button>
           </div>
         )}
 
-        <footer className="tafsir-foot">
-          <button type="button" className="tafsir-step" disabled={ayah <= 1} onClick={() => goTo(ayah - 1)}>
-            <ChevronLeft size={18} /> {t('Previous')}
-          </button>
-          <button type="button" className="btn btn-primary" disabled={!verse} onClick={() => void recite()}>
-            {playing ? <Square size={15} fill="currentColor" /> : <Volume2 size={17} />}
-            {playing ? t('Stop') : t('Listen')}
-          </button>
-          <button type="button" className="tafsir-step" disabled={ayah >= count} onClick={() => goTo(ayah + 1)}>
-            {t('Next')} <ChevronRight size={18} />
-          </button>
-        </footer>
+        <AutoFoot
+          isOn={playing}
+          progress={progress}
+          status={t('Ayah {ayah} of {count}', { ayah, count })}
+          disabled={!verse}
+          onToggle={() => {
+            setChosen(null);
+            if (playing) quiet();
+            else setPlaying(true);
+          }}
+          onBefore={ayah > 1 ? () => goTo(ayah - 1) : undefined}
+          onAfter={ayah < count ? () => goTo(ayah + 1) : undefined}
+        />
       </div>
 
       {learning && verse && chosen !== null && (

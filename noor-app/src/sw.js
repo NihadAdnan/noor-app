@@ -54,7 +54,7 @@ self.addEventListener('fetch', event => {
     return;
   }
   const file = url.href.slice(self.registration.scope.length);
-  const isData = /^(quran|search)\//.test(file);
+  const isData = /^(quran|search|mosques)\//.test(file);
   if (!isData && !file.startsWith('assets/') && !FILES.includes(file)) return;
   event.respondWith(
     (async () => {

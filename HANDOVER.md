@@ -1,11 +1,13 @@
 # Handover
 
-Last updated: 30 December 2026, at version 2.8.
+Last updated: 2 January 2027, at version 2.9.
 
 ## Continue from here
 
-- 2.8 is finished, tested on the laptop, pushed and published. No work is half done.
-- **Open question to the owner:** update the web version for iPhones from 2.6 to 2.8? Asked, not answered yet. Do it only after a yes
+- 2.9 is finished, tested in the browser on the laptop, pushed and published. No work is half done.
+- **The Android code of 2.9 was compiled but never ran on a phone or emulator.** Try: leaving the app and coming back from the recent apps (no blank
+  page), the compass, and how fast the location comes.
+- **Open question to the owner:** update the web version for iPhones from 2.6 to 2.9? Asked, not answered yet. Do it only after a yes
   (steps under "The web version").
 - **Waiting for the owner:** the test on a real phone, and a hafiz or qari who reads the transliteration.
 - The APK size was discussed: 14.6 MB "is fine for now". If it must be smaller: the engine of the recitation checker (4.5 MB,
@@ -15,11 +17,11 @@ Last updated: 30 December 2026, at version 2.8.
 
 ## Where things stand
 
-- **Version 2.8 (Android version code 21) is on `main` and published as the pre-release `v2.8-test`** (APK 14.6 MB):
-  https://github.com/NihadAdnan/noor-app/releases/tag/v2.8-test
+- **Version 2.9 (Android version code 22) is on `main` and published as the pre-release `v2.9-test`**:
+  https://github.com/NihadAdnan/noor-app/releases/tag/v2.9-test
   The web version for iPhones is still 2.6.
   The APK was built on a computer without Noor's signing key, so it is a separate app, "Noor Test" (`com.noor.companion.test`), made with
-  `./gradlew clean assembleDebug -PsideBySide`. The last APK that updates the real app is 2.4. The test APKs 2.6, 2.7 and 2.8 have the same key
+  `./gradlew clean assembleDebug -PsideBySide`. The last APK that updates the real app is 2.4. The test APKs 2.6 to 2.9 have the same key
   (SHA-256 `e4b95533…92b57539`), so they update each other. An APK built on another computer does not update them.
 - **2.0:** midnight blue and gold design on every page.
 - **2.1:** tafsir (Bangla and English, short or detailed, with Listen), hadiths and tafsir moved out of the app to
@@ -65,14 +67,28 @@ Last updated: 30 December 2026, at version 2.8.
     not checked", and new shop accounts are closed. Invented star ratings and "sold" numbers are gone.
   - **Transliteration:** a button beside Tafsir under every ayah. See "The Quran in Bangla and English letters" below.
 - **2.8:** Transliteration shows one script with a switch, and the reason of every sign. In English the tafsir button is "Explanation".
+- **2.9:** twelve wishes of the owner.
+  - **Language page** made new. **Today:** countdown with seconds, the prayers on the curve of the sun, a sky in the colours of the hour in
+    place of the mosque picture, and the tasbih as a small button in the first line.
+  - **Location and mosques:** the last exact position (up to 12 hours old) is used at once and replaced by the new one; 12,114 mosques of Bangladesh
+    are in the app (`public/mosques/`). On the laptop the mosques stand there less than a second after opening.
+  - **No pagination:** `Pager` is gone; `FastScroll` is the handle at the side.
+  - **Quran, ayah by ayah by itself:** Listen, Transliteration and Explanation go on to the next ayah (`AutoFoot.tsx`, `useReadingPace.ts`). The
+    explanation recites the ayah and then moves the text at a reading pace; a touch holds it. The phone voice (`speech.ts`) is gone.
+    The reasons of the signs are shown for a tapped word, and all together in one guide.
+  - **Hadith by topic** (`hadithTopics.ts`): 10 groups. The chapters are the collectors' own; only the grouping is Noor's.
+  - **Qibla** (`compass.ts`): "facing the Kaaba" within 3°, still valid within 45° to each side. Sources: Tirmidhi 342 and Ibn Majah 1011
+    ("What is between the east and the west is Qiblah"), Dar al-Ifta al-Misriyyah 6453, IslamQA 101449. Scholars differ on the exact number, and the page says
+    to turn as exactly as one can. Within 20 km of the Kaaba the 45° rule is not used.
+  - **Blank page after the recent apps:** `MainActivity.java` asks the web view to draw again, and makes it new if Android ended its process.
 - The live store, https://noor-store.onrender.com, deploys by itself when a push to `main` changes `store/**`.
 
 ## Next
 
 1. More words that mean the same can be added to `SAME` in `noor-app/src/lib/searchText.ts` (now নামাজ, নামায, সালাত, and রোজা, রোযা,
    সিয়াম, সাওম, and রমজান, রমযান, with their spellings, as the owner asked). Ask before adding others.
-2. **Waiting for the owner's phone test of 2.1 to 2.8:** first reminders after a restart, the controls on the lock screen, the location, the mosques and the recitation checker with a real voice.
-   Also Listen in Bangla (the phone needs a Bangla voice), offline books, widgets and the
+2. **Waiting for the owner's phone test of 2.1 to 2.9:** first reminders after a restart, the controls on the lock screen, the location, the mosques and the recitation checker with a real voice.
+   Also offline books, widgets and the
    compass. None of this was tested on a real phone.
 3. An idea the owner accepted for later: login only to back up the Memorize progress.
 4. When a library version 2 is made, `scripts/build-hadith.mjs` puts the hadith corrections into it. Then `public/search/` is not needed.
@@ -119,7 +135,7 @@ no complete Bangla one with a free licence was found, and the English ones found
 - Checked on all 6,236 ayahs: 471,080 sounds against quranic-phonemizer, 311,878 consonants and long vowels against quran-transcript (both MIT),
   and both spellings read back to the same sounds. The differences left are listed with their reason in `check-sounds.mjs`.
 - The sheet shows the Arabic and **one** script: the app's language, or the one chosen on its switch (kept until the app's language changes).
-  Under the text is the reason of every sign used in that ayah (`src/data/soundSigns.ts`), as the owner asked. A new sign needs its reason there.
+  The reasons of the signs (`src/data/soundSigns.ts`) are shown for the word that is tapped, and all in one guide, not under every ayah. A new sign needs its reason there.
 - The two buttons are both in the language of the app: "Explanation" and "Transliteration", in Bangla তাফসির and উচ্চারণ.
 - Bangla here is set in Noto Sans Bengali. **Anek Bangla draws ু and ূ under the wrong letter after a letter with a dot** (ক়ূ, হ়ূ).
 - Sound: the ayah by Mishary Rashid Alafasy (everyayah.com) with the word times of the Memorize pages, single words from quran.com. In about 130 of
@@ -171,7 +187,7 @@ It is not perfect and does not judge tajweed; the page says so. The vowels could
 
 - Get permission from the tafsir publishers, and check the terms of the Quran text and translations.
 - Someone knowledgeable should check the Bangla Al-Mukhtasar (about 1,500 broken letters were repaired by
-  `scripts/build-tafsir.mjs`), how Listen reads short forms such as রাঃ, and the religious wording written in Bangla.
+  `scripts/build-tafsir.mjs`), and the religious wording written in Bangla.
 - A tajweed teacher should check the mouth drawings (`src/lib/mouth.ts`) and the rules (`src/lib/pronounce.ts`).
 - Check the terms of the recitations (everyayah.com) and of quran.com's word recordings and meanings. Its API v4 is marked as
   deprecated; the app only shows the meaning of a word when the answer comes, and works without it.
@@ -207,9 +223,9 @@ It is not perfect and does not judge tajweed; the page says so. The vowels could
 6. Create `noor-app/android/local.properties` with `sdk.dir=` and the path of the Android SDK.
 7. Run `npm run dev` in both folders: app at http://localhost:5173, store at http://localhost:3000.
 
-The computer used for 2.6 to 2.8 has no signing key, no Cloudflare login and no `library/v1`. Its Node, JDK and Android SDK are in the
-folder `android-build` of the Windows user, with `build-apk.sh` (runs Gradle with the right JDK) and `phone-preview/server.mjs` (shows
-the running app in a phone frame at http://localhost:5180). They are not in git; the browser's own phone view does the same.
+The computer used for 2.6 to 2.9 has no signing key, no Cloudflare login and no `library/v1`. Its Node, JDK and Android SDK are in the
+folder `android-build` of the Windows user, with `build-apk.sh` (runs Gradle with the right JDK). It is not in git. `npx cap sync` needs the Node 24
+in that folder (the computer's own Node is 22). If the folder is gone, download those tools again.
 
 Only on the first computer: the design skills for Claude (Anthropic's frontend-design, Vercel's web-design-guidelines, Impeccable),
 the Cloudflare login, the local test database of the store, and the browser test scripts. None of them is needed to continue.
@@ -223,7 +239,7 @@ the Cloudflare login, the local test database of the store, and the browser test
    The library address comes from `.env.production`.
 3. Run the checks under "How to test". Check the version and signature of the APK, and that it contains the new build.
 4. Commit and push to `main`, then:
-   `gh release create v2.9-test Noor-2.9-test.apk --prerelease --target main --title "Noor 2.9 (test build)" --notes-file notes.md`
+   `gh release create v3.0-test Noor-3.0-test.apk --prerelease --target main --title "Noor 3.0 (test build)" --notes-file notes.md`
 
 ### The web version (for iPhones)
 

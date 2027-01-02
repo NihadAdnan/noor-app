@@ -11,12 +11,14 @@ import android.os.Bundle;
 import android.view.Display;
 import android.view.Surface;
 import android.view.View;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebView;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.WebViewListener;
 
 public class MainActivity extends BridgeActivity implements SensorEventListener {
     private SensorManager sensorManager;
@@ -39,6 +41,8 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
     private boolean resumed = false;
     private boolean sensorsOn = false;
     private float smoothedHeading = Float.NaN;
+    private float headingError = -1f;
+    private boolean isUnreliable = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -54,6 +58,15 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
         registerPlugin(NoorLocationPlugin.class);
         // The recitation on the lock screen (see NoorPlaybackPlugin)
         registerPlugin(NoorPlaybackPlugin.class);
+        // Android may end the process that draws the page while Noor is in the background. Its window then stays empty,
+        // so the whole page is made again; it opens where it was left (src/lib/usePlace.ts).
+        bridgeBuilder.addWebViewListener(new WebViewListener() {
+            @Override
+            public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+                if (!isFinishing() && !isDestroyed()) recreate();
+                return true;
+            }
+        });
         super.onCreate(savedInstanceState);
 
         // Keep content clear of status bar, camera cutout, and navigation bar on Android 15/16+
@@ -119,6 +132,35 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
         super.onResume();
         resumed = true;
         updateSensors();
+        drawAgain();
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) drawAgain();
+    }
+
+    /**
+     * Coming back from the list of recent apps, some phones show the window without the page until it is touched: the web
+     * view has not been asked to draw yet. This asks it, at once and again when the window has surely arrived.
+     */
+    private void drawAgain() {
+        final WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+        if (webView == null) return;
+        webView.onResume();
+        webView.resumeTimers();
+        for (long wait : new long[] { 0L, 120L, 450L }) {
+            webView.postDelayed(() -> {
+                webView.requestLayout();
+                webView.postInvalidateOnAnimation();
+                // A change too small to see makes the page itself send a new picture
+                webView.evaluateJavascript(
+                    "(function(s){s.opacity='0.999';requestAnimationFrame(function(){requestAnimationFrame(function(){s.opacity=''})})})(document.documentElement.style)",
+                    null
+                );
+            }, wait);
+        }
     }
 
     @Override
@@ -135,6 +177,8 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
         boolean updated = false;
         if (usingRotationVector && event.sensor.getType() == Sensor.TYPE_ROTATION_VECTOR) {
             SensorManager.getRotationMatrixFromVector(rotationMatrix, event.values);
+            // The phone's own estimate of how far the heading may be wrong, in radians; -1 = not known
+            headingError = event.values.length > 4 && event.values[4] >= 0 ? (float) Math.toDegrees(event.values[4]) : -1f;
             updated = true;
         } else if (event.sensor.getType() == Sensor.TYPE_ACCELEROMETER) {
             System.arraycopy(event.values, 0, gravity, 0, 3);
@@ -166,12 +210,13 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
         }
 
         final float headingToSend = smoothedHeading;
+        final float errorToSend = isUnreliable ? Math.max(headingError, 30f) : headingError;
         final WebView webView = getBridge() != null ? getBridge().getWebView() : null;
         if (webView != null) {
             webView.post(() -> {
                 String js = "window.__NOOR_NATIVE_COMPASS__=true;" +
                     "window.dispatchEvent(new CustomEvent('noor-compass',{detail:{heading:" +
-                    headingToSend + ",native:true}}));";
+                    headingToSend + ",error:" + errorToSend + ",native:true}}));";
                 webView.evaluateJavascript(js, null);
             });
         }
@@ -217,6 +262,8 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
 
     @Override
     public void onAccuracyChanged(Sensor sensor, int accuracy) {
-        // No action required
+        if (sensor != null && sensor.getType() != Sensor.TYPE_ACCELEROMETER) {
+            isUnreliable = accuracy == SensorManager.SENSOR_STATUS_UNRELIABLE;
+        }
     }
 }

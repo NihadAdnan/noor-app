@@ -3,11 +3,9 @@ import { BookMarked, BookmarkCheck, ChevronRight } from 'lucide-react';
 import { digits, reference, surahMeaning, surahName, t } from '../lib/i18n';
 import { surahMeta, SURAHS } from '../lib/quranApi';
 import { findSurahs } from '../lib/quranSearch';
-import { useListPageSize } from '../lib/useListPageSize';
 import type { OpenSurah } from '../lib/usePlace';
 import type { AppSettings, SurahSummary } from '../types';
 import { AyahSearch } from './AyahSearch';
-import { Pager } from './Pager';
 import { SurahReader, type Recitation } from './SurahReader';
 import { Empty, SearchField, PageTitle } from './ui';
 
@@ -65,15 +63,8 @@ export function QuranScreen({
 }: QuranScreenProps) {
   const [subTab, setSubTab] = useState<SurahFilter>('all');
   const [search, setSearch] = useState('');
-  // Until a page is chosen, the list opens where the last read surah is
-  const [page, setPage] = useState<number | null>(null);
-  const pageSize = useListPageSize();
-  const topRef = useRef<HTMLDivElement>(null);
 
-  const openSurah = (number: number, ayah?: number) => {
-    setPage(null);
-    onOpen({ number, ayah });
-  };
+  const openSurah = (number: number, ayah?: number) => onOpen({ number, ayah });
 
   // Opening a surah makes it the place to continue from. The surah that was read last keeps its ayah until the reader scrolls.
   const active = reading ? surahMeta(reading.number) : undefined;
@@ -116,12 +107,6 @@ export function QuranScreen({
   const isInTab = (s: SurahSummary) => subTab === 'all' || (subTab === 'bookmarks' ? bookmarks.includes(s.number) : s.revelationType.toLowerCase() === subTab);
   const filtered = findSurahs(query).filter(isInTab);
 
-  // Search results are shown together; everything else is paged
-  const lastReadAt = lastRead ? filtered.findIndex(s => s.number === lastRead.surahNumber) : 0;
-  const lastPage = Math.max(0, Math.ceil(filtered.length / pageSize) - 1);
-  const current = Math.min(page ?? Math.floor(Math.max(0, lastReadAt) / pageSize), lastPage);
-  const shown = query ? filtered : filtered.slice(current * pageSize, (current + 1) * pageSize);
-
   const savedCount = bookmarks.length + savedAyahs.length;
   const lastAyah = lastRead?.ayah ?? 1;
   const lastReadMeta = lastRead ? SURAHS.find(s => s.number === lastRead.surahNumber) : SURAHS[0];
@@ -157,16 +142,13 @@ export function QuranScreen({
       {/* Search & Filter */}
       <SearchField value={search} onChange={setSearch} placeholder={t('Surah, 2:255 or any words…')} label={t('Search the Quran')} />
 
-      <div className="segmented list-top" ref={topRef}>
+      <div className="segmented">
         {([['all', t('All')], ['meccan', t('Meccan')], ['medinan', t('Medinan')], ['bookmarks', savedCount ? t('Saved {count}', { count: savedCount }) : t('Saved')]] as Array<[SurahFilter, string]>).map(([id, label]) => (
           <button
             key={id}
             className={subTab === id ? 'active' : ''}
             aria-pressed={subTab === id}
-            onClick={() => {
-              setSubTab(id);
-              setPage(0);
-            }}
+            onClick={() => setSubTab(id)}
           >
             {label}
           </button>
@@ -199,13 +181,14 @@ export function QuranScreen({
         )
       ) : (
         <div className="grid-2">
-          {shown.map(s => {
+          {filtered.map(s => {
             const isBm = bookmarks.includes(s.number);
             return (
               <button
                 type="button"
                 key={s.number}
                 id={`surah-${s.number}`}
+                data-jump={`${digits(s.number)}. ${surahName(s)}`}
                 className="card row-between"
                 style={{ padding: '14px 16px', cursor: 'pointer', width: '100%', textAlign: 'left', color: 'var(--text)' }}
                 onClick={() => openSurah(s.number)}
@@ -250,17 +233,6 @@ export function QuranScreen({
 
       {query && <AyahSearch key={query} query={query} isIn={(surah, ayah) => isInTab(surah) || (subTab === 'bookmarks' && savedAyahs.some(s => s.surah === surah.number && s.ayah === ayah))} hasSurahs={filtered.length > 0} lang={settings.translationLang} onOpen={(number, ayah) => onOpen({ number, ayah, peek: true })} onShowAll={subTab === 'all' ? undefined : () => setSubTab('all')} />}
 
-      {!query && (
-        <Pager
-          page={current}
-          pageSize={pageSize}
-          total={filtered.length}
-          label={t('Pages of surahs')}
-          top={topRef}
-          describe={(first, last) => [...new Set([first, last])].map(i => surahName(filtered[i])).join(' – ')}
-          onPage={setPage}
-        />
-      )}
     </div>
   );
 }

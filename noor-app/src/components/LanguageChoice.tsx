@@ -1,13 +1,31 @@
-import { ArrowRight } from 'lucide-react';
+import { useState, type FormEvent } from 'react';
+import { ArrowRight, Check } from 'lucide-react';
 import { SETTINGS_KEY, type AppSettings } from '../types';
 import { setLang, useLang, type Lang } from '../lib/i18n';
-import { KhatamRule } from './Khatam';
-import { NightSky } from './NightSky';
+import { star } from '../lib/khatam';
 
-const LANGUAGES: Array<{ id: Lang; name: string; hint: string }> = [
-  { id: 'bn', name: 'বাংলা', hint: 'পুরো অ্যাপ বাংলায়' },
-  { id: 'en', name: 'English', hint: 'The whole app in English' }
+const LANGUAGES: Array<{ id: Lang; name: string; letter: string }> = [
+  { id: 'bn', name: 'বাংলা', letter: 'অ' },
+  { id: 'en', name: 'English', letter: 'Aa' }
 ];
+
+/* Not in i18n/bn.ts: these change with the mark, before a language is chosen for the app */
+const WORDS: Record<Lang, Record<'name' | 'about' | 'choose' | 'go' | 'later', string>> = {
+  bn: {
+    name: 'নূর',
+    about: 'নামাজ, কুরআন, হাদিস ও দোয়া, এক জায়গায়',
+    choose: 'আপনার ভাষা বেছে নিন',
+    go: 'এগিয়ে যান',
+    later: 'পরে “আরও” পাতা থেকে বদলাতে পারবেন।'
+  },
+  en: {
+    name: 'Noor',
+    about: 'Prayer, Quran, hadith and duas in one place',
+    choose: 'Choose your language',
+    go: 'Continue',
+    later: 'You can change it later under More.'
+  }
+};
 
 /** The verses, hadiths and duas follow the language of the app; it can be changed on their own pages */
 function saveTranslation(lang: Lang) {
@@ -17,44 +35,60 @@ function saveTranslation(lang: Lang) {
   } catch { /* ignore */ }
 }
 
-/** The very first screen. It is in both languages, because nobody has chosen one yet. */
+/** Bangla for a phone that is set to Bangla or stands in Bangladesh */
+function likely(): Lang {
+  if (navigator.languages.some(l => l.toLowerCase().startsWith('bn'))) return 'bn';
+  return ['Asia/Dhaka', 'Asia/Dacca'].includes(Intl.DateTimeFormat().resolvedOptions().timeZone) ? 'bn' : 'en';
+}
+
+/** The very first screen. Everything on it is in the language that is marked, so the choice is seen at once. */
 export function LanguageChoice() {
+  const [lang, pick] = useState(likely);
+  const words = WORDS[lang];
+
+  const start = (event: FormEvent) => {
+    event.preventDefault();
+    saveTranslation(lang);
+    setLang(lang);
+    window.scrollTo({ top: 0 });
+  };
+
   return (
-    <main className="lang-choice">
-      <NightSky />
-      <div className="lang-choice-inner">
-        <img src="./icon.svg" alt="" width="72" height="72" />
-        <p className="lang-salam" lang="ar" dir="rtl">السَّلَامُ عَلَيْكُمْ</p>
-        <KhatamRule />
-        <h1>
-          <span lang="bn">আপনার ভাষা বেছে নিন</span>
-          <span lang="en">Choose your language</span>
-        </h1>
-        <p className="lang-later">
-          <span lang="bn">পরে “আরও” পাতা থেকে বদলাতে পারবেন।</span>
-          <span lang="en">You can change it later under More.</span>
-        </p>
-        <div className="lang-options">
-          {LANGUAGES.map(({ id, name, hint }) => (
-            <button
-              type="button"
-              key={id}
-              lang={id}
-              onClick={() => {
-                saveTranslation(id);
-                setLang(id);
-                window.scrollTo({ top: 0 });
-              }}
-            >
-              <span>
-                <strong>{name}</strong>
-                <small>{hint}</small>
-              </span>
-              <ArrowRight size={20} aria-hidden="true" />
-            </button>
-          ))}
+    <main className="lang-choice" lang={lang}>
+      <div className="lang-brand">
+        <div className="lang-mark" aria-hidden="true">
+          <svg className="lang-star" viewBox="0 0 200 200">
+            <polygon points={star(100, 98)} />
+            <polygon points={star(100, 78)} />
+          </svg>
+          <svg className="lang-star is-back" viewBox="0 0 200 200">
+            <polygon points={star(100, 88)} />
+          </svg>
+          <img src="./icon.svg" alt="" width="84" height="84" />
         </div>
+        <h1>{words.name}</h1>
+        <p>{words.about}</p>
       </div>
+
+      <form className="lang-panel" onSubmit={start}>
+        <fieldset>
+          <legend>{words.choose}</legend>
+          <div className="lang-cards">
+            {LANGUAGES.map(({ id, name, letter }) => (
+              <label key={id} lang={id}>
+                <input type="radio" name="language" value={id} checked={lang === id} onChange={() => pick(id)} />
+                <span className="lang-letter" aria-hidden="true">{letter}</span>
+                <span className="lang-name">{name}</span>
+                <span className="lang-check" aria-hidden="true"><Check size={15} strokeWidth={3} /></span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <button type="submit" className="lang-go">
+          {words.go} <ArrowRight size={20} aria-hidden="true" />
+        </button>
+        <p>{words.later}</p>
+      </form>
     </main>
   );
 }

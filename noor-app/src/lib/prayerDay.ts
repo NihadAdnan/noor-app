@@ -40,14 +40,44 @@ export interface PrayerDay {
 }
 
 const MIN = 60_000;
+
+/** The colours of the sky on Today */
+export type Sky = 'dawn' | 'day' | 'gold' | 'dusk' | 'night';
+export function skyAt(now: number, prayers: PrayerItem[] | null): Sky {
+  if (!prayers) {
+    const hour = new Date(now).getHours();
+    return hour < 5 || hour >= 19 ? 'night' : hour < 7 ? 'dawn' : hour < 16 ? 'day' : hour < 17 ? 'gold' : 'dusk';
+  }
+  const at = (id: PrayerItem['id']) => prayers.find(p => p.id === id)!.time.getTime();
+  if (now < at('fajr') || now >= at('isha')) return 'night';
+  if (now < at('sunrise') + 40 * MIN) return 'dawn';
+  if (now < at('asr')) return 'day';
+  return now < at('maghrib') - 30 * MIN ? 'gold' : 'dusk';
+}
 const DAY = 24 * 60 * MIN;
 
 /** Ticks once a second on its own, so the rest of the app doesn't re-render every second. */
 export function usePrayerDay(settings: AppSettings, prayers: PrayerItem[]): PrayerDay {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    const id = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(id);
+    // Aimed at every full second of the phone's clock. A plain interval drifts, and then skips a second now and then.
+    let id = 0;
+    const wait = () => {
+      id = window.setTimeout(() => {
+        setNow(Date.now());
+        wait();
+      }, 1000 - (Date.now() % 1000) + 5);
+    };
+    // Timers sleep with the screen: the right second is there at once on coming back
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') setNow(Date.now());
+    };
+    wait();
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.clearTimeout(id);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, []);
 
   const { location, calcMethod, madhab } = settings;
