@@ -100,7 +100,6 @@ export const BN = {
   'The Hereafter': 'আখিরাত',
   'Signs of the Last Hour': 'কিয়ামতের আলামত',
   'Judgement, Paradise and Hell': 'বিচার, জান্নাত ও জাহান্নাম',
-  '{m} min': '{m} মিনিট',
   'Sahri until': 'সাহরির শেষ',
   'Iftar at': 'ইফতার',
   'The small line: hold the “a” long, for two counts or more. The signs of ঈ and ঊ are long too.': 'ছোট দাগ: আ-কার দুই মাত্রা বা তার বেশি টেনে পড়ুন। ঈ-কার ও ঊ-কার থাকলেও টানতে হয়।',
@@ -487,8 +486,6 @@ export const BN = {
 
   // Khatam.tsx
   '{h}h {m}m': '{h} ঘ {m} মি',
-  '{s}s': '{s} সে',
-  '{text} left': 'আর {text} বাকি',
   'left': 'বাকি',
 
   // LocationSetup.tsx
@@ -580,7 +577,7 @@ export const BN = {
 
   // MosquesScreen.tsx
   'Go back': 'ফিরে যান',
-  '5 Nearest Mosques': 'সবচেয়ে কাছের ৫টি মসজিদ',
+  '{count} nearest mosques': 'সবচেয়ে কাছের {count}টি মসজিদ',
   'Refresh nearby mosques': 'কাছের মসজিদ আবার খুঁজুন',
   'Walk': 'হেঁটে যান',
   'View all on Google Maps': 'সব Google Maps-এ দেখুন',
@@ -605,18 +602,21 @@ export const BN = {
 
   // NearbyMosques.tsx
   'Nearest mosques': 'সবচেয়ে কাছের মসজিদ',
-  'View top 5': 'সেরা ৫টি দেখুন',
+  'View all {count}': 'সব {count}টি দেখুন',
+  'Again and again': 'বারবার',
+  'More times': 'আরও সময়',
+  'About these times': 'এই সময়গুলো সম্পর্কে',
+  'left, until {time}': 'বাকি, {time} পর্যন্ত',
+  'Look at another hour of the day': 'দিনের অন্য সময় দেখুন',
+  'Open this ayah': 'এই আয়াত খুলুন',
+  'Listen to the ayah': 'আয়াতটি শুনুন',
   'Finding mosques near you…': 'আপনার কাছের মসজিদ খোঁজা হচ্ছে…',
   'Walking directions to {name}': '{name}: হেঁটে যাওয়ার পথ',
 
-  // NowCard.tsx
-  '{name}, until {time}': '{name}, {time} পর্যন্ত',
-  'Optional, ends at {time}': 'নফল, {time} পর্যন্ত',
-  'Ends at {time}': '{time} পর্যন্ত',
+  // DayNiche.tsx
   'Now': 'এখন',
   'No salah now': 'এখন নামাজ নিষিদ্ধ',
   'Next prayer': 'পরের নামাজ',
-  '{name} at {time}': '{name}, {time}',
 
   // Pager.tsx
   'Read the full hadith': 'পুরো হাদিস পড়ুন',
@@ -628,7 +628,6 @@ export const BN = {
   // PrayerDay.tsx
   '{label} reminder': '{label}: রিমাইন্ডার',
   'Today\'s prayer times': 'আজকের নামাজের সময়',
-  'Forbidden times, Tahajjud and how the times are worked out': 'নিষিদ্ধ সময়, তাহাজ্জুদ এবং সময়গুলো কীভাবে হিসাব করা হয়',
   'Forbidden times today': 'আজকের নিষিদ্ধ সময়',
   'Forbidden:': 'নিষিদ্ধ:',
   'no salah from sunrise until about 15 minutes after it, at zawal (midday), and while the sun sets (Sahih Muslim 831). If you are late, today\'s Asr may still be prayed until sunset (Sahih al-Bukhari 579).': 'সূর্যোদয় থেকে প্রায় ১৫ মিনিট পর্যন্ত, দ্বিপ্রহরে (জাওয়াল) এবং সূর্য ডোবার সময় কোনো নামাজ নেই (সহিহ মুসলিম ৮৩১)। দেরি হয়ে গেলে আজকের আসর সূর্যাস্ত পর্যন্ত পড়া যায় (সহিহ বুখারি ৫৭৯)।',

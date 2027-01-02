@@ -68,6 +68,16 @@ public class NoorFeedbackPlugin extends Plugin {
         call.resolve();
     }
 
+    /** The bars of the phone take the colours of the page */
+    @PluginMethod
+    public void setBars(PluginCall call) {
+        boolean isLight = Boolean.TRUE.equals(call.getBoolean("light", false));
+        getBridge().executeOnMainThread(() -> {
+            if (getActivity() instanceof MainActivity) ((MainActivity) getActivity()).paintBars(isLight);
+            call.resolve();
+        });
+    }
+
     private boolean isSilent() {
         AudioManager audio = getContext().getSystemService(AudioManager.class);
         return audio == null || audio.getRingerMode() != AudioManager.RINGER_MODE_NORMAL;

@@ -143,8 +143,17 @@ function partOfDay(hour: number, minute: number, month: number): string {
 }
 
 /** 5:18 AM or ভোর ৫:১৮; bare leaves out the part of the day */
+const clocks = new Map<string, Intl.DateTimeFormat>();
+/** Making one of these takes far longer than using it, and a year of reminders uses thousands */
+export function clockFor(locale: string, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+  const key = `${locale}${JSON.stringify(options)}`;
+  let clock = clocks.get(key);
+  if (!clock) clocks.set(key, clock = new Intl.DateTimeFormat(locale, options));
+  return clock;
+}
+
 export function formatTime(date: Date, timeZone?: string, bare = false): string {
-  const parts = new Intl.DateTimeFormat('en-US', {
+  const parts = clockFor('en-US', {
     month: 'numeric', hour: 'numeric', minute: '2-digit', hourCycle: 'h23', timeZone
   }).formatToParts(date);
   const get = (type: string) => Number(parts.find(p => p.type === type)?.value);

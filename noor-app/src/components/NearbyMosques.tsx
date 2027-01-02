@@ -23,7 +23,7 @@ export function NearbyMosques({ place, isLocating, onFind, onOpenMosques }: Near
         <h2 id="near-title" className="today-title">{t('Nearest mosques')}</h2>
         {mosques.length > 0 && (
           <button type="button" className="today-link" onClick={onOpenMosques}>
-            {t('View top 5')} <ChevronRight size={16} />
+            {t('View all {count}', { count: mosques.length })} <ChevronRight size={16} />
           </button>
         )}
       </div>

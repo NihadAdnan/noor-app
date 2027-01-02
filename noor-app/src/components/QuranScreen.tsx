@@ -6,7 +6,7 @@ import { findSurahs } from '../lib/quranSearch';
 import type { OpenSurah } from '../lib/usePlace';
 import type { AppSettings, SurahSummary } from '../types';
 import { AyahSearch } from './AyahSearch';
-import { SurahReader, type Recitation } from './SurahReader';
+import { SurahReader } from './SurahReader';
 import { Empty, SearchField, PageTitle } from './ui';
 
 type SurahFilter = 'all' | 'meccan' | 'medinan' | 'bookmarks';
@@ -23,11 +23,8 @@ interface QuranScreenProps {
   /** Another surah in place of the open one */
   onReplace: (surah: OpenSurah) => void;
   onBack: () => void;
-  recitation: { surah: number; ayah: number; state: Recitation } | null;
   savedAyahs: SavedAyah[];
   onToggleAyah: (surah: number, ayah: number) => void;
-  onPlayAyah: (surah: number, surahName: string, ayah: number) => void;
-  onQuiet: () => void;
   onOpenHifz: () => void;
   onToast: (msg: string) => void;
   settings: AppSettings;
@@ -36,7 +33,6 @@ interface QuranScreenProps {
   onToggleBookmark: (surahNumber: number) => void;
   onUpdateLastRead: (surahNumber: number, name: string, ayah: number) => void;
   onUpdateSettings: (partial: Partial<AppSettings>) => void;
-  onPlaySurah: (surahNumber: number, surahName: string) => void;
   onChangeReciter: (reciterId: string) => void;
 }
 
@@ -45,11 +41,8 @@ export function QuranScreen({
   onOpen,
   onReplace,
   onBack,
-  recitation,
   savedAyahs,
   onToggleAyah,
-  onPlayAyah,
-  onQuiet,
   onOpenHifz,
   onToast,
   settings,
@@ -58,7 +51,6 @@ export function QuranScreen({
   onToggleBookmark,
   onUpdateLastRead,
   onUpdateSettings,
-  onPlaySurah,
   onChangeReciter
 }: QuranScreenProps) {
   const [subTab, setSubTab] = useState<SurahFilter>('all');
@@ -85,18 +77,13 @@ export function QuranScreen({
         at={reading}
         settings={settings}
         isSaved={bookmarks.includes(active.number)}
-        recitation={recitation?.surah === active.number ? recitation.state : null}
-        playingAyah={recitation?.surah === active.number ? recitation.ayah || null : null}
         savedAyahs={savedAyahs.filter(s => s.surah === active.number).map(s => s.ayah)}
-        onPlayAyah={ayah => onPlayAyah(active.number, active.englishName, ayah)}
         onToggleAyah={ayah => onToggleAyah(active.number, ayah)}
         onToast={onToast}
         onBack={onBack}
         onOpenSurah={number => onReplace({ number })}
         onToggleSaved={() => onToggleBookmark(active.number)}
         onRead={ayah => onUpdateLastRead(active.number, active.englishName, ayah)}
-        onQuiet={onQuiet}
-        onListen={() => onPlaySurah(active.number, active.englishName)}
         onChangeReciter={onChangeReciter}
         onUpdateSettings={onUpdateSettings}
       />

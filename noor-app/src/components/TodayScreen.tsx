@@ -1,4 +1,4 @@
-import { lazy, Suspense, type ComponentProps } from 'react';
+import { useEffect, useRef, useState, type ComponentProps } from 'react';
 import { ChevronRight, MapPin, MapPinOff } from 'lucide-react';
 import { DAILY_HADITHS, DAILY_VERSES } from '../data/islamicData';
 import type { HadithView } from '../lib/hadithApi';
@@ -6,7 +6,7 @@ import { reference, t, tr } from '../lib/i18n';
 import { hasLocation } from '../lib/location';
 import type { AlertPermission } from '../lib/prayerAlerts';
 import { effectiveHijriOffset, formatGregorianDate, formatHijriDate } from '../lib/prayerUtils';
-import { skyAt, usePrayerDay } from '../lib/prayerDay';
+import { skyAt, usePrayerDay, type Sky } from '../lib/prayerDay';
 import type { SalahId, Tracker } from '../lib/tracker';
 import type { Tasbih } from '../lib/useTasbih';
 import type { AlertId, AppSettings, GpsPosition, PrayerItem } from '../types';
@@ -14,27 +14,38 @@ import { HifzCard } from './hifz/HifzCard';
 import { KhatamRule } from './Khatam';
 import { LocationSetup } from './LocationSetup';
 import { NearbyMosques } from './NearbyMosques';
-import { NowCard } from './NowCard';
 import { PrayerDay } from './PrayerDay';
 import { ShopStrip } from './Shop';
 import { TasbihPill } from './TasbihPill';
-import { Guard } from './Guard';
 import { TrackerCard } from './TrackerCard';
 
-// TEST ONLY, remove before the public release (with NotificationTester.tsx). Public builds leave it out
-// unless they are made with VITE_TEST_TOOLS=1, for a test APK.
-const NotificationTester =
-  import.meta.env.DEV || import.meta.env.VITE_TEST_TOOLS === '1' ? lazy(() => import('./NotificationTester')) : null;
+const SKIES: Sky[] = ['dawn', 'day', 'gold', 'dusk', 'night'];
 
-type DayProps = Omit<ComponentProps<typeof PrayerDay>, 'day'> & { onPrayerTime: () => void };
+type DayProps = Omit<ComponentProps<typeof PrayerDay>, 'day' | 'onLook'> & { onPrayerTime: () => void };
 
-/** What ticks every second, apart from the rest of the page */
+/** The sky, and what ticks every second, apart from the rest of the page */
 function DayNow({ onPrayerTime, ...rest }: DayProps) {
-  const day = usePrayerDay(rest.settings, rest.prayers);
+  const { settings, prayers } = rest;
+  const day = usePrayerDay(settings, prayers);
+  const [looked, setLooked] = useState<number | null>(null);
+
+  // A new period has begun: the schedule is made again
+  const id = day.current?.id;
+  const shown = useRef(id);
+  useEffect(() => {
+    if (shown.current === id) return;
+    shown.current = id;
+    onPrayerTime();
+  }, [id, onPrayerTime]);
+
+  const sky = skyAt(day.now, prayers);
+  const other = looked === null ? sky : skyAt(looked, prayers);
   return (
     <>
-      <NowCard day={day} onPrayerTime={onPrayerTime} />
-      <PrayerDay day={day} {...rest} />
+      <div className="scene-art" data-sky={sky} aria-hidden="true" />
+      {/* The sky of the hour that is looked at comes slowly over the one of now */}
+      {SKIES.map(name => <div key={name} className={`scene-art is-other${name === other && name !== sky ? ' is-here' : ''}`} data-sky={name} aria-hidden="true" />)}
+      <PrayerDay day={day} {...rest} onLook={setLooked} />
     </>
   );
 }
@@ -103,7 +114,7 @@ export function TodayScreen({
   return (
     <div className="today">
       <div className={`scene${located ? '' : ' no-times'}`}>
-        <div className="scene-art" data-sky={skyAt(now.getTime(), located ? prayers : null)} aria-hidden="true" />
+        {!located && <div className="scene-art" data-sky={skyAt(now.getTime(), null)} aria-hidden="true" />}
         <header className="today-top">
           <div className="today-hello">
             <p>{t('As-salamu alaykum')}</p>
@@ -185,13 +196,6 @@ export function TodayScreen({
       {/* Products from the Barakah store */}
       <ShopStrip onOpenShop={onOpenShop} />
 
-      {NotificationTester && (
-        <Guard quiet>
-          <Suspense fallback={null}>
-            <NotificationTester settings={settings} />
-          </Suspense>
-        </Guard>
-      )}
     </div>
   );
 }

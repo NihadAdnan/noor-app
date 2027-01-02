@@ -1,6 +1,7 @@
 package com.noor.companion;
 
 import android.content.Context;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.hardware.Sensor;
 import android.hardware.SensorEvent;
@@ -11,12 +12,14 @@ import android.os.Bundle;
 import android.view.Display;
 import android.view.Surface;
 import android.view.View;
+import android.view.Window;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebView;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.WebViewListener;
 
@@ -39,6 +42,7 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
     // Sensors run only while the Qibla screen is open AND the app is in the foreground.
     private volatile boolean compassWanted = false;
     private boolean resumed = false;
+    private boolean barsLight = false;
     private boolean sensorsOn = false;
     private float smoothedHeading = Float.NaN;
     private float headingError = -1f;
@@ -69,14 +73,14 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
         });
         super.onCreate(savedInstanceState);
 
+        // The page also plays the recitation, so it must not be the first thing that Android ends in the background
+        getBridge().getWebView().setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
+
         // Keep content clear of status bar, camera cutout, and navigation bar on Android 15/16+
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
-        getWindow().setStatusBarColor(Color.parseColor("#080D22"));
-        getWindow().setNavigationBarColor(Color.parseColor("#121A3A"));
 
         View rootView = findViewById(android.R.id.content);
         if (rootView != null) {
-            rootView.setBackgroundColor(Color.parseColor("#080D22"));
             ViewCompat.setOnApplyWindowInsetsListener(rootView, (view, windowInsets) -> {
                 Insets bars = windowInsets.getInsets(
                     WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
@@ -86,6 +90,8 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
             });
             ViewCompat.requestApplyInsets(rootView);
         }
+        // After Capacitor, which colours the bars like the phone and not like Noor
+        getWindow().getDecorView().post(() -> paintBars(barsLight));
 
         // Initialize native Android hardware compass sensors
         sensorManager = (SensorManager) getSystemService(Context.SENSOR_SERVICE);
@@ -98,6 +104,27 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
                 magSensor = sensorManager.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD);
             }
         }
+    }
+
+    /** The strips behind the clock and the buttons of the phone: --bg and --surface of src/index.css */
+    void paintBars(boolean isLight) {
+        barsLight = isLight;
+        int page = Color.parseColor(isLight ? "#F6F6FA" : "#080D22");
+        Window window = getWindow();
+        window.setStatusBarColor(page);
+        window.setNavigationBarColor(Color.parseColor(isLight ? "#FFFFFF" : "#121A3A"));
+        window.getDecorView().setBackgroundColor(page);
+        View rootView = findViewById(android.R.id.content);
+        if (rootView != null) rootView.setBackgroundColor(page);
+        WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(window, window.getDecorView());
+        controller.setAppearanceLightStatusBars(isLight);
+        controller.setAppearanceLightNavigationBars(isLight);
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        getWindow().getDecorView().post(() -> paintBars(barsLight));
     }
 
     /** Called by NoorCompassPlugin when the Qibla screen opens or closes. */
@@ -154,11 +181,6 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
             webView.postDelayed(() -> {
                 webView.requestLayout();
                 webView.postInvalidateOnAnimation();
-                // A change too small to see makes the page itself send a new picture
-                webView.evaluateJavascript(
-                    "(function(s){s.opacity='0.999';requestAnimationFrame(function(){requestAnimationFrame(function(){s.opacity=''})})})(document.documentElement.style)",
-                    null
-                );
             }, wait);
         }
     }

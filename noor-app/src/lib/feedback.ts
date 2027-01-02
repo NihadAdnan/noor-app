@@ -45,7 +45,15 @@ const WEB_VIBRATION: Record<Haptic, number | number[]> = {
   error: [70, 70, 70]
 };
 
-const NoorFeedback = registerPlugin<{ play(options: { sound?: SoundName; haptic?: Haptic }): Promise<void> }>('NoorFeedback');
+const NoorFeedback = registerPlugin<{
+  play(options: { sound?: SoundName; haptic?: Haptic }): Promise<void>;
+  setBars(options: { light: boolean }): Promise<void>;
+}>('NoorFeedback');
+
+/** The strips behind the clock and the buttons of an Android phone take the colours of the page */
+export function paintBars(theme: 'dark' | 'light'): void {
+  if (Capacitor.getPlatform() === 'android') void NoorFeedback.setBars({ light: theme === 'light' }).catch(() => undefined);
+}
 
 const FILES = import.meta.glob<string>('../../android/app/src/main/res/raw/*.wav', { query: '?url', import: 'default', eager: true });
 

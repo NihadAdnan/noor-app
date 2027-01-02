@@ -1,27 +1,26 @@
 # Handover
 
-Last updated: 2 January 2027, at version 2.9.
+Last updated: 3 January 2027, at version 2.10.
 
 ## Continue from here
 
-- 2.9 is finished, tested in the browser on the laptop, pushed and published. No work is half done.
-- **The Android code of 2.9 was compiled but never ran on a phone or emulator.** Try: leaving the app and coming back from the recent apps (no blank
-  page), the compass, and how fast the location comes.
-- **Open question to the owner:** update the web version for iPhones from 2.6 to 2.9? Asked, not answered yet. Do it only after a yes
+- 2.10 is finished, pushed and published. It was tested in the browser and on an Android 14 emulator. No work is half done.
+- **Not tested on a real phone:** the compass, how fast the location comes, a phone that is strict with apps in the background.
+- **Open question to the owner:** update the web version for iPhones from 2.6 to 2.10? Asked, not answered yet. Do it only after a yes
   (steps under "The web version").
 - **Waiting for the owner:** the test on a real phone, and a hafiz or qari who reads the transliteration.
-- The APK size was discussed: 14.6 MB "is fine for now". If it must be smaller: the engine of the recitation checker (4.5 MB,
+- The APK size was discussed: 14.6 MB "is fine for now" (2.10 is 1 MB larger). If it must be smaller: the engine of the recitation checker (4.5 MB,
   `ort-wasm-simd-threaded`) could be downloaded together with its models, and the alert sounds are in the APK twice (about 0.5 MB).
 - What the owner corrected in 2.8, true for every page: show **one** language, the one chosen in the app, with a switch where another one is
   useful; do not mix languages in labels that stand together; and give a reason beside anything a reader may not understand.
 
 ## Where things stand
 
-- **Version 2.9 (Android version code 22) is on `main` and published as the pre-release `v2.9-test`**:
-  https://github.com/NihadAdnan/noor-app/releases/tag/v2.9-test
+- **Version 2.10 (Android version code 23) is on `main` and published as the pre-release `v2.10-test`**:
+  https://github.com/NihadAdnan/noor-app/releases/tag/v2.10-test
   The web version for iPhones is still 2.6.
   The APK was built on a computer without Noor's signing key, so it is a separate app, "Noor Test" (`com.noor.companion.test`), made with
-  `./gradlew clean assembleDebug -PsideBySide`. The last APK that updates the real app is 2.4. The test APKs 2.6 to 2.9 have the same key
+  `./gradlew clean assembleDebug -PsideBySide`. The last APK that updates the real app is 2.4. The test APKs 2.6 to 2.10 have the same key
   (SHA-256 `e4b95533…92b57539`), so they update each other. An APK built on another computer does not update them.
 - **2.0:** midnight blue and gold design on every page.
 - **2.1:** tafsir (Bangla and English, short or detailed, with Listen), hadiths and tafsir moved out of the app to
@@ -81,13 +80,26 @@ Last updated: 2 January 2027, at version 2.9.
     ("What is between the east and the west is Qiblah"), Dar al-Ifta al-Misriyyah 6453, IslamQA 101449. Scholars differ on the exact number, and the page says
     to turn as exactly as one can. Within 20 km of the Kaaba the 45° rule is not used.
   - **Blank page after the recent apps:** `MainActivity.java` asks the web view to draw again, and makes it new if Android ended its process.
+- **2.10:** seven wishes of the owner.
+  - **Prayer times on Today** (`DayNiche.tsx`, `lib/niche.ts`, `PrayerDay.tsx`): the day as the arch of a mihrab. The sun or moon stands on it where the day is;
+    drag it, or tap a prayer, to look at another hour; the sky follows and it glides back to now. The other times are under "More times".
+  - The section "Test notifications" is gone. The small Test button beside "Prayer alerts" in Settings is still there.
+  - **One player for the whole app** (`lib/player.ts`, `PlayerBar.tsx`): the recitation goes on over every page, in the background and with the phone locked.
+    Lessons, tapped words and the microphone pause it. Transliteration recites and goes on where it was paused; the explanation is silent until asked.
+  - **Mosques:** the 10 nearest.
+  - **Hadith faster:** the first 2 hadiths of every chapter and the chapter keys are in the app (`public/hadith/`, about 1 MB, made by
+    `scripts/build-hadith-first.mjs`); the rest still comes from Cloudflare. Run it again after a change of the library.
+  - **Blank page after the recent apps, the real cause:** each return worked out 100 days of widget times before the page was drawn (1.4 s on the emulator).
+    Now it is done once a day or after a change, and after the page is drawn: 0.2 to 0.3 s. The fix in 2.9 did not touch this cause.
+    Never do heavy work directly in `visibilitychange`.
+  - The bars of the phone follow the theme of Noor (`paintBars`); they were white on a phone in light mode.
 - The live store, https://noor-store.onrender.com, deploys by itself when a push to `main` changes `store/**`.
 
 ## Next
 
 1. More words that mean the same can be added to `SAME` in `noor-app/src/lib/searchText.ts` (now নামাজ, নামায, সালাত, and রোজা, রোযা,
    সিয়াম, সাওম, and রমজান, রমযান, with their spellings, as the owner asked). Ask before adding others.
-2. **Waiting for the owner's phone test of 2.1 to 2.9:** first reminders after a restart, the controls on the lock screen, the location, the mosques and the recitation checker with a real voice.
+2. **Waiting for the owner's phone test of 2.1 to 2.10:** first reminders after a restart, the controls on the lock screen, the location, the mosques and the recitation checker with a real voice.
    Also offline books, widgets and the
    compass. None of this was tested on a real phone.
 3. An idea the owner accepted for later: login only to back up the Memorize progress.
@@ -191,7 +203,7 @@ It is not perfect and does not judge tajweed; the page says so. The vowels could
 - A tajweed teacher should check the mouth drawings (`src/lib/mouth.ts`) and the rules (`src/lib/pronounce.ts`).
 - Check the terms of the recitations (everyayah.com) and of quran.com's word recordings and meanings. Its API v4 is marked as
   deprecated; the app only shows the meaning of a word when the answer comes, and works without it.
-- Leave out the notification test button (`NotificationTester`): build without `VITE_TEST_TOOLS=1`.
+- Build without `VITE_TEST_TOOLS=1` (it shows test tools on the login page).
 - Add a contact address to the privacy page, publish that page at a public address for Google Play, and get a domain.
 - Shop: fill in `NEXT_PUBLIC_WHATSAPP`, `STORE_EMAIL` and `STORE_ADDRESS` in Render, connect SMS and payments (`store/README.md`), replace the
   sample products, and check the promises (delivery times, hours, returns). Shop accounts made before 2.7 may have a phone number
@@ -223,8 +235,8 @@ It is not perfect and does not judge tajweed; the page says so. The vowels could
 6. Create `noor-app/android/local.properties` with `sdk.dir=` and the path of the Android SDK.
 7. Run `npm run dev` in both folders: app at http://localhost:5173, store at http://localhost:3000.
 
-The computer used for 2.6 to 2.9 has no signing key, no Cloudflare login and no `library/v1`. Its Node, JDK and Android SDK are in the
-folder `android-build` of the Windows user, with `build-apk.sh` (runs Gradle with the right JDK). It is not in git. `npx cap sync` needs the Node 24
+The computer used for 2.6 to 2.10 has no signing key, no Cloudflare login and no `library/v1`. Its Node, JDK and Android SDK are in the
+folder `android-build` of the Windows user, with `build-apk.sh` (runs Gradle with the right JDK) and an Android 14 emulator (`avd/noor.avd`). It is not in git. `npx cap sync` needs the Node 24
 in that folder (the computer's own Node is 22). If the folder is gone, download those tools again.
 
 Only on the first computer: the design skills for Claude (Anthropic's frontend-design, Vercel's web-design-guidelines, Impeccable),

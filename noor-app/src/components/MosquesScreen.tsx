@@ -46,7 +46,7 @@ export function MosquesScreen({ place, isLocating, onBack, onFind, onChooseArea 
   return (
     <div className="stack-md">
       <PageTitle
-        title={t('5 Nearest Mosques')}
+        title={mosques.length > 1 ? t('{count} nearest mosques', { count: mosques.length }) : t('Nearest mosques')}
         sub={sub}
         onBack={onBack}
         action={
@@ -69,7 +69,7 @@ export function MosquesScreen({ place, isLocating, onBack, onFind, onChooseArea 
       {from === 'partial' && <p className="notice">{t('The main map service did not answer, so a nearer mosque may be missing. Refresh in a moment.')}</p>}
 
       {isBusy && mosques.length === 0 ? (
-        <Skeleton rows={5} height={92} />
+        <Skeleton rows={6} height={92} />
       ) : mosques.length > 0 ? (
         <>
           <ol className="card mosque-list">

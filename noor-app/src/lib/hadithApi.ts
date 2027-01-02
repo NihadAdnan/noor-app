@@ -139,8 +139,28 @@ export async function loadHadithPart(book: string, chapter: number, part: number
   return loadHadiths(book, chapter, String(part));
 }
 
+const inApp = new Map<string, Promise<unknown>>();
+/** A file of the app itself (scripts/build-hadith-first.mjs) */
+function ownFile<T>(path: string): Promise<T> {
+  let file = inApp.get(path);
+  if (!file) {
+    file = fetch(`./hadith/${path}.json`).then(res => {
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.json();
+    });
+    file.catch(() => inApp.delete(path));
+    inApp.set(path, file);
+  }
+  return file as Promise<T>;
+}
+
+/** The first two hadiths of a chapter are in the app, so that it opens at once while the rest is on its way */
+export const loadHadithStart = async (book: string, chapter: number): Promise<Hadith[]> =>
+  (await ownFile<Hadith[]>(`${book}/${chapter}`)).map(h => correctHadith(book, h));
+
 /** The numbers of every hadith in a chapter, in order */
-const loadKeys = (book: string, chapter: number) => libraryFile<string[][]>(`${chapterPath(book, chapter)}/keys`);
+const loadKeys = (book: string, chapter: number) =>
+  ownFile<Record<string, string[][]>>(`${book}/keys`).then(all => all[chapter]).catch(() => libraryFile<string[][]>(`${chapterPath(book, chapter)}/keys`));
 
 export async function findHadith(book: string, chapter: number, key: string): Promise<number> {
   return Math.max(0, (await loadKeys(book, chapter)).findIndex(k => k[0] === key));

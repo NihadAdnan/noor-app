@@ -1,6 +1,6 @@
 import { CalculationMethod, Coordinates, HighLatitudeRule, Madhab, PolarCircleResolution, PrayerTimes, Qibla, Rounding } from 'adhan';
 import { model as geomagneticModel } from 'geomagnetism';
-import { digits, formatDate, formatTime, t } from './i18n';
+import { clockFor, digits, formatDate, formatTime, t } from './i18n';
 import type { CalcMethodId, CityLocation, FixedMethodId, MadhabId, PrayerItem } from '../types';
 
 const ZONE_METHODS: Record<string, FixedMethodId> = {
@@ -91,7 +91,7 @@ export function deviceTimeZone(): string | undefined {
 export function zonedYmd(date: Date, timeZone?: string): { y: number; m: number; d: number } {
   if (!timeZone) return { y: date.getFullYear(), m: date.getMonth(), d: date.getDate() };
   try {
-    const parts = new Intl.DateTimeFormat('en-US', {
+    const parts = clockFor('en-US', {
       timeZone,
       year: 'numeric',
       month: 'numeric',
@@ -319,7 +319,7 @@ export function getHijriParts(
   timeZone?: string
 ): { day: number; month: number; year: number } | null {
   try {
-    const parts = new Intl.DateTimeFormat('en-u-ca-islamic-umalqura-nu-latn', {
+    const parts = clockFor('en-u-ca-islamic-umalqura-nu-latn', {
       day: 'numeric',
       month: 'numeric',
       year: 'numeric',
@@ -394,7 +394,7 @@ export function getUpcomingIslamicEvents(
 
 /** The calendar day of `date` in `timeZone`, as noon UTC: safe for day arithmetic (no DST jumps). */
 export function civilDay(date: Date, timeZone?: string): Date {
-  const parts = new Intl.DateTimeFormat('en-US', {
+  const parts = clockFor('en-US', {
     day: 'numeric',
     month: 'numeric',
     year: 'numeric',

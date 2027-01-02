@@ -3,6 +3,7 @@ import { Mic, Square } from 'lucide-react';
 import { ask } from '../../lib/ask';
 import { hasPhoneSettings, openPhoneSettings } from '../../lib/gps';
 import { t } from '../../lib/i18n';
+import { silence } from '../../lib/voice';
 
 const canRecord = () => !!navigator.mediaDevices?.getUserMedia && 'MediaRecorder' in window;
 const BARS = 24;
@@ -59,6 +60,8 @@ export function Recorder({ onStart, onRecording, onDone }: { onStart: () => void
   }, []);
 
   const start = async () => {
+    // The microphone must not hear the recitation of the app
+    silence();
     onStart();
     if (!(await mayAsk())) return;
     let stream: MediaStream | undefined;

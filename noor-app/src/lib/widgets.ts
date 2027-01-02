@@ -1,6 +1,6 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import type { AppSettings, PrayerItem } from '../types';
-import { formatTime, t, tr, type Lang } from './i18n';
+import { clockFor, formatTime, getLang, t, tr, type Lang } from './i18n';
 import { formatHijriDate, formatPrayerTime, prayerTimesForDay, effectiveHijriOffset, tahajjudTime } from './prayerUtils';
 import { restrictedWindowsForDay } from './restrictedTimes';
 
@@ -78,8 +78,8 @@ const DAYS = 100;
 const SHOWN: Array<PrayerItem['id']> = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'];
 
 function midnight(noonish: Date, timeZone?: string): number {
-  const [h, m] = noonish
-    .toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', ...(timeZone ? { timeZone } : {}) })
+  const [h, m] = clockFor('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', ...(timeZone ? { timeZone } : {}) })
+    .format(noonish)
     .split(':')
     .map(Number);
   return noonish.getTime() - (h * 60 + m) * 60_000 - (noonish.getTime() % 60_000);
@@ -164,9 +164,13 @@ export function buildWidgetSchedule({ location, calcMethod, madhab, hijriOffset 
   };
 }
 
+let done = '';
+/** Once a day, and when something changed. It was once done on every return to the app, and held back the first picture of the page. */
 export async function syncWidgetSchedule(settings: WidgetSettings): Promise<void> {
-  if (!hasWidgets()) return;
+  const key = JSON.stringify([settings, getLang(), new Date().toDateString()]);
+  if (!hasWidgets() || done === key) return;
   await NoorWidgets.setSchedule({ schedule: buildWidgetSchedule(settings, new Date()) });
+  done = key;
 }
 
 export async function showOnTasbihWidget(tasbih: WidgetTasbih): Promise<void> {

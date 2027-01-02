@@ -34,6 +34,8 @@ export function useReadingPace({ body, text, isOn, lang, pace, onProgress, onEnd
   });
   /** How much of the text has been read. Kept while it is paused. */
   const part = useRef(0);
+  /** Seconds before it begins */
+  const lead = useRef(0);
   const speed = useRef(PACES[pace]);
   useEffect(() => {
     speed.current = PACES[pace];
@@ -68,8 +70,15 @@ export function useReadingPace({ body, text, isOn, lang, pace, onProgress, onEnd
       if (!isMoved) {
         isMoved = true;
         // Only if they really scrolled: a touch alone leaves the place as it was
-        if (Math.abs(box.scrollTop - moved) > 24) part.current = fromScroll();
+        if (Math.abs(box.scrollTop - moved) > 24) {
+          part.current = fromScroll();
+          lead.current = 0;
+        }
         moved = box.scrollTop;
+      }
+      if (lead.current > 0) {
+        lead.current -= passed * speed.current;
+        return;
       }
       part.current = Math.min(1, part.current + (passed * speed.current) / seconds);
       const line = place() + part.current * words.offsetHeight;
@@ -103,7 +112,8 @@ export function useReadingPace({ body, text, isOn, lang, pace, onProgress, onEnd
   }, [isOn, body, text, lang]);
 
   /** For another text */
-  return useCallback(() => {
+  return useCallback((seconds: number) => {
     part.current = 0;
+    lead.current = seconds;
   }, []);
 }

@@ -6,14 +6,10 @@ import {
   Home,
   Library,
   ListChecks,
-  Loader2,
   Moon,
-  Pause,
-  Play,
   ShoppingBag,
   Sparkles,
-  Sun,
-  X
+  Sun
 } from 'lucide-react';
 import { App as CapApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
@@ -28,17 +24,17 @@ import { HifzScreen } from './components/hifz/HifzScreen';
 import { QuranScreen } from './components/QuranScreen';
 import { LocationDialog } from './components/LocationDialog';
 import { LocationSetup } from './components/LocationSetup';
+import { PlayerBar } from './components/PlayerBar';
 import { QiblaIntro } from './components/QiblaIntro';
 import { ShopScreen } from './components/Shop';
 import type { SavedAyah } from './components/QuranScreen';
-import type { Recitation } from './components/SurahReader';
 import { TodayScreen } from './components/TodayScreen';
 import { TrackerScreen } from './components/TrackerScreen';
 import { PRESET_CITIES } from './data/islamicData';
 import { finishBrowserLogin, isLoginReturn, useAccount } from './lib/account';
-import { feedback, setFeedback, watchTaps } from './lib/feedback';
+import { feedback, paintBars, setFeedback, watchTaps } from './lib/feedback';
 import type { HadithView, SavedHadith } from './lib/hadithApi';
-import { digits, surahName, t, tr, useLang } from './lib/i18n';
+import { t, tr, useLang } from './lib/i18n';
 import { ask } from './lib/ask';
 import { EXACT, hasPhoneSettings, locate, metresBetween, type GpsProblem } from './lib/gps';
 import { askForLocation, explainProblem, hasLocation, isUsable, shouldFollow, unsetLocation } from './lib/location';
@@ -53,8 +49,8 @@ import {
   type AlertStatus
 } from './lib/prayerAlerts';
 import { computePrayerSchedule, deviceTimeZone } from './lib/prayerUtils';
-import { ayahSource, onPlaybackCommand, showPlayback, type PlaybackCommand } from './lib/playback';
-import { clearOldQuranCache, firstAyah, getAyahAudioUrl, getReciter, surahMeta } from './lib/quranApi';
+import { PlayerContext, useAppPlayer } from './lib/player';
+import { clearOldQuranCache } from './lib/quranApi';
 import { isSalahAhead, trackerDay, useTracker, type SalahId } from './lib/tracker';
 import { usePlace } from './lib/usePlace';
 import { useTasbih } from './lib/useTasbih';
@@ -220,23 +216,15 @@ export default function App() {
     void nameTheSpot(settingsRef.current.location);
   }, [lang, nameTheSpot]);
 
-  // Audio player state
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-  const nextAudio = useRef<HTMLAudioElement | null>(null);
-  const [audioTrack, setAudioTrack] = useState<{ surahNumber: number; name: string; reciter: string; ayah: number } | null>(null);
-  /** The ayah under the finger while the slider moves */
-  const [seek, setSeek] = useState<number | null>(null);
-  const seekTimer = useRef<number | undefined>(undefined);
-
   // Surah text is bundled now: free the space older versions used for downloaded surahs
   useEffect(() => {
     clearOldQuranCache();
   }, []);
-  const [recitation, setRecitation] = useState<Recitation>('paused');
 
   // Sync theme attribute
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', settings.theme);
+    paintBars(settings.theme);
   }, [settings.theme]);
 
   useEffect(() => {
@@ -407,9 +395,11 @@ export default function App() {
         })
         .catch(() => undefined);
     };
-    const timer = window.setTimeout(sync, 600);
+    let timer = window.setTimeout(sync, 1200);
+    // The page is drawn first
     const onVisible = () => {
-      if (document.visibilityState === 'visible') sync();
+      window.clearTimeout(timer);
+      if (document.visibilityState === 'visible') timer = window.setTimeout(sync, 800);
     };
     document.addEventListener('visibilitychange', onVisible);
     return () => {
@@ -427,11 +417,15 @@ export default function App() {
       if (document.visibilityState !== 'visible' || !located) return;
       syncWidgetSchedule({ location, calcMethod, madhab, hijriOffset }).catch(() => undefined);
     };
-    const timer = window.setTimeout(sync, 600);
-    document.addEventListener('visibilitychange', sync);
+    let timer = window.setTimeout(sync, 1800);
+    const onVisible = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(sync, 1400);
+    };
+    document.addEventListener('visibilitychange', onVisible);
     return () => {
       window.clearTimeout(timer);
-      document.removeEventListener('visibilitychange', sync);
+      document.removeEventListener('visibilitychange', onVisible);
     };
   }, [located, location, calcMethod, madhab, hijriOffset, lang]);
 
@@ -441,6 +435,8 @@ export default function App() {
   );
 
   const toastTimer = useRef<number | undefined>(undefined);
+  const player = useAppPlayer(() => showToast(t('The recitation could not be played. Check your internet connection.')));
+  const audioTrack = player.track;
   const showToast = (msg: string) => {
     setToast(msg);
     window.clearTimeout(toastTimer.current);
@@ -675,126 +671,6 @@ export default function App() {
     };
   }, [openTab]);
 
-  // Recitation. What the player reports is what the buttons show, also when the phone pauses it for a call.
-  const startAudio = (audio: HTMLAudioElement, following = false) => {
-    if (!following) setRecitation('loading');
-    // After a problem the file must be asked for again
-    if (audio.error) audio.load();
-    audio.play().catch((err: unknown) => {
-      // Another recitation was started meanwhile
-      if (err instanceof DOMException && err.name === 'AbortError') return;
-      setRecitation('paused');
-      showToast(t('The recitation could not be played. Check your internet connection.'));
-    });
-  };
-
-  const sourceNo = useRef(0);
-  /** Puts an ayah into the player, then goes on. A saved one is read from the phone first. */
-  const setSource = (audio: HTMLAudioElement, surahNumber: number, ayah: number, reciter: string, then: () => void) => {
-    const mine = ++sourceNo.current;
-    const put = (src: string) => {
-      // Another ayah was chosen meanwhile
-      if (mine !== sourceNo.current) return;
-      audio.src = src;
-      then();
-    };
-    const src = ayahSource(surahNumber, ayah, reciter);
-    if (typeof src === 'string') put(src);
-    else void src.then(put, () => put(getAyahAudioUrl(surahNumber, ayah, reciter)));
-  };
-
-  /** Recites from this ayah to the end of the surah */
-  const playFrom = (surahNumber: number, name: string, ayah: number, reciter = settings.reciter, following = false) => {
-    const audio = audioRef.current;
-    if (!audio) return;
-    setAudioTrack({ surahNumber, name, reciter, ayah });
-    setSource(audio, surahNumber, ayah, reciter, () => startAudio(audio, following));
-    if (navigator.onLine && ayah < (surahMeta(surahNumber)?.numberOfAyahs ?? 0)) {
-      // The next ayah is fetched now, so there is no pause before it
-      const next = new Audio();
-      next.preload = 'auto';
-      next.src = getAyahAudioUrl(surahNumber, ayah + 1, reciter);
-      nextAudio.current = next;
-    }
-  };
-
-  const handleAyahEnded = () => {
-    const audio = audioRef.current;
-    if (!audio || !audioTrack) return;
-    const { surahNumber, name, reciter, ayah } = audioTrack;
-    if (ayah < (surahMeta(surahNumber)?.numberOfAyahs ?? 0)) {
-      playFrom(surahNumber, name, ayah + 1, reciter, true);
-      return;
-    }
-    // Ready to start again
-    setRecitation('paused');
-    const first = firstAyah(surahNumber);
-    setAudioTrack({ ...audioTrack, ayah: first });
-    setSource(audio, surahNumber, first, reciter, () => {});
-  };
-
-  const seekTo = (ayah: number) => {
-    setSeek(ayah);
-    window.clearTimeout(seekTimer.current);
-    // Once the slider rests
-    seekTimer.current = window.setTimeout(() => {
-      setSeek(null);
-      if (audioTrack) playFrom(audioTrack.surahNumber, audioTrack.name, ayah, audioTrack.reciter);
-    }, 350);
-  };
-
-  const togglePlayPause = () => {
-    const audio = audioRef.current;
-    if (!audio || !audioTrack) return;
-    if (recitation === 'paused') startAudio(audio);
-    else audio.pause();
-  };
-
-  const closeAudio = () => {
-    const audio = audioRef.current;
-    sourceNo.current++;
-    if (audio) {
-      audio.pause();
-      audio.src = '';
-    }
-    window.clearTimeout(seekTimer.current);
-    setSeek(null);
-    nextAudio.current = null;
-    setRecitation('paused');
-    setAudioTrack(null);
-  };
-
-  // The same recitation on the lock screen
-  const playing = recitation !== 'paused';
-  useEffect(() => {
-    if (!audioTrack) return showPlayback(null);
-    const { surahNumber, name, reciter, ayah } = audioTrack;
-    const count = surahMeta(surahNumber)?.numberOfAyahs ?? 1;
-    showPlayback({
-      title: `${t('Surah {name}', { name: surahName({ number: surahNumber, englishName: name }) })} ${digits(Math.max(1, ayah))}/${digits(count)}`,
-      reciter: tr(getReciter(reciter).name),
-      playing
-    });
-  }, [audioTrack, playing, lang]);
-  const command = useRef<(what: PlaybackCommand) => void>(() => {});
-  useEffect(() => {
-    command.current = what => {
-      if (!audioTrack) return;
-      if (what === 'stop') return closeAudio();
-      if (what === 'play' || what === 'pause') {
-        if ((what === 'play') === (recitation === 'paused')) togglePlayPause();
-        return;
-      }
-      const { surahNumber, name, reciter, ayah } = audioTrack;
-      const next = ayah + (what === 'next' ? 1 : -1);
-      if (next >= firstAyah(surahNumber) && next <= (surahMeta(surahNumber)?.numberOfAyahs ?? 0)) playFrom(surahNumber, name, next, reciter);
-    };
-  });
-  useEffect(() => onPlaybackCommand(what => command.current(what)), []);
-
-  const audioTotal = audioTrack ? (surahMeta(audioTrack.surahNumber)?.numberOfAyahs ?? 1) : 1;
-  const audioAyah = seek ?? Math.max(1, audioTrack?.ayah ?? 1);
-
   const navItems: Array<{ id: TabId; label: string; icon: typeof Home }> = [
     { id: 'today', label: t('Today'), icon: Home },
     { id: 'quran', label: t('Quran'), icon: BookOpen },
@@ -815,8 +691,6 @@ export default function App() {
     window.setTimeout(() => document.getElementById('prayer-settings')?.scrollIntoView({ block: 'start' }), 60);
   };
   const openHifz = () => {
-    // The lessons have their own recitation
-    closeAudio();
     open({ tab: 'quran', hifz: { page: 'home' } });
   };
   const openShop = () => {
@@ -824,20 +698,11 @@ export default function App() {
   };
 
   return (
+    <PlayerContext value={player}>
     <div className={`app-shell${audioTrack ? ' has-audio' : ''}`}>
       <a className="skip-link" href="#page">{t('Skip to the content')}</a>
       {/* Hidden Audio Element */}
-      <audio
-        ref={audioRef}
-        onPlaying={() => setRecitation('playing')}
-        onWaiting={() => setRecitation('loading')}
-        onPause={e => {
-          // At the end of an ayah the next one follows
-          if (!e.currentTarget.ended) setRecitation('paused');
-        }}
-        onError={() => setRecitation('paused')}
-        onEnded={handleAyahEnded}
-      />
+      <audio ref={player.audio} {...player.element} />
 
       {/* Desktop Sidebar */}
       <aside className="sidebar">
@@ -974,7 +839,6 @@ export default function App() {
                   onOpen={surah => open({ surah })}
                   onReplace={surah => replace({ surah })}
                   onBack={back}
-                  recitation={audioTrack && { surah: audioTrack.surahNumber, ayah: audioTrack.ayah, state: recitation }}
                   savedAyahs={savedAyahs}
                   onToggleAyah={handleToggleAyah}
                   onToast={showToast}
@@ -984,13 +848,10 @@ export default function App() {
                   onToggleBookmark={handleToggleBookmark}
                   onUpdateLastRead={(surahNumber, name, ayah) => setLastRead({ surahNumber, name, ayah })}
                   onUpdateSettings={updateSettings}
-                  onPlaySurah={(number, name) => (audioTrack?.surahNumber === number ? togglePlayPause() : playFrom(number, name, firstAyah(number)))}
-                  onQuiet={() => audioRef.current?.pause()}
-                  onPlayAyah={(number, name, ayah) => (audioTrack?.surahNumber === number && audioTrack.ayah === ayah ? togglePlayPause() : playFrom(number, name, ayah))}
                   onChangeReciter={id => {
                     updateSettings({ reciter: id });
                     // Switch the recitation that is playing right now too
-                    if (audioTrack) playFrom(audioTrack.surahNumber, audioTrack.name, audioTrack.ayah, id);
+                    if (audioTrack) player.play({ ...audioTrack, reciter: id, isPaused: player.state === 'paused' });
                   }}
                 />
               )}
@@ -1085,39 +946,7 @@ export default function App() {
 
       {/* The recitation and the menu stand on the same dock, so one can never cover the other */}
       <div className="dock">
-      {audioTrack && (
-        <div className="audio-bar">
-          <button
-            className="btn btn-primary"
-            style={{ width: 44, height: 44, padding: 0, borderRadius: '50%', flexShrink: 0 }}
-            onClick={togglePlayPause}
-            aria-label={recitation === 'paused' ? t('Play recitation') : t('Pause recitation')}
-            aria-busy={recitation === 'loading'}
-          >
-            {recitation === 'loading' ? <Loader2 size={18} className="spin" /> : recitation === 'playing' ? <Pause size={18} /> : <Play size={18} />}
-          </button>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div className="audio-name">
-              <strong>{t('Surah {name}', { name: surahName({ number: audioTrack.surahNumber, englishName: audioTrack.name }) })} {digits(audioAyah)}/{digits(audioTotal)}</strong>
-              <span>{tr(getReciter(audioTrack.reciter).name)}</span>
-            </div>
-            <input
-              type="range"
-              className="audio-progress-range"
-              min={1}
-              max={audioTotal}
-              value={audioAyah}
-              aria-label={t('Recitation position')}
-              aria-valuetext={t('Ayah {ayah} of {count}', { ayah: audioAyah, count: audioTotal })}
-              onChange={e => seekTo(Number(e.target.value))}
-              style={{ ['--fill' as string]: `${((audioAyah - 1) / Math.max(1, audioTotal - 1)) * 100}%` }}
-            />
-          </div>
-          <button className="btn-icon" onClick={closeAudio} aria-label={t('Close audio player')}>
-            <X size={18} />
-          </button>
-        </div>
-      )}
+      <PlayerBar onOpen={(surah, ayah) => open({ tab: 'quran', hifz: null, surah: { number: surah, ayah } })} />
       <nav className="bottom-nav" aria-label={t('Mobile navigation')}>
         {navItems.map(item => {
           const Icon = item.icon;
@@ -1157,5 +986,6 @@ export default function App() {
         )}
       </div>
     </div>
+    </PlayerContext>
   );
 }

@@ -1,12 +1,11 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, Copy, RotateCw, X } from 'lucide-react';
+import { ChevronDown, Copy, Headphones, Pause, RotateCw, X } from 'lucide-react';
 import { digits, isBangla, reference, surahName, t } from '../lib/i18n';
-import { getAyahAudioUrl } from '../lib/quranApi';
+import { usePlayer } from '../lib/player';
 import { loadTafsir, paragraphsOf, tafsirFile, tafsirsIn, type Tafsir, type TafsirText } from '../lib/tafsirApi';
 import type { AppSettings, AyahDetail, SurahSummary } from '../types';
 import { useAwake } from '../lib/useAwake';
 import { PACES, useReadingPace, type Pace } from '../lib/useReadingPace';
-import { playVoice, prepare, stopVoice } from '../lib/voice';
 import { AutoFoot } from './AutoFoot';
 import { SaveButton } from './OfflineButton';
 import { Empty, Skeleton } from './ui';
@@ -19,8 +18,6 @@ interface TafsirSheetProps {
   onAyah: (ayah: number) => void;
   onUpdateSettings: (partial: Partial<AppSettings>) => void;
   onToast: (msg: string) => void;
-  /** An ayah is recited here: the recitation of the surah must be quiet */
-  onSpeak: () => void;
   onClose: () => void;
 }
 
@@ -44,12 +41,14 @@ function savedPace(): Pace {
 
 /** Before the next ayah begins */
 const BREATH_MS = 1200;
+/** Where there is no explanation, the ayah itself is read */
+const NO_TEXT_MS = 9000;
 
 /**
- * The explanation of an ayah, on top of the surah, so the place in the surah is kept. It goes on by itself: the ayah is recited,
- * then its explanation moves past at the pace of reading, and then comes the next ayah.
+ * The explanation of an ayah, on top of the surah, so the place in the surah is kept. It is quiet: the text moves past
+ * at the pace of reading, and then comes the next ayah. The ayah is recited only after a tap, and a recitation that was going on goes on.
  */
-export function TafsirSheet({ surah, ayahs, ayah, settings, onAyah, onUpdateSettings, onToast, onSpeak, onClose }: TafsirSheetProps) {
+export function TafsirSheet({ surah, ayahs, ayah, settings, onAyah, onUpdateSettings, onToast, onClose }: TafsirSheetProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const [answer, setAnswer] = useState<Answer | null>(null);
@@ -69,22 +68,15 @@ export function TafsirSheet({ surah, ayahs, ayah, settings, onAyah, onUpdateSett
   const [isOn, setOn] = useState(true);
   const [pace, setPace] = useState(savedPace);
   const [progress, setProgress] = useState(0);
-  /** The text whose ayahs have been recited, so that it is read now */
-  const [readNow, setReadNow] = useState('');
   /** The text that was read to its end */
   const [finished, setFinished] = useState('');
-  /** The ayah that is recited, for an explanation of several */
-  const [recited, setRecited] = useState(ayah);
   const words = useRef<HTMLDivElement>(null);
   const key = `${book.id}/${surah.number}/${ayah}/${attempt}`;
 
   useLayoutEffect(() => {
     const dialog = ref.current;
     dialog?.showModal();
-    return () => {
-      stopVoice();
-      dialog?.close();
-    };
+    return () => dialog?.close();
   }, []);
 
   useLayoutEffect(() => {
@@ -118,15 +110,20 @@ export function TafsirSheet({ surah, ayahs, ayah, settings, onAyah, onUpdateSett
 
   const paragraphs = useMemo(() => (text ? paragraphsOf(text[2]) : []), [text]);
   const last = text?.[1] ?? ayah;
-  const place = `${surah.number}/${ayah}`;
-  // Another book for the same ayah is read at once: the ayah was just heard
-  const isReading = readNow === place;
-  const verse = ayahs[(isReading || recited < ayah || recited > last ? ayah : recited) - 1];
+  const player = usePlayer();
+  const { track } = player;
+  const isHeard = player.state !== 'paused';
+  /** The ayah above is recited, after a tap here: the text waits for it */
+  const isListening = isHeard && track?.surah === surah.number && track.until !== undefined && track.ayah >= ayah && track.ayah <= last;
+  const verse = ayahs[(isListening ? track.ayah : ayah) - 1];
+  const listen = () => {
+    if (isHeard) return player.pause();
+    if (track?.surah === surah.number && track.ayah >= ayah && track.ayah <= last && track.until === last) return player.toggle();
+    player.play({ surah: surah.number, ayah, until: last, reciter: settings.reciter });
+  };
 
   const goTo = (next: number) => {
     setProgress(0);
-    setRecited(next);
-    setReadNow('');
     setFinished('');
     onAyah(next);
   };
@@ -135,55 +132,32 @@ export function TafsirSheet({ surah, ayahs, ayah, settings, onAyah, onUpdateSett
     setOn(false);
     onToast(t('That was the last ayah of this surah.'));
   };
-  const calls = useRef({ onSpeak, onToast, goOn });
+  const calls = useRef({ goOn });
   useEffect(() => {
-    calls.current = { onSpeak, onToast, goOn };
+    calls.current = { goOn };
   });
   useAwake(isOn);
 
-  // First the ayahs are recited, when it is known how many are explained together
   const isKnown = current !== null;
-  useEffect(() => {
-    if (!isOn || !isKnown || isReading) return;
-    let active = true;
-    void (async () => {
-      calls.current.onSpeak();
-      for (let n = ayah; n <= last; n++) {
-        setRecited(n);
-        if (n < last) prepare(getAyahAudioUrl(surah.number, n + 1, settings.reciter));
-        const how = await playVoice(getAyahAudioUrl(surah.number, n, settings.reciter), {
-          onTime: (ms, length) => active && length > 0 && setProgress((n - ayah + ms / length) / (last - ayah + 1))
-        });
-        if (!active) return;
-        if (how === 'failed') {
-          calls.current.onToast(t('The recitation could not be loaded. Check your internet connection.'));
-          break;
-        }
-        if (how === 'stopped') return setOn(false);
-      }
-      setProgress(0);
-      setReadNow(place);
-    })();
-    return () => {
-      active = false;
-      stopVoice();
-    };
-  }, [isOn, isKnown, isReading, ayah, last, surah.number, settings.reciter, place]);
-
-  // Then the explanation is read
   const hasText = paragraphs.length > 0;
-  const fromStart = useReadingPace({ body, text: words, isOn: isOn && isReading && hasText, lang: book.lang, pace, onProgress: setProgress, onEnd: () => {
+  const fromStart = useReadingPace({ body, text: words, isOn: isOn && !isListening && hasText, lang: book.lang, pace, onProgress: setProgress, onEnd: () => {
     setProgress(1);
     setFinished(key);
   } });
-  useEffect(() => fromStart(), [fromStart, key]);
+  // The ayah above the text is read first
+  const verseLetters = showAyah ? Math.max(lang === 'bn' ? 0 : verse.english.length, lang === 'en' ? 0 : verse.bangla?.length ?? 0) : 0;
+  const lead = useRef(0);
+  useEffect(() => {
+    lead.current = Math.min(20, 2 + verseLetters / 15);
+  }, [verseLetters]);
+  useEffect(() => fromStart(lead.current), [fromStart, key]);
   // After the text, or where there is none
-  const isOver = isOn && isReading && isKnown && text !== undefined && (finished === key || !hasText);
+  const isOver = isOn && !isListening && isKnown && text !== undefined && (finished === key || !hasText);
   useEffect(() => {
     if (!isOver) return;
-    const timer = window.setTimeout(() => calls.current.goOn(), BREATH_MS);
+    const timer = window.setTimeout(() => calls.current.goOn(), hasText ? BREATH_MS : NO_TEXT_MS);
     return () => window.clearTimeout(timer);
-  }, [isOver]);
+  }, [isOver, hasText]);
 
   const copy = async () => {
     if (!text) return;
@@ -252,6 +226,11 @@ export function TafsirSheet({ surah, ayahs, ayah, settings, onAyah, onUpdateSett
               </label>
             )}
           </div>
+          {(showAyah || isHeard) && (
+            <button type="button" className={`tafsir-listen${isHeard ? ' is-on' : ''}`} onClick={listen} aria-busy={player.state === 'loading'}>
+              {isHeard ? <Pause size={17} aria-hidden="true" /> : <Headphones size={17} aria-hidden="true" />} {isHeard ? t('Pause recitation') : t('Listen to the ayah')}
+            </button>
+          )}
           {showAyah && (
             <div className="tafsir-verse">
               <p className="ayah-arabic" lang="ar" style={{ fontSize: Math.max(20, settings.arabicFontSize - 3) }}>{verse.arabic}</p>
@@ -300,15 +279,17 @@ export function TafsirSheet({ surah, ayahs, ayah, settings, onAyah, onUpdateSett
         <AutoFoot
           isOn={isOn}
           progress={progress}
-          status={`${t('Ayah {ayah} of {count}', { ayah: verse.numberInSurah, count: ayahs.length })}${!isOn || !isKnown ? '' : ` • ${isReading ? t('Reading') : t('Recitation')}`}`}
+          status={`${t('Ayah {ayah} of {count}', { ayah: verse.numberInSurah, count: ayahs.length })}${isListening ? ` • ${t('Recitation')}` : isOn && isKnown ? ` • ${t('Reading')}` : ''}`}
           disabled={!isKnown}
           onToggle={() => {
             // At the end of the surah it begins again with this ayah
             if (!isOn && finished === key) {
-              fromStart();
+              fromStart(0);
               setFinished('');
-              setReadNow('');
+              body.current?.scrollTo(0, 0);
             }
+            // The big button means quiet, for the recitation too
+            if (isOn && isHeard) player.pause();
             setOn(on => !on);
           }}
           onBefore={before >= 1 ? () => goTo(before) : undefined}

@@ -1,7 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Bookmark, BookmarkCheck, BookOpenText, ChevronLeft, ChevronRight, Copy, Headphones, Languages, Loader2, Pause, Play, RotateCw } from 'lucide-react';
 import { digits, reference, surahMeaning, surahName, t, tr } from '../lib/i18n';
-import { BASMALA, fetchSurahDetail, RECITERS, surahMeta } from '../lib/quranApi';
+import { HIFZ_RECITER, rateNow } from '../lib/hifz';
+import { usePlayer } from '../lib/player';
+import { BASMALA, fetchSurahDetail, firstAyah, RECITERS, surahMeta } from '../lib/quranApi';
 import type { OpenSurah } from '../lib/usePlace';
 import type { AppSettings, AyahDetail, SurahDetail, SurahSummary } from '../types';
 import { surahAudioFiles, surahAudioMb, surahAudioName } from '../lib/playback';
@@ -13,19 +15,12 @@ import { BackButton, Empty, ReadingOptions, Skeleton } from './ui';
 /** Ayahs added at a time: the longest surah has 286 */
 const PART = 20;
 
-export type Recitation = 'loading' | 'playing' | 'paused';
-
 interface SurahReaderProps {
   surah: SurahSummary;
   at: OpenSurah;
   settings: AppSettings;
   isSaved: boolean;
-  /** The recitation of this surah; null = not started */
-  recitation: Recitation | null;
-  /** The ayah being recited; null = none */
-  playingAyah: number | null;
   savedAyahs: number[];
-  onPlayAyah: (ayah: number) => void;
   onToggleAyah: (ayah: number) => void;
   onToast: (msg: string) => void;
   onBack: () => void;
@@ -33,15 +28,24 @@ interface SurahReaderProps {
   onToggleSaved: () => void;
   /** The ayah at the top of the screen, once the scrolling stops */
   onRead: (ayah: number) => void;
-  onListen: () => void;
-  /** Pause the recitation, if there is one */
-  onQuiet: () => void;
   onChangeReciter: (id: string) => void;
   onUpdateSettings: (partial: Partial<AppSettings>) => void;
 }
 
-export function SurahReader({ surah, at, settings, isSaved, recitation, playingAyah, savedAyahs, onPlayAyah, onToggleAyah, onToast, onBack, onOpenSurah, onToggleSaved, onRead, onListen, onQuiet, onChangeReciter, onUpdateSettings }: SurahReaderProps) {
+export function SurahReader({ surah, at, settings, isSaved, savedAyahs, onToggleAyah, onToast, onBack, onOpenSurah, onToggleSaved, onRead, onChangeReciter, onUpdateSettings }: SurahReaderProps) {
   const start = at.ayah ?? 1;
+  const player = usePlayer();
+  const { track } = player;
+  const isHere = track?.surah === surah.number && !track.loop;
+  /** The recitation of this surah; null = not started */
+  const recitation = isHere ? player.state : null;
+  /** The ayah being recited; null = none */
+  const playingAyah = (isHere && track.ayah) || null;
+  const onPlayAyah = (ayah: number) => {
+    if (playingAyah === ayah) player.toggle();
+    // A surah begins with the basmala
+    else player.play({ surah: surah.number, ayah: ayah === 1 ? firstAyah(surah.number) : ayah, reciter: settings.reciter });
+  };
   const [detail, setDetail] = useState<SurahDetail | null>(null);
   const [attempt, setAttempt] = useState(0);
   /** The ayah whose tafsir is open */
@@ -72,6 +76,15 @@ export function SurahReader({ surah, at, settings, isSaved, recitation, playingA
   const goTo = (ayah: number) => {
     goal.current = ayah;
     setRange(r => (ayah > r.from && ayah <= r.to ? { ...r } : { from: ayah - 1, to: ayah - 1 + PART }));
+  };
+
+  /** The transliteration begins by itself. An ayah that was paused goes on from the same word. */
+  const openLetters = (ayah: number) => {
+    if (isHere && track.ayah === ayah && track.reciter === HIFZ_RECITER && !track.isOver) {
+      player.setRate(rateNow());
+      if (player.state === 'paused') player.toggle();
+    } else player.play({ surah: surah.number, ayah, reciter: HIFZ_RECITER, rate: rateNow() });
+    setSpelled(ayah);
   };
 
   /** After a sheet, the surah is where the sheet was */
@@ -183,11 +196,11 @@ export function SurahReader({ surah, at, settings, isSaved, recitation, playingA
           <small>{t('From ayah {ayah}', { ayah: from })}</small>
         </div>
         <div className="by-itself-ways">
-          <button type="button" onClick={() => (recitation ? onListen() : onPlayAyah(from))} aria-busy={recitation === 'loading'}>
+          <button type="button" onClick={() => (recitation ? player.toggle() : onPlayAyah(from))} aria-busy={recitation === 'loading'}>
             <span aria-hidden="true">{recitation === 'loading' ? <Loader2 size={22} className="spin" /> : recitation === 'playing' ? <Pause size={22} /> : <Headphones size={22} />}</span>
             {recitation === 'loading' ? t('Loading…') : recitation === 'playing' ? t('Pause') : t('Listen')}
           </button>
-          <button type="button" disabled={!total} onClick={() => setSpelled(from)}>
+          <button type="button" disabled={!total} onClick={() => openLetters(from)}>
             <span aria-hidden="true"><Languages size={22} /></span>
             {t('Transliteration')}
           </button>
@@ -287,7 +300,7 @@ export function SurahReader({ surah, at, settings, isSaved, recitation, playingA
                 <button type="button" onClick={() => setExplained(n)}>
                   <BookOpenText size={16} aria-hidden="true" /> {t('Explanation')}<span className="sr-only">: {ref}</span>
                 </button>
-                <button type="button" onClick={() => setSpelled(n)}>
+                <button type="button" onClick={() => openLetters(n)}>
                   <Languages size={16} aria-hidden="true" /> {t('Transliteration')}<span className="sr-only">: {ref}</span>
                 </button>
               </div>
@@ -321,7 +334,6 @@ export function SurahReader({ surah, at, settings, isSaved, recitation, playingA
           arabicSize={settings.arabicFontSize}
           onAyah={setSpelled}
           onToast={onToast}
-          onSpeak={onQuiet}
           onClose={() => close(spelled)}
         />
       )}
@@ -335,7 +347,6 @@ export function SurahReader({ surah, at, settings, isSaved, recitation, playingA
           onAyah={setExplained}
           onUpdateSettings={onUpdateSettings}
           onToast={onToast}
-          onSpeak={onQuiet}
           onClose={() => close(explained)}
         />
       )}

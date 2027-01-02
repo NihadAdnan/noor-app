@@ -1,14 +1,15 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AudioLines, CalendarDays, Check, ChevronLeft, ChevronRight, Library, Minus, Plus, Repeat, Square } from 'lucide-react';
 import {
   addDays, countAyahs, forgetSurah, HIFZ_RECITER, isKnown, juzSpans, knownIn, knownSurahs, markKnown, nextAyahs, planSpans, rateNow, setPlan, todayKey, todaysWork, useHifz,
   type HifzView, type Plan, type Portion, type Span
 } from '../../lib/hifz';
 import { getLang, num, surahMeaning, surahName, digits, t } from '../../lib/i18n';
-import { getAyahAudioUrl, surahMeta, SURAHS } from '../../lib/quranApi';
+import { surahMeta, SURAHS } from '../../lib/quranApi';
 import { findSurahs } from '../../lib/quranSearch';
 import { canCheck, CHECKER_MB, useChecker } from '../../lib/reciteCheck';
-import { playVoice, stopVoice } from '../../lib/voice';
+import { usePlayer } from '../../lib/player';
+import { stopVoice } from '../../lib/voice';
 import { ProgressRing } from '../ProgressRing';
 import { Empty, PageTitle, SearchField, Skeleton } from '../ui';
 import { useAyahs } from './ayahs';
@@ -111,12 +112,11 @@ function SurahRow({ surah, span, known, onClick }: { surah: number; span?: Span;
 
 /* ---------------------------------------------------------------- home */
 
-function Home({ onOpen, onBack, onToast }: HifzScreenProps) {
+function Home({ onOpen, onBack }: HifzScreenProps) {
   const hifz = useHifz();
   const work = todaysWork(hifz);
-  const [playing, setPlaying] = useState<string | null>(null);
-  const run = useRef(0);
-  useEffect(() => () => void run.current++, []);
+  const player = usePlayer();
+  const { track } = player;
 
   if (!hifz.plan && hifz.portions.length === 0) {
     const how: Array<[string, string]> = [
@@ -160,24 +160,11 @@ function Home({ onOpen, onBack, onToast }: HifzScreenProps) {
   // Today's ayahs again and again: what was learned today, and what comes next
   const tomorrow = addDays(todayKey(), 1);
   const loop = joinSpans([...hifz.portions.filter(p => p.gap === 1 && p.due === tomorrow), ...spansOf(nextAyahs(hifz, hifz.plan?.day ?? 0))]);
-  const toggleLoop = async () => {
-    if (playing) {
-      run.current++;
-      stopVoice();
-      return setPlaying(null);
-    }
-    const mine = ++run.current;
+  const playing = track?.loop && player.state !== 'paused' ? `${nameOf(track.surah)} ${digits(track.ayah)}` : null;
+  const toggleLoop = () => {
+    if (track?.loop) return player.toggle();
     const list = loop.flatMap(s => Array.from({ length: s.to - s.from + 1 }, (_, i) => ({ surah: s.surah, ayah: s.from + i })));
-    for (let i = 0; ; i = (i + 1) % list.length) {
-      setPlaying(`${nameOf(list[i].surah)} ${digits(list[i].ayah)}`);
-      const how = await playVoice(getAyahAudioUrl(list[i].surah, list[i].ayah, HIFZ_RECITER), { rate: rateNow() });
-      if (mine !== run.current) return;
-      if (how !== 'done') {
-        setPlaying(null);
-        if (how === 'failed') onToast(t('The recitation could not be loaded. Check your internet connection.'));
-        return;
-      }
-    }
+    player.play({ ...list[0], reciter: HIFZ_RECITER, rate: rateNow(), loop: { list, at: 0 } });
   };
 
   return (
@@ -210,7 +197,7 @@ function Home({ onOpen, onBack, onToast }: HifzScreenProps) {
 
       <section className="card hz-card hz-links">
         {loop.length > 0 && (
-          <Row icon={<Repeat size={20} aria-hidden="true" />} title={playing ? t('Playing {name}', { name: playing }) : t('Listen on repeat')} sub={playing ? t('Tap to stop') : describe(loop.slice(0, 2)) + (loop.length > 2 ? '…' : '')} onClick={() => void toggleLoop()}>
+          <Row icon={<Repeat size={20} aria-hidden="true" />} title={playing ? t('Playing {name}', { name: playing }) : t('Listen on repeat')} sub={playing ? t('Tap to stop') : describe(loop.slice(0, 2)) + (loop.length > 2 ? '…' : '')} onClick={toggleLoop}>
             {playing ? <Square size={16} fill="currentColor" aria-hidden="true" /> : undefined}
           </Row>
         )}

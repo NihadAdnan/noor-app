@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { HADITH_PART, loadHadithPart, type Hadith, type HadithBook, type HadithChapter } from './hadithApi';
+import { HADITH_PART, loadHadithPart, loadHadithStart, type Hadith, type HadithBook, type HadithChapter } from './hadithApi';
 
 export interface FeedChapter {
   book: HadithBook;
@@ -32,15 +32,16 @@ export function useHadithFeed(chapters: FeedChapter[], from: number, to: number)
     return low;
   }, [parts]);
 
-  // Also the part after the last one, so that it is there when the reader gets to it
+  // Also the two parts after the last one, so that they are there when the reader gets to them
   const first = from < 0 ? 0 : partOf(from);
-  const last = Math.min(parts.length - 1, partOf(Math.min(total, to) - 1) + 1);
+  const last = Math.min(parts.length - 1, partOf(Math.min(total, to) - 1) + 2);
   useEffect(() => {
     if (from < 0) return;
     for (let p = first; p <= last; p++) {
       if (asked.current.has(p)) continue;
       asked.current.add(p);
       const { book, chapter, part } = parts[p];
+      if (part === 0) loadHadithStart(book.id, chapter.id).then(items => setLoaded(now => (now[p] ? now : { ...now, [p]: items })), () => {});
       loadHadithPart(book.id, chapter.id, part).then(
         items => setLoaded(now => ({ ...now, [p]: items })),
         () => {

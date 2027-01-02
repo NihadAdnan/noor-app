@@ -81,7 +81,7 @@ Needs JDK 21 and the Android SDK (platform 37, build-tools 36). Set `sdk.dir` in
   notifications. `AlertChannels` holds the sounds: Android fixes the sound of a channel, so a changed sound needs a
   new channel id.
 - Recitation: `RecitationService` keeps it playing with the screen off and shows the controls on the lock screen
-  (`NoorPlaybackPlugin`, `src/lib/playback.ts`; browsers use the Media Session).
+  (`NoorPlaybackPlugin`, `src/lib/playback.ts`; browsers use the Media Session). There is one player for the whole app: `src/lib/player.ts` and `PlayerBar`.
 - Taps: `feedback('mark')` in `src/lib/feedback.ts` plays a sound and vibrates (`NoorFeedbackPlugin` on Android,
   quiet on silent mode and during recitation). Buttons without their own feedback vibrate lightly.
   `node scripts/build-sounds.mjs` makes every sound (`res/raw/*.wav`).
@@ -92,7 +92,7 @@ Needs JDK 21 and the Android SDK (platform 37, build-tools 36). Set `sdk.dir` in
   times (7:87, 37:152, 58:22, 59:14, 78:40, 95:8): there the words do not light up, everything else works.
   Single words come from quran.com. Its files are numbered by word, without the pause marks, so `wordAudioUrl` builds the
   address itself: the links in quran.com's own answers are wrong for 2,706 ayahs.
-- Today: `NowCard` (countdown), `DayArc` (the prayers on the real height of the sun that day) and `TasbihPill`. The sky behind it
+- Today: `DayNiche` (the arch of the day with the countdown, can be dragged), `PrayerDay` (the times and reminders) and `TasbihPill`. The sky behind it
   follows the hour (`skyAt` in `src/lib/prayerDay.ts`).
 - Long lists: `FastScroll` shows a handle at the side of every page whose items carry `data-jump` (the name in its bubble).
 - Hadith topics: `src/data/hadithTopics.ts`. Every chapter of the six books is in exactly one topic; `check-texts` checks that.

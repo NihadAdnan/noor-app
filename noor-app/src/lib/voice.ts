@@ -44,6 +44,18 @@ function player(): HTMLAudioElement {
   return element;
 }
 
+let quiet = () => {};
+/** Called before anything is played or recorded here, so that the recitation of the app is quiet (lib/player.ts) */
+export function beforeVoice(tell: () => void): () => void {
+  quiet = tell;
+  return () => void (quiet = () => {});
+}
+/** Everything that is heard stops: before the microphone is used */
+export function silence() {
+  quiet();
+  stopVoice();
+}
+
 export function stopVoice() {
   job++;
   element?.pause();
@@ -67,7 +79,7 @@ interface PlayOptions {
 
 /** Plays a recording to its end: 'done'. 'stopped' if something else came in between, 'failed' without internet. */
 export async function playVoice(url: string, { from = 0, to = Infinity, rate = 1, onTime }: PlayOptions = {}): Promise<'done' | 'stopped' | 'failed'> {
-  stopVoice();
+  silence();
   const mine = job;
   const audio = player();
   let src: string;

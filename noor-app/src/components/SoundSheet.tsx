@@ -4,9 +4,9 @@ import { ChevronDown, Copy, X } from 'lucide-react';
 import { allSigns, signsIn, type Script } from '../data/soundSigns';
 import { HIFZ_RECITER, RATE, rateNow, setSpeed, useHifz, wordAudioUrl, wordMeanings, type Speed } from '../lib/hifz';
 import { digits, isBangla, reference, surahName, t, tr } from '../lib/i18n';
-import { getAyahAudioUrl } from '../lib/quranApi';
+import { usePlayer } from '../lib/player';
 import { LETTERS, spell, spellAlone, spellAyah } from '../lib/transliterate';
-import { playVoice, prepare, setVoiceRate, stopVoice } from '../lib/voice';
+import { playVoice, stopVoice } from '../lib/voice';
 import type { SurahSummary } from '../types';
 import { useAwake } from '../lib/useAwake';
 import { AutoFoot } from './AutoFoot';
@@ -22,8 +22,6 @@ interface SoundSheetProps {
   arabicSize: number;
   onAyah: (ayah: number) => void;
   onToast: (msg: string) => void;
-  /** The voice starts: the recitation must be quiet */
-  onSpeak: () => void;
   onClose: () => void;
 }
 
@@ -49,18 +47,22 @@ const withArabic = (text: string) =>
 const BREATH_MS = 700;
 
 /**
- * An ayah in Bangla or English letters, under the Arabic. It begins by itself: the words light up while they are recited, and
- * then comes the next ayah. A word that is tapped is heard alone; the recitation waits meanwhile.
+ * An ayah in Bangla or English letters, under the Arabic. It shows the ayah that the recitation of the app is at: the words
+ * light up, and then comes the next ayah. Closed, the recitation goes on. A word that is tapped is heard alone; the recitation waits meanwhile.
  */
-export function SoundSheet({ surah, ayah, count, arabicSize, onAyah, onToast, onSpeak, onClose }: SoundSheetProps) {
+export function SoundSheet({ surah, ayah: opened, count, arabicSize, onAyah, onToast, onClose }: SoundSheetProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const ayahs = useAyahs(surah.number);
+  const player = usePlayer();
+  const { track, audio, setBreath } = player;
+  const isMine = track?.surah === surah.number && track.reciter === HIFZ_RECITER && !track.loop;
+  const ayah = isMine ? Math.max(1, track.ayah) : opened;
+  const playing = isMine && player.state !== 'paused';
   const verse = ayahs?.[ayah - 1];
   const spelled = useMemo(() => (verse ? spell(verse.arabic) : []), [verse]);
   const [script, setScript] = useState(savedScript);
   const { speed } = useHifz();
-  const [playing, setPlaying] = useState(true);
   const [progress, setProgress] = useState(0);
   /** The word that is heard now */
   const [lit, setLit] = useState(-1);
@@ -69,21 +71,27 @@ export function SoundSheet({ surah, ayah, count, arabicSize, onAyah, onToast, on
   const [learning, setLearning] = useState(false);
   const [meanings, setMeanings] = useState<{ key: string; list: string[] } | null>(null);
   const key = `${surah.number}:${ayah}`;
-  const url = getAyahAudioUrl(surah.number, ayah, HIFZ_RECITER);
   const title = `${surahName(surah)} ${digits(key)}`;
 
   useLayoutEffect(() => {
     const dialog = ref.current;
     dialog?.showModal();
+    setBreath(BREATH_MS);
     return () => {
+      setBreath(0);
+      // Only a word that was tapped; the recitation goes on
       stopVoice();
       dialog?.close();
     };
-  }, []);
+  }, [setBreath]);
+  const tell = useRef(onAyah);
+  useEffect(() => {
+    tell.current = onAyah;
+  });
+  useEffect(() => tell.current(ayah), [ayah]);
   useLayoutEffect(() => {
     body.current?.scrollTo(0, 0);
   }, [ayah]);
-  useEffect(() => prepare(url), [url]);
 
   const isChosen = chosen !== null;
   useEffect(() => {
@@ -95,64 +103,35 @@ export function SoundSheet({ surah, ayah, count, arabicSize, onAyah, onToast, on
     };
   }, [isChosen, surah.number, ayah, key]);
 
-  const quiet = () => {
-    stopVoice();
-    setPlaying(false);
-    setLit(-1);
-  };
   useAwake(playing);
   const fail = () => onToast(t('The recitation could not be loaded. Check your internet connection.'));
-  const goTo = (next: number) => {
+  const goTo = (by: 1 | -1) => {
     setChosen(null);
     setProgress(0);
-    onAyah(next);
+    if (isMine) player.step(by);
+    else player.play({ surah: surah.number, ayah: ayah + by, reciter: HIFZ_RECITER, rate: rateNow() });
   };
 
-  // One ayah after the other, for as long as it is on
-  const calls = useRef({ onSpeak, fail, goTo, onToast });
+  const isHeard = isMine && player.state === 'playing';
   useEffect(() => {
-    calls.current = { onSpeak, fail, goTo, onToast };
-  });
-  useEffect(() => {
-    if (!playing || !verse) return;
-    let active = true;
-    let timer = 0;
+    if (!isHeard || !verse) return;
     const { times } = verse;
-    calls.current.onSpeak();
-    void playVoice(url, {
-      rate: rateNow(),
-      onTime: (ms, length) => {
-        if (!active) return;
-        setLit(times.length ? wordAt(times, ms) : -1);
-        if (length > 0) setProgress(ms / length);
-      }
-    }).then(how => {
-      if (!active || how === 'stopped') return;
-      setLit(-1);
-      if (how === 'failed') {
-        setPlaying(false);
-        calls.current.fail();
-      } else if (ayah < count) {
-        prepare(getAyahAudioUrl(surah.number, ayah + 1, HIFZ_RECITER));
-        timer = window.setTimeout(() => calls.current.goTo(ayah + 1), BREATH_MS);
-      } else {
-        setPlaying(false);
-        setProgress(1);
-        calls.current.onToast(t('That was the last ayah of this surah.'));
-      }
-    });
+    const timer = window.setInterval(() => {
+      const el = audio.current;
+      // Between two ayahs the next one is already here, but not yet heard
+      if (!el || el.paused) return setLit(-1);
+      setLit(times.length ? wordAt(times, el.currentTime * 1000) : -1);
+      if (el.duration > 0) setProgress(el.currentTime / el.duration);
+    }, 40);
     return () => {
-      active = false;
-      window.clearTimeout(timer);
+      window.clearInterval(timer);
       setLit(-1);
-      stopVoice();
     };
-  }, [playing, verse, url, ayah, count, surah.number]);
+  }, [isHeard, verse, audio]);
 
   const hearWord = async (at: number) => {
-    onSpeak();
     // Flushed first, so that the recitation is over before the word begins
-    flushSync(() => setPlaying(false));
+    flushSync(() => player.pause());
     setChosen(at);
     setLit(at);
     const how = await playVoice(wordAudioUrl(surah.number, ayah, at + 1), { rate: rateNow() });
@@ -181,7 +160,7 @@ export function SoundSheet({ surah, ayah, count, arabicSize, onAyah, onToast, on
   };
   const chooseSpeed = (next: Speed) => {
     setSpeed(next);
-    setVoiceRate(RATE[next]);
+    if (isMine) player.setRate(RATE[next]);
   };
 
   const copy = async () => {
@@ -309,7 +288,7 @@ export function SoundSheet({ surah, ayah, count, arabicSize, onAyah, onToast, on
                 <p key={s.sign} className="snd-why"><strong lang={lang}>{s.sign}</strong> {withArabic(t(s.why))}</p>
               ))}
             </div>
-            <button type="button" className="btn btn-soft" onClick={() => { quiet(); setLearning(true); }}>{t('Letters')}</button>
+            <button type="button" className="btn btn-soft" onClick={() => { player.pause(); setLearning(true); }}>{t('Letters')}</button>
           </div>
         )}
 
@@ -320,11 +299,11 @@ export function SoundSheet({ surah, ayah, count, arabicSize, onAyah, onToast, on
           disabled={!verse}
           onToggle={() => {
             setChosen(null);
-            if (playing) quiet();
-            else setPlaying(true);
+            if (isMine) player.toggle();
+            else player.play({ surah: surah.number, ayah, reciter: HIFZ_RECITER, rate: rateNow() });
           }}
-          onBefore={ayah > 1 ? () => goTo(ayah - 1) : undefined}
-          onAfter={ayah < count ? () => goTo(ayah + 1) : undefined}
+          onBefore={ayah > 1 ? () => goTo(-1) : undefined}
+          onAfter={ayah < count ? () => goTo(1) : undefined}
         />
       </div>
 

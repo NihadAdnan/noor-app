@@ -22,6 +22,7 @@ import {
   type SavedHadith
 } from '../lib/hadithApi';
 import { digits, gradeName, isBangla, num, t, tr } from '../lib/i18n';
+import { warmUp } from '../lib/library';
 import { useHadithFeed, type FeedChapter } from '../lib/useHadithFeed';
 import type { AppSettings } from '../types';
 import { HadithCard } from './HadithCard';
@@ -78,6 +79,7 @@ interface HadithScreenProps {
 const PAGE = 12;
 
 export function HadithScreen(props: HadithScreenProps) {
+  useEffect(warmUp, []);
   const { view } = props;
   const book = view ? getHadithBook(view.book) : undefined;
   const chapter = book?.chapters.find(c => c.id === view?.chapter);

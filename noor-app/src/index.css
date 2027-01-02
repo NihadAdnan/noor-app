@@ -306,7 +306,9 @@ main:focus-visible { outline: none; }
   gap: 12px;
 }
 
-.audio-name { display: flex; flex-wrap: wrap; column-gap: 10px; font-size: calc(14px * var(--type)); line-height: 1.35; }
+.audio-bar .audio-play { width: 44px; height: 44px; padding: 0; border-radius: 50%; flex-shrink: 0; }
+.audio-text { flex: 1; min-width: 0; }
+.audio-name { width: 100%; min-height: 44px; margin-block: -6px -4px; align-items: center; align-content: center; text-align: start; color: var(--text); display: flex; flex-wrap: wrap; column-gap: 10px; font-size: calc(14px * var(--type)); line-height: 1.35; }
 .audio-name span { color: var(--text-muted); }
 
 @media (min-width: 900px) {
@@ -1088,13 +1090,8 @@ html:has(dialog[open]) { overflow: hidden; }
 /* ------------------------------------------------------------------ */
 .scene { --pd-red: #A83636; }
 [data-theme="dark"] .scene { --pd-red: #F59A94; }
-.pd-info-btn {
-  width: 44px; height: 44px; border-radius: 50%; border: 0; display: grid; place-items: center;
-  background: transparent; color: var(--text-muted); cursor: pointer; transition: background-color 0.2s ease, color 0.2s ease;
-}
-.pd-info-btn:hover, .pd-info-btn[aria-expanded="true"] { background: var(--bg-subtle); color: var(--primary); }
-.pd-info { margin: 4px 0; padding: 14px; border-radius: var(--radius-sm); background: var(--bg-subtle); font-size: calc(13.5px * var(--type)); line-height: 1.6; color: var(--text); }
-.pd-info h3 { margin: 0; font-size: calc(14px * var(--type)); }
+.pd-info { padding: 10px 14px 4px 16px; font-size: calc(14px * var(--type)); line-height: 1.6; color: var(--text); }
+.pd-info h3 { margin: 6px 0 0; font-size: calc(14px * var(--type)); }
 .pd-info p { margin: 0 0 8px; }
 
 .pd-collapse { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 0.35s cubic-bezier(0.2, 0.8, 0.2, 1); }
@@ -1112,8 +1109,8 @@ html:has(dialog[open]) { overflow: hidden; }
 @keyframes pd-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 
 @media (prefers-reduced-motion: reduce) {
-  .day-shown, .day-mark, .day-glow { animation: none !important; transition: none !important; }
-  .time-ring-left, .pd-collapse { transition: none; }
+  .niche-glow, .niche-text > div { animation: none !important; }
+  .scene-art.is-other, .pd-collapse { transition: none; }
 }
 
 /* Hadith library */
@@ -1565,7 +1562,7 @@ html:lang(bn) body { line-height: 1.6; }
 html:lang(bn) .btn { line-height: 1.8; }
 html:lang(bn) .dua-translit { font-style: normal; }
 @media (max-width: 360px) { html:lang(bn) .cal-greg { font-size: calc(12px * var(--type)); } }
-html:lang(bn) :is(.today-top h1, .now-name, .location-setup h2, .page-title) { line-height: 1.4; }
+html:lang(bn) :is(.today-top h1, .location-setup h2, .page-title) { line-height: 1.4; }
 
 /* ------------------------------------------------- shared page parts */
 
@@ -1999,82 +1996,67 @@ mark { padding: 0 1px; border-radius: 4px; background: var(--gold-soft); color: 
 .tasbih-pill-count:active { transform: scale(0.94); }
 .tasbih-pill-count > .lucide { inset: auto; width: 19px; height: 19px; transform: translateX(1px); }
 
-.now-card { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-.now-text { min-width: 0; }
-.now-name { margin: 0; font-size: calc(34px * var(--type)); font-weight: 700; line-height: 1.2; letter-spacing: -0.02em; }
-.is-forbidden .now-name { font-size: calc(26px * var(--type)); color: var(--pd-red); }
-.now-until, .now-next { margin: 4px 0 0; font-size: calc(15px * var(--type)); color: var(--text-muted); }
-.now-next { margin-top: 10px; }
-.now-next span { display: block; font-size: calc(13px * var(--type)); }
-.now-next strong { color: var(--text); }
+/* The day as a mihrab: see DayNiche.tsx */
+.prayer-day { display: grid; gap: 16px; }
+.niche { position: relative; height: calc(252px * min(var(--type), 1.45)); margin: 8px 6px 4px; user-select: none; -webkit-user-select: none; }
+.niche > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.niche-inside { fill: color-mix(in srgb, var(--surface) 42%, transparent); }
+.niche-line { fill: none; stroke: color-mix(in srgb, var(--text) 20%, transparent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.niche-line.is-left { stroke: color-mix(in srgb, var(--gold) 42%, transparent); stroke-width: 4; }
+.niche-line.is-gone { stroke: var(--gold); stroke-width: 4; }
+.niche.is-forbidden .niche-line.is-left { stroke: color-mix(in srgb, var(--pd-red) 42%, transparent); }
+.niche.is-forbidden .niche-line.is-gone { stroke: var(--pd-red); }
+.niche-stop, .niche-mark, .niche-glow { position: absolute; transform: translate(-50%, -50%); border-radius: 50%; }
+.niche-stop { width: 11px; height: 11px; background: var(--bg); border: 2px solid var(--gold); transition: scale 0.25s ease, background-color 0.25s ease; pointer-events: none; }
+.niche-stop.is-near { scale: 1.5; background: var(--gold); }
+.niche-glow { width: 240px; height: 240px; background: radial-gradient(circle, rgba(255, 196, 90, 0.42), transparent 66%); pointer-events: none; animation: niche-breathe 5s ease-in-out infinite; }
+.niche-glow.is-night { background: radial-gradient(circle, rgba(120, 145, 255, 0.24), transparent 66%); }
+[data-theme="dark"] .niche-glow:not(.is-night) { background: radial-gradient(circle, rgba(245, 185, 66, 0.26), transparent 66%); }
+@keyframes niche-breathe { 50% { opacity: 0.55; } }
+/* A large place for the finger, a small sun in it. Only here the finger does not scroll the page. */
+.niche-mark { display: grid; place-items: center; width: 56px; height: 56px; touch-action: none; cursor: grab; }
+.niche-mark > span { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: #F5B942; box-shadow: 0 0 0 5px rgba(245, 185, 66, 0.3); color: #F3DFB0; transition: scale 0.2s ease, background-color 0.3s ease; }
+.niche-mark.is-night > span { background: #26388C; box-shadow: 0 0 0 5px rgba(90, 112, 215, 0.34); }
+.niche.is-forbidden .niche-mark > span { background: var(--pd-red); box-shadow: 0 0 0 5px color-mix(in srgb, var(--pd-red) 30%, transparent); }
+.niche.is-held .niche-mark { cursor: grabbing; }
+.niche.is-held .niche-mark > span { scale: 1.35; }
+.niche-mark:focus-visible { outline-offset: -8px; }
+.niche-text { position: absolute; inset: 27% 13% 5%; display: grid; align-content: center; justify-items: center; text-align: center; pointer-events: none; }
+.niche-text > div { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 0 8px; animation: pd-rise 0.3s ease backwards; }
+.niche-text h2 { margin: 0; font-size: min(calc(25px * var(--type)), 9vw); font-weight: 700; line-height: 1.35; }
+.niche-text small { font-size: calc(13px * min(var(--type), 1.4)); color: var(--text-muted); }
+.niche-big { margin: 0; font-size: min(calc(50px * var(--type)), 15.5vw); font-weight: 700; line-height: 1.15; letter-spacing: -0.025em; white-space: nowrap; }
+html:lang(bn) .niche-big { letter-spacing: 0; }
+.niche-sub { margin: 2px 0 0; font-size: calc(15px * min(var(--type), 1.5)); color: var(--text-muted); }
+.niche.is-forbidden h2 { color: var(--pd-red); }
 
-.time-ring { position: relative; --ring: calc(124px * min(var(--type), 1.25)); width: var(--ring); height: var(--ring); flex-shrink: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.25; }
-.time-ring svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-.time-ring circle { fill: none; stroke-width: 6; }
-.time-ring-track { stroke: color-mix(in srgb, var(--text) 13%, transparent); }
-.time-ring-left { stroke: var(--gold); stroke-linecap: round; transition: stroke-dashoffset 1s linear; }
-.time-ring-time, .time-ring-label { position: relative; }
-.time-ring-time { font-size: calc(21px * min(var(--type), 1.25)); font-weight: 700; white-space: nowrap; letter-spacing: -0.01em; }
-.time-ring-label { font-size: calc(13px * min(var(--type), 1.4)); color: var(--text-muted); }
-.now-card.is-forbidden .time-ring-left { stroke: var(--pd-red); }
-
-/* The way of the sun, and the five prayers standing under it */
-.prayer-day { display: grid; gap: 14px; }
-.day-arc { position: relative; height: 112px; }
-.day-arc svg:not(.lucide) { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.day-line { fill: none; stroke: color-mix(in srgb, var(--text) 30%, transparent); stroke-width: 2; vector-effect: non-scaling-stroke; }
-.day-line.is-gone { stroke: var(--gold); stroke-width: 2.5; }
-.day-arc-fill { fill: color-mix(in srgb, var(--gold) 11%, transparent); }
-.day-horizon { stroke: color-mix(in srgb, var(--text) 22%, transparent); stroke-width: 1; vector-effect: non-scaling-stroke; }
-.day-dot, .day-mark, .day-glow { position: absolute; transform: translate(-50%, -50%); border-radius: 50%; }
-.day-dot { width: 9px; height: 9px; background: var(--bg); border: 2px solid var(--text-faint); }
-.day-dot.is-gone { background: var(--gold); border-color: var(--gold); }
-.day-mark { display: grid; place-items: center; width: 24px; height: 24px; background: #F5B942; box-shadow: 0 0 0 5px rgba(245, 185, 66, 0.28); transition: left 1s linear, top 1s linear; }
-.day-mark.is-night { background: #26388C; color: #F3DFB0; box-shadow: 0 0 0 4px rgba(70, 90, 190, 0.25); }
-.day-arc.is-forbidden .day-mark { background: var(--pd-red); box-shadow: 0 0 0 5px color-mix(in srgb, var(--pd-red) 28%, transparent); color: var(--bg); }
-.day-glow { width: 260px; height: 260px; background: radial-gradient(circle, rgba(255, 205, 110, 0.5), transparent 68%); pointer-events: none; }
-.day-glow.is-night { background: radial-gradient(circle, rgba(120, 145, 255, 0.22), transparent 68%); }
-[data-theme="dark"] .day-glow:not(.is-night) { background: radial-gradient(circle, rgba(245, 185, 66, 0.26), transparent 68%); }
-
-.day-five { position: relative; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); margin: 6px -4px 0; }
-.day-five button { position: relative; display: grid; justify-items: center; align-content: start; gap: 2px; min-height: 78px; padding: 8px 0; border-radius: var(--radius-md); color: var(--text); transition: background-color 0.2s ease; }
+.day-five { position: relative; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); margin: 0 -4px; }
+.day-five button { position: relative; display: grid; justify-items: center; align-content: start; gap: 2px; min-height: 58px; padding: 7px 0; border-radius: var(--radius-md); color: var(--text); transition: background-color 0.2s ease; }
 .day-five button.is-shown { background: color-mix(in srgb, var(--surface) 85%, transparent); box-shadow: inset 0 0 0 1px var(--border); }
 .day-name { font-size: calc(13px * min(var(--type), 1.15)); font-weight: 600; color: var(--text-muted); }
 .day-time { font-size: calc(16px * min(var(--type), 1.25)); font-weight: 700; line-height: 1.35; }
-.day-five svg { color: var(--gold-text); }
-.day-five svg.is-off { color: var(--text-faint); opacity: 0.75; }
 .day-five .is-past .day-time { font-weight: 600; color: var(--text-muted); }
 .day-five .is-now :is(.day-name, .day-time) { color: var(--primary); }
 .day-five .is-now .day-name { font-weight: 700; }
 
-.day-detail { display: grid; gap: 8px; padding: 10px 8px 12px 16px; }
-.day-shown { display: flex; align-items: center; animation: pd-rise 0.3s ease backwards; }
-.day-shown-text { flex: 1; min-width: 0; }
-.day-shown h3 { margin: 0; font-size: calc(17px * var(--type)); font-weight: 700; line-height: 1.35; }
-.day-shown small { margin-inline-start: 7px; font-size: calc(13px * var(--type)); font-weight: 500; color: var(--text-muted); }
-.day-shown p { margin: 0; font-size: calc(15px * var(--type)); color: var(--text-muted); }
-.day-shown.is-forbidden h3 { color: var(--pd-red); }
-.day-detail > :is(.day-more, p, .pd-collapse) { margin-inline-end: 8px; }
-.pd-collapse:not(.is-open) { margin-block: -4px; }
-.day-more { display: grid; grid-template-columns: repeat(auto-fit, minmax(clamp(25% - 6px, (318px * var(--type) - 100%) * 999, 50% - 6px), 1fr)); gap: 6px; padding-top: 10px; border-top: 1px solid var(--border-subtle); }
-.day-more > * { display: grid; align-content: center; gap: 1px; min-height: 48px; padding: 4px 0; border-radius: var(--radius-sm); text-align: start; line-height: 1.35; color: var(--text); }
-.day-more span { font-size: calc(12.5px * var(--type)); color: var(--text-muted); }
-.day-more strong { font-size: calc(14px * var(--type)); font-weight: 700; }
-.day-more button span { text-decoration: underline; text-decoration-color: var(--border); text-underline-offset: 3px; }
-.day-more button.is-shown :is(span, strong) { color: var(--primary); }
+.day-side { display: grid; align-content: start; gap: 10px; }
+.day-side > :is(.pd-warn, .pd-hint) { justify-content: center; text-align: center; }
+.day-do { display: flex; flex-wrap: wrap; gap: 8px; }
+.day-do button { display: inline-flex; flex: 1 1 auto; align-items: center; justify-content: center; gap: 7px; min-height: 46px; padding: 6px 14px; border-radius: 99px; background: color-mix(in srgb, var(--surface) 72%, transparent); box-shadow: inset 0 0 0 1px var(--border); color: var(--text); font-size: calc(14px * var(--type)); font-weight: 600; line-height: 1.3; }
+.day-do button > svg { flex-shrink: 0; color: var(--text-muted); transition: transform 0.2s ease; }
+.day-do button.is-on > svg { color: var(--gold-text); }
+.day-do button[aria-expanded="true"] > svg, .pd-why[open] > summary svg { transform: rotate(180deg); }
+.pd-collapse:not(.is-open) { margin-top: -10px; }
 
+.scene-art.is-other { opacity: 0; transition: opacity 0.7s ease; }
+.scene-art.is-other.is-here { opacity: 1; }
+@media (min-width: 1000px), (max-height: 480px) and (orientation: landscape) and (min-width: 600px) {
+  .prayer-day { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 48px; align-items: center; }
+}
 @media (min-width: 1000px) {
-  .scene:not(.no-times) { grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); grid-template-rows: auto 1fr; gap: 20px 48px; align-items: start; padding-bottom: 12px; }
-  .scene > .prayer-day { grid-column: 2; grid-row: 1 / 4; }
-  .scene > .place-unsure { grid-column: 1; }
-  .scene > .now-card { align-self: center; }
+  .niche { height: calc(300px * min(var(--type), 1.3)); max-width: 440px; width: 100%; margin-inline: auto; }
 }
-@media (max-height: 480px) and (orientation: landscape) and (min-width: 600px) {
-  .scene:not(.no-times) { grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr); gap: 14px 32px; align-items: start; }
-  .scene > .prayer-day { grid-column: 2; grid-row: 1 / 4; }
-  .scene > :is(.today-top, .now-card, .place-unsure) { grid-column: 1; }
-  .day-arc { height: 84px; }
-}
+@media (max-height: 480px) and (orientation: landscape) { .niche { height: 236px; } }
 
 /* ------------------------------------------------------------------ */
 /* The language, on the very first screen                              */
@@ -2237,3 +2219,10 @@ main [data-jump] { scroll-margin-top: 14px; }
 .qibla-sources a { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; margin-inline-end: 10px; font-weight: 600; color: var(--primary); }
 @media (prefers-reduced-motion: reduce) { .qibla-sky i, .qibla-pulse { animation: none; } }
 .qibla-notch { margin-bottom: -8px; border: 8px solid transparent; border-top: 12px solid var(--qibla-mark); border-bottom: 0; transition: border-top-color 0.4s ease; }
+
+.pd-why { border-top: 1px solid var(--border-subtle); }
+.pd-why > summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 48px; font-weight: 600; cursor: pointer; list-style: none; }
+.pd-why > summary::-webkit-details-marker { display: none; }
+.pd-why .btn { margin-bottom: 12px; }
+.tafsir-listen { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 4px 16px 4px 13px; border-radius: 99px; background: var(--primary-soft, var(--bg-subtle)); color: var(--primary); font-size: calc(14px * var(--type)); font-weight: 600; }
+.tafsir-listen.is-on { background: var(--primary); color: var(--primary-text); }

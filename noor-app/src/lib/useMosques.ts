@@ -3,7 +3,7 @@ import type { GpsPosition, MosqueItem } from '../types';
 import { metresBetween } from './gps';
 import { addWalkingTimes, fetchNearbyMosques, type NearbyMosques } from './mosqueApi';
 
-const HOW_MANY = 5;
+const HOW_MANY = 10;
 /** So near to the place before, its list may stay until the new one is there, which takes a moment */
 const SAME_PLACE = 300;
 
